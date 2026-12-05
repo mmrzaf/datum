@@ -1,7 +1,7 @@
 import type { Value, ValueKind } from '@datum/contracts'
 import { canonicalizeValue, canonicalJson, partialDateRange, valueSchema } from '@datum/contracts'
 import type { ValuesTable } from '@datum/database'
-import type { Executor } from './changeset.js'
+import type { Executor } from './changeset'
 
 export type ValueRow = import('kysely').Selectable<ValuesTable>
 

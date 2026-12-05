@@ -1,7 +1,7 @@
-import { buildApp } from './app.js'
-import { ensureSchema, loadEnvFile } from './bootstrap.js'
-import { loadConfig } from './config.js'
-import { cleanupStagedArtifacts } from './service.js'
+import { buildApp } from './app'
+import { ensureSchema, loadEnvFile } from './bootstrap'
+import { loadConfig } from './config'
+import { cleanupStagedArtifacts } from './service'
 
 loadEnvFile()
 

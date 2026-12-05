@@ -5,11 +5,11 @@ import {
   evidenceInputSchema,
   modalitySchema,
   polaritySchema,
-} from './epistemic.js'
-import { definitionKeySchema } from './ids.js'
-import { definitionKindSchema, definitionStatusSchema } from './ontology.js'
-import { validitySchema } from './temporal.js'
-import { moneyValueSchema, valueSchema } from './value.js'
+} from './epistemic'
+import { definitionKeySchema } from './ids'
+import { definitionKindSchema, definitionStatusSchema } from './ontology'
+import { validitySchema } from './temporal'
+import { moneyValueSchema, valueSchema } from './value'
 
 const validityInput = validitySchema.optional()
 const evidenceList = z.array(evidenceInputSchema).max(50).optional()

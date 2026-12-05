@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { definitionKeySchema } from './ids.js'
-import { valueKindSchema } from './value.js'
+import { definitionKeySchema } from './ids'
+import { valueKindSchema } from './value'
 
 export const definitionKindSchema = z.enum(['entity_type', 'relation_type', 'property'])
 export type DefinitionKind = z.infer<typeof definitionKindSchema>

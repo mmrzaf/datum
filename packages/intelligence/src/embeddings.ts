@@ -3,7 +3,7 @@ import type { SemanticCandidateProvider, ServiceContext } from '@datum/applicati
 import type { SearchHit, SearchResponse, Value } from '@datum/contracts'
 import { searchKnowledge } from '@datum/query'
 import { sql } from 'kysely'
-import type { AiProvider } from './provider.js'
+import type { AiProvider } from './provider'
 
 function sha256(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex')

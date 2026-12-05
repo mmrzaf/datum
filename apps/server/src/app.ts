@@ -33,21 +33,21 @@ import {
   setSessionCookie,
   userCount,
   verifyPassword,
-} from './auth.js'
-import type { AppConfig } from './config.js'
-import { errorDetails, parseBody, requireAuth, requireWrite } from './http.js'
-import { DurableJobQueue } from './jobs.js'
-import { registerArtifactRoutes } from './routes/artifacts.js'
-import { registerAskRoutes } from './routes/ask.js'
-import { registerCaptureRoutes } from './routes/captures.js'
-import { registerCommandRoutes } from './routes/commands.js'
-import { registerDataRoutes } from './routes/data.js'
-import { registerDeskRoutes } from './routes/desk.js'
-import { registerFinanceRoutes } from './routes/finance.js'
-import { registerFoundationRoutes } from './routes/foundation.js'
-import { registerKnowledgeRoutes } from './routes/knowledge.js'
-import { registerOntologyRoutes } from './routes/ontology.js'
-import { registerReviewRoutes } from './routes/review.js'
+} from './auth'
+import type { AppConfig } from './config'
+import { errorDetails, parseBody, requireAuth, requireWrite } from './http'
+import { DurableJobQueue } from './jobs'
+import { registerArtifactRoutes } from './routes/artifacts'
+import { registerAskRoutes } from './routes/ask'
+import { registerCaptureRoutes } from './routes/captures'
+import { registerCommandRoutes } from './routes/commands'
+import { registerDataRoutes } from './routes/data'
+import { registerDeskRoutes } from './routes/desk'
+import { registerFinanceRoutes } from './routes/finance'
+import { registerFoundationRoutes } from './routes/foundation'
+import { registerKnowledgeRoutes } from './routes/knowledge'
+import { registerOntologyRoutes } from './routes/ontology'
+import { registerReviewRoutes } from './routes/review'
 import {
   afterWrite,
   createOwnerAccount,
@@ -56,7 +56,7 @@ import {
   recoverInterruptedWork,
   registerJobHandlers,
   type ServerServices,
-} from './service.js'
+} from './service'
 
 declare module 'fastify' {
   interface FastifyRequest {

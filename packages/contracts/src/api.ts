@@ -1,19 +1,19 @@
 import { z } from 'zod'
-import { queryScopeSchema } from './epistemic.js'
+import { queryScopeSchema } from './epistemic'
 import {
   type ExtractionResult,
   extractionResultSchema,
   type SuggestedDefinition,
-} from './extraction.js'
+} from './extraction'
 import {
   type DefinitionKind,
   type DefinitionStatus,
   definitionKindSchema,
   definitionStatusSchema,
-} from './ontology.js'
-import { type QueryResult, type SemanticQuery, semanticQuerySchema } from './query.js'
-import type { Validity } from './temporal.js'
-import { type Value, valueSchema } from './value.js'
+} from './ontology'
+import { type QueryResult, type SemanticQuery, semanticQuerySchema } from './query'
+import type { Validity } from './temporal'
+import { type Value, valueSchema } from './value'
 
 export const setupRequestSchema = z.object({
   password: z.string().min(10).max(200),

@@ -1,7 +1,7 @@
 import { type Kysely, sql } from 'kysely'
 import { type Migration, type MigrationProvider, Migrator } from 'kysely/migration'
-import type { Database } from '../schema.js'
-import { MIGRATION_001_STATEMENTS } from './001-initial.js'
+import type { Database } from '../schema'
+import { MIGRATION_001_STATEMENTS } from './001-initial'
 
 async function runStatements(db: Kysely<unknown>, statements: readonly string[]): Promise<void> {
   for (const statement of statements) {

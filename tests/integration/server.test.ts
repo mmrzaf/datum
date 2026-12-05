@@ -9,8 +9,8 @@ import {
   seedCoreOntology,
 } from '@datum/database'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { type BuiltApp, buildApp } from '../../apps/server/src/app.js'
-import type { AppConfig } from '../../apps/server/src/config.js'
+import { type BuiltApp, buildApp } from '../../apps/server/src/app'
+import type { AppConfig } from '../../apps/server/src/config'
 import { TEST_DATABASE_URL } from '../helpers/testdb'
 
 let built: BuiltApp

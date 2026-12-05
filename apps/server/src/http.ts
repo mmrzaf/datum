@@ -1,7 +1,7 @@
 import { type AskEvent, DatumError } from '@datum/contracts'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { ZodError, type z } from 'zod'
-import type { AuthInfo } from './auth.js'
+import type { AuthInfo } from './auth'
 
 export function parseBody<T>(schema: z.ZodType<T>, request: FastifyRequest): T {
   const result = schema.safeParse(request.body)

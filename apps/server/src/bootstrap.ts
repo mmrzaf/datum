@@ -6,7 +6,7 @@ import {
   seedCoreOntology,
   seedDefaultViews,
 } from '@datum/database'
-import type { AppConfig } from './config.js'
+import type { AppConfig } from './config'
 
 export function loadEnvFile(): void {
   for (const file of ['.env', '../.env', '../../.env']) {

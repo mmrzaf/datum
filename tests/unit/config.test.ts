@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loadConfig, parseAiHeaders } from '../../apps/server/src/config.js'
+import { loadConfig, parseAiHeaders } from '../../apps/server/src/config'
 
 describe('AI configuration', () => {
   it('parses an empty header map', () => {

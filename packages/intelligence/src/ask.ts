@@ -16,8 +16,8 @@ import { loadCatalog } from '@datum/database'
 import { foldLabel } from '@datum/kernel'
 import { type GraphContext, traverseGraph } from '@datum/query'
 import { z } from 'zod'
-import { hybridSearch, semanticCandidateProvider } from './embeddings.js'
-import type { AiProvider, ChatMessage, ToolDefinition } from './provider.js'
+import { hybridSearch, semanticCandidateProvider } from './embeddings'
+import type { AiProvider, ChatMessage, ToolDefinition } from './provider'
 
 export const QUERY_TOOL_SCHEMA = (() => {
   const schema = semanticQueryJsonSchema()

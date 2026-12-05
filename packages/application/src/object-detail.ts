@@ -21,14 +21,14 @@ import {
 import { type CatalogSnapshot, loadCatalog } from '@datum/database'
 import { formatValue } from '@datum/kernel'
 import { sql } from 'kysely'
-import type { ServiceContext } from './context.js'
-import { objectLabels } from './labels.js'
-import { loadObjectSummaries } from './objects.js'
+import type { ServiceContext } from './context'
+import { objectLabels } from './labels'
+import { loadObjectSummaries } from './objects'
 import {
   currentPropertyClaims,
   currentRelationExistence,
   participantsForRelations,
-} from './queries.js'
+} from './queries'
 
 function parseValue(payload: unknown): Value {
   return valueSchema.parse(typeof payload === 'string' ? JSON.parse(payload) : payload)

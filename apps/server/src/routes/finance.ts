@@ -2,9 +2,9 @@ import { commitmentsSummary, financialSummary, runCommands, tasksSummary } from 
 import { DatumError, type KnowledgeCommand } from '@datum/contracts'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
-import { idempotencyKey, parseBody, requireAuth, requireWrite } from '../http.js'
-import type { ServerServices } from '../service.js'
-import { afterWrite, loadServiceContext } from '../service.js'
+import { idempotencyKey, parseBody, requireAuth, requireWrite } from '../http'
+import type { ServerServices } from '../service'
+import { afterWrite, loadServiceContext } from '../service'
 
 const paymentSchema = z.object({
   obligationId: z.uuid(),

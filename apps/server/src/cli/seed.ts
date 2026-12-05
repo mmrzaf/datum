@@ -1,6 +1,6 @@
 import { createDatabase, seedCoreOntology } from '@datum/database'
-import { loadEnvFile } from '../bootstrap.js'
-import { loadConfig } from '../config.js'
+import { loadEnvFile } from '../bootstrap'
+import { loadConfig } from '../config'
 
 loadEnvFile()
 

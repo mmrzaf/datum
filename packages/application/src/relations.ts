@@ -2,16 +2,12 @@ import { type Value, valueSchema } from '@datum/contracts'
 import type { CatalogDefinition, CatalogSnapshot } from '@datum/database'
 import { isSubtypeOf } from '@datum/kernel'
 import { sql } from 'kysely'
-import { appendAssertionRevision, entityTypeKeys, recordProposition } from './assertions.js'
-import type { ChangeRecorder, Executor } from './changeset.js'
-import {
-  type ClaimQualifiers,
-  recordPropertyClaim,
-  recordRelationExistenceClaim,
-} from './claims.js'
-import type { ServiceContext } from './context.js'
-import { newId } from './ids.js'
-import { insertValue } from './values.js'
+import { appendAssertionRevision, entityTypeKeys, recordProposition } from './assertions'
+import type { ChangeRecorder, Executor } from './changeset'
+import { type ClaimQualifiers, recordPropertyClaim, recordRelationExistenceClaim } from './claims'
+import type { ServiceContext } from './context'
+import { newId } from './ids'
+import { insertValue } from './values'
 
 export interface RelationParticipantInput {
   entityId?: string

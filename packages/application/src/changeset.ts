@@ -2,8 +2,8 @@ import type { Database } from '@datum/database'
 import { lockChangesetSequence, nextChangesetSeq } from '@datum/database'
 import type { Kysely, Transaction } from 'kysely'
 import { sql } from 'kysely'
-import type { AffectedObject, ServiceWarning } from './context.js'
-import { hashObject, newId } from './ids.js'
+import type { AffectedObject, ServiceWarning } from './context'
+import { hashObject, newId } from './ids'
 
 export type Executor = Kysely<Database> | Transaction<Database>
 

@@ -6,10 +6,10 @@ import { refreshSearchDocuments } from '@datum/query'
 import type { FastifyInstance } from 'fastify'
 import { sql } from 'kysely'
 import { z } from 'zod'
-import { applyImport, exportArchive, previewImport } from '../archive.js'
-import { parseQuery, requireAuth, requireWrite } from '../http.js'
-import type { ServerServices } from '../service.js'
-import { afterWrite, cancelDurableJob, loadServiceContext, retryDurableJob } from '../service.js'
+import { applyImport, exportArchive, previewImport } from '../archive'
+import { parseQuery, requireAuth, requireWrite } from '../http'
+import type { ServerServices } from '../service'
+import { afterWrite, cancelDurableJob, loadServiceContext, retryDurableJob } from '../service'
 
 let probeCache: { at: number; reachable: boolean } = { at: 0, reachable: false }
 let storageProbe: { at: number; writable: boolean } = { at: 0, writable: false }

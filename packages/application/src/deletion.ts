@@ -3,11 +3,11 @@ import path from 'node:path'
 import type { DeletionPreview, ObjectSummary } from '@datum/contracts'
 import type { CatalogSnapshot } from '@datum/database'
 import { sql } from 'kysely'
-import type { ChangeRecorder, Executor } from './changeset.js'
-import type { ServiceContext } from './context.js'
-import { newId } from './ids.js'
-import { objectLabels } from './labels.js'
-import { reviseRelationParticipants } from './relations.js'
+import type { ChangeRecorder, Executor } from './changeset'
+import type { ServiceContext } from './context'
+import { newId } from './ids'
+import { objectLabels } from './labels'
+import { reviseRelationParticipants } from './relations'
 
 interface DependencyPlan {
   root: { id: string; kind: string; label: string }

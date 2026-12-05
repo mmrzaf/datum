@@ -1,5 +1,5 @@
 import { sql } from 'kysely'
-import type { Executor } from './changeset.js'
+import type { Executor } from './changeset'
 
 export async function objectLabels(
   db: Executor,

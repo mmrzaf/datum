@@ -3,9 +3,9 @@ import { relationTypeBodySchema } from '@datum/contracts'
 import type { Database } from '@datum/database'
 import type { Kysely } from 'kysely'
 import { sql } from 'kysely'
-import { type ResolvedScope, resolveScope } from './scope.js'
-import { withReadSnapshot } from './snapshot.js'
-import { queryScopeCtes } from './visibility.js'
+import { type ResolvedScope, resolveScope } from './scope'
+import { withReadSnapshot } from './snapshot'
+import { queryScopeCtes } from './visibility'
 
 export interface GraphContext {
   db: Kysely<Database>

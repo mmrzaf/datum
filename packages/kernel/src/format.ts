@@ -8,7 +8,7 @@ import {
   type Validity,
   type Value,
 } from '@datum/contracts'
-import { formatMoneyExact } from './decimal.js'
+import { formatMoneyExact } from './decimal'
 
 export interface FormatValueOptions {
   locale?: string

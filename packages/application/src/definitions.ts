@@ -9,9 +9,9 @@ import {
 import type { CatalogSnapshot } from '@datum/database'
 import { type DefinitionIssue, validateDefinitionCandidate } from '@datum/kernel'
 import { sql } from 'kysely'
-import type { ChangeRecorder, Executor } from './changeset.js'
-import type { ServiceContext } from './context.js'
-import { newId } from './ids.js'
+import type { ChangeRecorder, Executor } from './changeset'
+import type { ServiceContext } from './context'
+import { newId } from './ids'
 
 export interface CreateDefinitionInput {
   definitionKind: DefinitionKind

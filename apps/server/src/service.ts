@@ -23,9 +23,9 @@ import {
 import { normalizeLabel } from '@datum/kernel'
 import { refreshSearchDocuments } from '@datum/query'
 import { sql } from 'kysely'
-import { hashPassword, newSessionToken, sessionUser } from './auth.js'
-import type { AppConfig } from './config.js'
-import { type DurableJobQueue, JobCancelledError, JobInterruptedError } from './jobs.js'
+import { hashPassword, newSessionToken, sessionUser } from './auth'
+import type { AppConfig } from './config'
+import { type DurableJobQueue, JobCancelledError, JobInterruptedError } from './jobs'
 
 export interface ServerServices {
   config: AppConfig

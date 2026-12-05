@@ -7,9 +7,9 @@ import {
 import { listProposals as listIntelligenceProposals } from '@datum/intelligence'
 import type { FastifyInstance } from 'fastify'
 import { sql } from 'kysely'
-import { requireAuth } from '../http.js'
-import type { ServerServices } from '../service.js'
-import { loadServiceContext } from '../service.js'
+import { requireAuth } from '../http'
+import type { ServerServices } from '../service'
+import { loadServiceContext } from '../service'
 
 export function registerReviewRoutes(app: FastifyInstance, services: ServerServices): void {
   app.get('/api/review', async (request) => {

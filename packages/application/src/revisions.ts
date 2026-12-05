@@ -15,9 +15,9 @@ import {
   prepareEvidence,
   recordProposition,
   validityFromCurrent,
-} from './assertions.js'
-import type { ChangeRecorder, Executor } from './changeset.js'
-import { newId } from './ids.js'
+} from './assertions'
+import type { ChangeRecorder, Executor } from './changeset'
+import { newId } from './ids'
 
 export interface ReviseAssertionOptions {
   assertionId: string

@@ -13,8 +13,8 @@
  */
 import { createDatabase } from '@datum/database'
 import { sql } from 'kysely'
-import { loadEnvFile } from '../apps/server/src/bootstrap.js'
-import { loadConfig } from '../apps/server/src/config.js'
+import { loadEnvFile } from '../apps/server/src/bootstrap'
+import { loadConfig } from '../apps/server/src/config'
 
 loadEnvFile()
 

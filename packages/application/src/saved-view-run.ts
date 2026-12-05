@@ -7,8 +7,8 @@ import type {
 } from '@datum/contracts'
 import { semanticQuerySchema, timelineScopeSchema } from '@datum/contracts'
 import { buildTimeline, traverseGraph } from '@datum/query'
-import type { ServiceContext } from './context.js'
-import { runSemanticQuery, type SemanticCandidateProvider } from './query-service.js'
+import type { ServiceContext } from './context'
+import { runSemanticQuery, type SemanticCandidateProvider } from './query-service'
 
 export interface SavedViewLimits {
   graphNodes: number

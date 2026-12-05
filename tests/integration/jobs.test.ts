@@ -1,6 +1,6 @@
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { DurableJobQueue } from '../../apps/server/src/jobs.js'
+import { DurableJobQueue } from '../../apps/server/src/jobs'
 import { resetWorld, type TestWorld } from '../helpers/testdb'
 
 let world: TestWorld

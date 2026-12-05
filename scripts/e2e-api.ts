@@ -6,8 +6,8 @@ import {
   seedCoreOntology,
 } from '@datum/database'
 import pg from 'pg'
-import { buildApp } from '../apps/server/src/app.js'
-import type { AppConfig } from '../apps/server/src/config.js'
+import { buildApp } from '../apps/server/src/app'
+import type { AppConfig } from '../apps/server/src/config'
 
 const baseUrl =
   process.env.DATABASE_URL_E2E ?? 'postgres://datum:datum_dev_password@127.0.0.1:55432/datum_e2e'

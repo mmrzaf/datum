@@ -20,10 +20,10 @@ import { type CatalogSnapshot, type Database, loadCatalog } from '@datum/databas
 import { typeDescendants } from '@datum/kernel'
 import type { Kysely } from 'kysely'
 import { type RawBuilder, sql } from 'kysely'
-import type { ResolvedScope } from './scope.js'
-import { resolveScope } from './scope.js'
-import { withReadSnapshot } from './snapshot.js'
-import { queryScopeCtes } from './visibility.js'
+import type { ResolvedScope } from './scope'
+import { resolveScope } from './scope'
+import { withReadSnapshot } from './snapshot'
+import { queryScopeCtes } from './visibility'
 
 export interface QueryContext {
   db: Kysely<Database>

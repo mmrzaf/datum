@@ -8,16 +8,16 @@ import {
 } from '@datum/contracts'
 import type { CatalogSnapshot } from '@datum/database'
 import { addDecimalStrings, compareDecimalStrings, subtractDecimalStrings } from '@datum/kernel'
-import type { ChangeRecorder } from './changeset.js'
-import type { ServiceContext } from './context.js'
-import { objectLabels } from './labels.js'
+import type { ChangeRecorder } from './changeset'
+import type { ServiceContext } from './context'
+import { objectLabels } from './labels'
 import {
   currentPropertyClaims,
   currentRelationExistence,
   evidenceForAssertions,
   participantsForRelations,
-} from './queries.js'
-import { createRelation } from './relations.js'
+} from './queries'
+import { createRelation } from './relations'
 
 function moneyOf(value: Value): MoneyValue | null {
   return value.kind === 'money' ? value : null

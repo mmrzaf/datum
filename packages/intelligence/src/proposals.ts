@@ -9,9 +9,9 @@ import {
 } from '@datum/contracts'
 import { loadCatalog } from '@datum/database'
 import { sql } from 'kysely'
-import { reviewExtraction } from './extraction.js'
-import { prepareFoundationProposal, refreshFoundationRunStats } from './foundation.js'
-import { integrateExtraction } from './integrate.js'
+import { reviewExtraction } from './extraction'
+import { prepareFoundationProposal, refreshFoundationRunStats } from './foundation'
+import { integrateExtraction } from './integrate'
 
 interface ProposalRow {
   id: string

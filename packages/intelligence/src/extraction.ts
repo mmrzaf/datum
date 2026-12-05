@@ -11,8 +11,8 @@ import {
 import { loadCatalog } from '@datum/database'
 import { foldLabel, isSubtypeOf, locateQuote } from '@datum/kernel'
 import { sql } from 'kysely'
-import { buildExtractionContext } from './context.js'
-import { type AiProvider, AiProviderError, type ChatMessage } from './provider.js'
+import { buildExtractionContext } from './context'
+import { type AiProvider, AiProviderError, type ChatMessage } from './provider'
 
 export const PROMPT_VERSION = 'datum-extraction-v1'
 
@@ -965,9 +965,9 @@ ${text}
       .where('id', '=', attempt.id)
       .executeTakeFirst()
     if (auto && !options.signal?.aborted && stillRunning?.status === 'completed') {
-      const { integrateExtraction } = await import('./integrate.js')
+      const { integrateExtraction } = await import('./integrate')
       const { hasReviewableContent, remapReviewExtraction, splitSafeExtraction } = await import(
-        './split.js'
+        './split'
       )
       try {
         if (!review.requiresReview) {

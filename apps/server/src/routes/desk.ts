@@ -9,9 +9,9 @@ import type { Database } from '@datum/database'
 import { refreshFoundationRunStats } from '@datum/intelligence'
 import type { FastifyInstance } from 'fastify'
 import { type Kysely, sql } from 'kysely'
-import { parseBody, requireAuth, requireScope } from '../http.js'
-import type { ServerServices } from '../service.js'
-import { afterWrite, loadServiceContext, queueInterpretation } from '../service.js'
+import { parseBody, requireAuth, requireScope } from '../http'
+import type { ServerServices } from '../service'
+import { afterWrite, loadServiceContext, queueInterpretation } from '../service'
 
 function parseJson(value: unknown): unknown {
   return typeof value === 'string' ? JSON.parse(value) : value

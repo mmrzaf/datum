@@ -11,17 +11,17 @@ import {
   findChangeset,
   finishChangeset,
   startChangeset,
-} from './changeset.js'
-import { recordClassificationClaim, recordPropertyClaim } from './claims.js'
-import { completeCommitment, createTask } from './commitments.js'
-import type { ServiceContext } from './context.js'
-import { createDefinition, reviseDefinition } from './definitions.js'
-import { cleanupDeletedArtifacts, deleteObject } from './deletion.js'
-import { createEntity, mergeEntities, splitEntity, unmergeEntities } from './entities.js'
-import { recordPayment } from './finance.js'
-import { hashObject } from './ids.js'
-import { createRelation, reviseRelation } from './relations.js'
-import { retractAssertion, reviseAssertion } from './revisions.js'
+} from './changeset'
+import { recordClassificationClaim, recordPropertyClaim } from './claims'
+import { completeCommitment, createTask } from './commitments'
+import type { ServiceContext } from './context'
+import { createDefinition, reviseDefinition } from './definitions'
+import { cleanupDeletedArtifacts, deleteObject } from './deletion'
+import { createEntity, mergeEntities, splitEntity, unmergeEntities } from './entities'
+import { recordPayment } from './finance'
+import { hashObject } from './ids'
+import { createRelation, reviseRelation } from './relations'
+import { retractAssertion, reviseAssertion } from './revisions'
 
 export async function runCommands(
   context: ServiceContext,

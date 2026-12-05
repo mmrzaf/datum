@@ -6,9 +6,9 @@ import {
   findChangeset,
   finishChangeset,
   startChangeset,
-} from './changeset.js'
-import type { ServiceContext } from './context.js'
-import { hashObject, newId, sha256 } from './ids.js'
+} from './changeset'
+import type { ServiceContext } from './context'
+import { hashObject, newId, sha256 } from './ids'
 
 export interface CaptureResult {
   sourceId: string

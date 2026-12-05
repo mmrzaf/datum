@@ -3,7 +3,7 @@ import type { Database } from '@datum/database'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import type { Kysely } from 'kysely'
 import { sql } from 'kysely'
-import type { AppConfig } from './config.js'
+import type { AppConfig } from './config'
 
 function scryptAsync(
   password: string,

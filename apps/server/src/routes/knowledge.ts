@@ -34,9 +34,9 @@ import {
 } from '@datum/query'
 import type { FastifyInstance } from 'fastify'
 import { sql } from 'kysely'
-import { parseBody, requireAuth, requireWrite } from '../http.js'
-import type { ServerServices } from '../service.js'
-import { loadServiceContext } from '../service.js'
+import { parseBody, requireAuth, requireWrite } from '../http'
+import type { ServerServices } from '../service'
+import { loadServiceContext } from '../service'
 
 function queryContext(context: ServiceContext): QueryContext {
   return {

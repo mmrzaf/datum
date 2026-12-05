@@ -9,18 +9,18 @@ import {
 } from '@datum/contracts'
 import type { CatalogSnapshot } from '@datum/database'
 import { sql } from 'kysely'
-import type { ChangeRecorder } from './changeset.js'
-import { recordPropertyClaim } from './claims.js'
-import type { ServiceContext } from './context.js'
-import { createEntity } from './entities.js'
-import { objectLabels } from './labels.js'
+import type { ChangeRecorder } from './changeset'
+import { recordPropertyClaim } from './claims'
+import type { ServiceContext } from './context'
+import { createEntity } from './entities'
+import { objectLabels } from './labels'
 import {
   currentPropertyClaims,
   currentRelationExistence,
   evidenceForAssertions,
   participantsForRelations,
-} from './queries.js'
-import { createRelation } from './relations.js'
+} from './queries'
+import { createRelation } from './relations'
 
 function dateEnd(value: { kind: string; value?: string }): string | null {
   if (!value.value) return null

@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { epistemicBasisSchema, modalitySchema, polaritySchema } from './epistemic.js'
-import { definitionKeySchema, varNameSchema } from './ids.js'
-import { definitionKindSchema } from './ontology.js'
-import { validitySchema } from './temporal.js'
-import { valueSchema } from './value.js'
+import { epistemicBasisSchema, modalitySchema, polaritySchema } from './epistemic'
+import { definitionKeySchema, varNameSchema } from './ids'
+import { definitionKindSchema } from './ontology'
+import { validitySchema } from './temporal'
+import { valueSchema } from './value'
 
 /**
  * The extraction contract is deliberately friendlier than the canonical command

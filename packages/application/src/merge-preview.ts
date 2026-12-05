@@ -1,10 +1,10 @@
 import type { MergePreview, ObjectSummary } from '@datum/contracts'
 import { valueEquals } from '@datum/kernel'
 import { sql } from 'kysely'
-import type { ServiceContext } from './context.js'
-import { objectLabels } from './labels.js'
-import { loadObjectSummaries } from './objects.js'
-import { currentPropertyClaims } from './queries.js'
+import type { ServiceContext } from './context'
+import { objectLabels } from './labels'
+import { loadObjectSummaries } from './objects'
+import { currentPropertyClaims } from './queries'
 
 export async function mergePreview(
   context: ServiceContext,

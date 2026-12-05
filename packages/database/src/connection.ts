@@ -1,6 +1,6 @@
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import pg from 'pg'
-import type { Database } from './schema.js'
+import type { Database } from './schema'
 
 // Keep exact numeric and bigint values as strings across the driver boundary.
 pg.types.setTypeParser(20, (value: string) => value)

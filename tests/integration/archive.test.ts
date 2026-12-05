@@ -5,8 +5,8 @@ import path from 'node:path'
 import type { DatabaseHandle } from '@datum/database'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { applyImport, exportArchive } from '../../apps/server/src/archive.js'
-import type { AppConfig } from '../../apps/server/src/config.js'
+import { applyImport, exportArchive } from '../../apps/server/src/archive'
+import type { AppConfig } from '../../apps/server/src/config'
 import { resetWorld, resetWorldInPlace, TEST_DATABASE_URL, type TestWorld } from '../helpers/testdb'
 
 let handle: DatabaseHandle

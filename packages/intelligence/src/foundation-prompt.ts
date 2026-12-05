@@ -1,6 +1,6 @@
-import type { ExtractionContext } from './context.js'
-import { extractionOutputShape, extractionValueGuide } from './extraction.js'
-import type { FoundationBriefView } from './foundation-plan.js'
+import type { ExtractionContext } from './context'
+import { extractionOutputShape, extractionValueGuide } from './extraction'
+import type { FoundationBriefView } from './foundation-plan'
 
 export interface FoundationDirectoryEntry {
   id: string

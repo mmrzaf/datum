@@ -2,7 +2,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { parseArgs } from 'node:util'
 import { DatumApiError, DatumClient } from '@datum/sdk'
-import { runMcpServer } from './mcp.js'
+import { runMcpServer } from './mcp'
 
 const HELP = `Datum CLI
 

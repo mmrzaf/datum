@@ -17,9 +17,9 @@ import {
   type ResolvedEvidence,
   recordAssertion,
   recordProposition,
-} from './assertions.js'
-import type { ChangeRecorder, Executor } from './changeset.js'
-import type { ServiceContext } from './context.js'
+} from './assertions'
+import type { ChangeRecorder, Executor } from './changeset'
+import type { ServiceContext } from './context'
 
 export interface ClaimQualifiers {
   basis?: EpistemicBasis

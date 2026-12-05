@@ -14,9 +14,9 @@ import {
 import type { CatalogSnapshot } from '@datum/database'
 import { excerptForSpan, locateQuote, validateSpan } from '@datum/kernel'
 import { sql } from 'kysely'
-import type { ChangeRecorder, Executor } from './changeset.js'
-import { hashObject, newId } from './ids.js'
-import { insertValue, valueContent } from './values.js'
+import type { ChangeRecorder, Executor } from './changeset'
+import { hashObject, newId } from './ids'
+import { insertValue, valueContent } from './values'
 
 export interface AssertionQualifiers {
   basis: EpistemicBasis

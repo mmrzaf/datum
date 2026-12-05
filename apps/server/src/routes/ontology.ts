@@ -14,9 +14,9 @@ import {
 import { loadCatalog } from '@datum/database'
 import type { FastifyInstance } from 'fastify'
 import { sql } from 'kysely'
-import { idempotencyKey, parseBody, requireAuth, requireWrite } from '../http.js'
-import type { ServerServices } from '../service.js'
-import { afterWrite, loadServiceContext } from '../service.js'
+import { idempotencyKey, parseBody, requireAuth, requireWrite } from '../http'
+import type { ServerServices } from '../service'
+import { afterWrite, loadServiceContext } from '../service'
 
 function commandContext(context: ServiceContext) {
   return context

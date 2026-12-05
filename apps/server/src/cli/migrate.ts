@@ -1,5 +1,5 @@
-import { loadEnvFile, migrateOnly } from '../bootstrap.js'
-import { loadConfig } from '../config.js'
+import { loadEnvFile, migrateOnly } from '../bootstrap'
+import { loadConfig } from '../config'
 
 loadEnvFile()
 

@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { validitySchema } from './temporal.js'
-import { isRealDate } from './value.js'
+import { validitySchema } from './temporal'
+import { isRealDate } from './value'
 
 export const epistemicBasisSchema = z.enum([
   'observed',

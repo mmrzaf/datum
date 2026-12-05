@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type { JsonValue } from '@datum/contracts'
 import { SEED_DEFINITIONS, validateSeedSet } from '@datum/ontology'
 import { sql } from 'kysely'
-import type { DatabaseHandle } from './connection.js'
-import { uuidv5 } from './ids.js'
+import type { DatabaseHandle } from './connection'
+import { uuidv5 } from './ids'
 
 export interface SeedReport {
   inserted: number

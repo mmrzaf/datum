@@ -2,12 +2,12 @@ import { definitionKeySchema, type EvidenceInput } from '@datum/contracts'
 import type { CatalogSnapshot } from '@datum/database'
 import { foldLabel, normalizeLabel } from '@datum/kernel'
 import { sql } from 'kysely'
-import { appendAssertionRevision, recordProposition } from './assertions.js'
-import type { ChangeRecorder, Executor } from './changeset.js'
-import { type ClaimQualifiers, recordClassificationClaim, recordPropertyClaim } from './claims.js'
-import type { ServiceContext } from './context.js'
-import { hashObject, newId } from './ids.js'
-import { reviseRelationParticipants } from './relations.js'
+import { appendAssertionRevision, recordProposition } from './assertions'
+import type { ChangeRecorder, Executor } from './changeset'
+import { type ClaimQualifiers, recordClassificationClaim, recordPropertyClaim } from './claims'
+import type { ServiceContext } from './context'
+import { hashObject, newId } from './ids'
+import { reviseRelationParticipants } from './relations'
 
 export interface CreateEntityOptions {
   label: string

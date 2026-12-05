@@ -1,7 +1,7 @@
 import type { Modality } from '@datum/contracts'
 import type { RawBuilder } from 'kysely'
 import { sql } from 'kysely'
-import type { ResolvedScope } from './scope.js'
+import type { ResolvedScope } from './scope'
 
 type Fragment = RawBuilder<unknown>
 

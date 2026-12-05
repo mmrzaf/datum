@@ -18,8 +18,8 @@ import {
 } from '@datum/database'
 import { buildExtractionContext, createProvider, extractionSystemPrompt } from '@datum/intelligence'
 import { foldLabel } from '@datum/kernel'
-import { loadEnvFile } from '../apps/server/src/bootstrap.js'
-import { loadConfig } from '../apps/server/src/config.js'
+import { loadEnvFile } from '../apps/server/src/bootstrap'
+import { loadConfig } from '../apps/server/src/config'
 
 loadEnvFile()
 

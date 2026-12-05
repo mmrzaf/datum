@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { queryScopeSchema } from './epistemic.js'
-import { definitionKeySchema, varNameSchema } from './ids.js'
-import { valueSchema } from './value.js'
+import { queryScopeSchema } from './epistemic'
+import { definitionKeySchema, varNameSchema } from './ids'
+import { valueSchema } from './value'
 
 export const VAR_NAME = /^[a-z][a-zA-Z0-9_]*$/
 

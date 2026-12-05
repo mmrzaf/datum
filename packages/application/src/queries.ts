@@ -1,6 +1,6 @@
 import { type AssertionStatus, type Validity, type Value, valueSchema } from '@datum/contracts'
 import { sql } from 'kysely'
-import type { Executor } from './changeset.js'
+import type { Executor } from './changeset'
 
 export interface CurrentPropertyClaim {
   assertionId: string

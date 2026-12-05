@@ -1,9 +1,9 @@
 import { askRequestSchema } from '@datum/contracts'
 import { runAsk } from '@datum/intelligence'
 import type { FastifyInstance } from 'fastify'
-import { openSse, parseBody, requireScope } from '../http.js'
-import type { ServerServices } from '../service.js'
-import { loadServiceContext } from '../service.js'
+import { openSse, parseBody, requireScope } from '../http'
+import type { ServerServices } from '../service'
+import { loadServiceContext } from '../service'
 
 export function registerAskRoutes(app: FastifyInstance, services: ServerServices): void {
   app.post('/api/ask', async (request, reply) => {

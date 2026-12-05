@@ -15,9 +15,9 @@ import {
 } from '@datum/intelligence'
 import type { FastifyInstance } from 'fastify'
 import { sql } from 'kysely'
-import { idempotencyKey, parseBody, requireAuth, requireScope, requireWrite } from '../http.js'
-import type { ServerServices } from '../service.js'
-import { afterWrite, loadServiceContext, queueFoundationRun } from '../service.js'
+import { idempotencyKey, parseBody, requireAuth, requireScope, requireWrite } from '../http'
+import type { ServerServices } from '../service'
+import { afterWrite, loadServiceContext, queueFoundationRun } from '../service'
 
 async function runOrThrow(context: Parameters<typeof listFoundationRuns>[0], id: string) {
   const run = await loadFoundationRun(context, id)

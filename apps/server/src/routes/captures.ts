@@ -15,9 +15,9 @@ import {
 } from '@datum/intelligence'
 import type { FastifyInstance } from 'fastify'
 import { sql } from 'kysely'
-import { idempotencyKey, parseBody, requireAuth, requireScope, requireWrite } from '../http.js'
-import type { ServerServices } from '../service.js'
-import { afterWrite, loadServiceContext, queueInterpretation } from '../service.js'
+import { idempotencyKey, parseBody, requireAuth, requireScope, requireWrite } from '../http'
+import type { ServerServices } from '../service'
+import { afterWrite, loadServiceContext, queueInterpretation } from '../service'
 
 export function registerCaptureRoutes(app: FastifyInstance, services: ServerServices): void {
   app.post('/api/captures', async (request) => {

@@ -11,7 +11,7 @@ import {
   typeDescendants,
 } from '@datum/kernel'
 import { type Kysely, sql } from 'kysely'
-import type { Database } from './schema.js'
+import type { Database } from './schema'
 
 export interface CatalogDefinition {
   id: string

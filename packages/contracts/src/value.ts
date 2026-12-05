@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { uuidSchema } from './ids.js'
-import { jsonValueSchema } from './json.js'
+import { uuidSchema } from './ids'
+import { jsonValueSchema } from './json'
 
 /**
  * Typed values are the literal information in Datum. Representation, semantic

@@ -1,6 +1,6 @@
 import type { ParsedSemanticQuery, QueryResult, QueryWarning } from '@datum/contracts'
 import { executeQuerySnapshot, searchKnowledge, withReadSnapshot } from '@datum/query'
-import type { ServiceContext } from './context.js'
+import type { ServiceContext } from './context'
 
 /**
  * Optional semantic candidate discovery supplied by the intelligence package.

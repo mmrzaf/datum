@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { type DateValue, dateValueSchema, formatDateValue, partialDateRange } from './value.js'
+import { type DateValue, dateValueSchema, formatDateValue, partialDateRange } from './value'
 
 /**
  * Valid time describes when a proposition applies in the represented world.

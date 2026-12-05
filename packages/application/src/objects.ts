@@ -1,7 +1,7 @@
 import type { ObjectSummary } from '@datum/contracts'
 import { sql } from 'kysely'
-import type { Executor } from './changeset.js'
-import { objectLabels } from './labels.js'
+import type { Executor } from './changeset'
+import { objectLabels } from './labels'
 
 export async function loadObjectSummaries(
   db: Executor,

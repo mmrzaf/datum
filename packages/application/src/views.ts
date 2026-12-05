@@ -1,7 +1,7 @@
 import { type SavedQueryRequest, type SavedQueryView, semanticQuerySchema } from '@datum/contracts'
 import { sql } from 'kysely'
-import type { Executor } from './changeset.js'
-import { newId } from './ids.js'
+import type { Executor } from './changeset'
+import { newId } from './ids'
 
 interface SavedQueryRow {
   id: string

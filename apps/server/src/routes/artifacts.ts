@@ -5,9 +5,9 @@ import { mkdir, rename, stat, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import { DatumError } from '@datum/contracts'
 import type { FastifyInstance } from 'fastify'
-import { requireAuth, requireScope } from '../http.js'
-import type { ServerServices } from '../service.js'
-import { loadServiceContext } from '../service.js'
+import { requireAuth, requireScope } from '../http'
+import type { ServerServices } from '../service'
+import { loadServiceContext } from '../service'
 
 const SAFE_TYPES = new Set([
   'image/png',

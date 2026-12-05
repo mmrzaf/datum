@@ -24,8 +24,8 @@ import {
 } from '@datum/contracts'
 import { foldLabel, isSubtypeOf, locateQuote, mentionCandidates } from '@datum/kernel'
 import { sql } from 'kysely'
-import { buildExtractionContext } from './context.js'
-import { parseExtractionResult, reviewExtraction } from './extraction.js'
+import { buildExtractionContext } from './context'
+import { parseExtractionResult, reviewExtraction } from './extraction'
 import {
   batchFoundationExtraction,
   DEFAULT_FOUNDATION_SETTINGS,
@@ -36,15 +36,15 @@ import {
   mergeFoundationExtractions,
   planFoundationSegments,
   structureBrief,
-} from './foundation-plan.js'
+} from './foundation-plan'
 import {
   type FoundationDirectoryEntry,
   foundationSegmentSystemPrompt,
   foundationSegmentUserPrompt,
-} from './foundation-prompt.js'
-import { integrateExtraction } from './integrate.js'
-import { type AiProvider, AiProviderError, type ChatMessage } from './provider.js'
-import { hasReviewableContent, remapReviewExtraction, splitSafeExtraction } from './split.js'
+} from './foundation-prompt'
+import { integrateExtraction } from './integrate'
+import { type AiProvider, AiProviderError, type ChatMessage } from './provider'
+import { hasReviewableContent, remapReviewExtraction, splitSafeExtraction } from './split'
 
 export const FOUNDATION_PROMPT_VERSION = 'datum-foundation-v1'
 const FOUNDATION_SUMMARY_LIMIT = 160
