@@ -4,7 +4,7 @@ Datum should feel like a finely engineered instrument: cohesive, maintainable, p
 
 ## TypeScript discipline
 
-Use strict TypeScript and ESM throughout. Proposed baseline options (adapt to tested build tooling):
+Use strict TypeScript and ESM throughout. The tested baseline is:
 
 ```json
 {
@@ -13,7 +13,15 @@ Use strict TypeScript and ESM throughout. Proposed baseline options (adapt to te
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
     "noImplicitOverride": true,
-    "verbatimModuleSyntax": true
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "allowUnreachableCode": false,
+    "allowUnusedLabels": false,
+    "noUncheckedSideEffectImports": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true
   }
 }
 ```
@@ -28,6 +36,25 @@ type DefinitionId = Brand<string, 'DefinitionId'>
 ```
 
 Use decimal-aware arithmetic and typed time values; never treat monetary amounts as JS floating point. Prefer explicit time/context dependencies for deterministic tests. Keep domain logic pure where possible, with I/O at application/infrastructure boundaries.
+
+## Repository tooling
+
+One tool owns formatting, linting and import organization: Biome 2.x. Oxlint and oxfmt were evaluated;
+oxfmt is still pre-1.0, and a second toolchain would add configuration and failure modes without a
+correctness gain. Revisit the decision when oxfmt is stable and its rule coverage is at least
+equivalent.
+
+The checked-in standard is enforced consistently:
+
+- `pnpm lint` checks formatting, lint rules and assist actions; `pnpm lint:fix` applies safe fixes.
+- `.editorconfig` and `.gitattributes` keep files UTF-8, LF and consistently indented.
+- `pnpm typecheck` runs the strict compiler settings above. Do not loosen them to silence a finding.
+- `pnpm verify` runs typecheck, lint, the unit/integration suite and the production build. It is the
+  local merge gate; `pnpm verify:full` adds the Playwright suite.
+- Checked-in Git hooks reject a non-conventional commit subject and run Biome on staged files.
+  `pnpm install` installs them through `scripts/setup-hooks.sh`; do not bypass them routinely.
+- Node 24 and pnpm 12.18 are pinned by `engines` and `packageManager`, with `engine-strict` enabled.
+- Dependency versions are exact. `pnpm audit` checks the production tree.
 
 ## Module design
 

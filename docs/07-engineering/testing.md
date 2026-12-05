@@ -7,12 +7,15 @@ kept in the tree.
 
 ```bash
 pnpm typecheck          # tsc --noEmit across apps, packages, scripts and tests
-pnpm lint               # Biome check (format + lint)
+pnpm lint               # Biome check (format, lint and assist)
+pnpm lint:fix           # apply safe Biome fixes
 pnpm test               # Vitest unit + PostgreSQL integration
 pnpm test:unit          # Vitest tests/unit
 pnpm test:integration   # Vitest tests/integration
 pnpm test:e2e           # Playwright browser workflows
 pnpm build              # production server bundles, web SPA and CLI
+pnpm verify             # typecheck + lint + tests + build
+pnpm verify:full        # verify + Playwright
 pnpm eval:model         # real-model evaluation on synthetic captures (needs a model and DATABASE_URL_TEST)
 ```
 

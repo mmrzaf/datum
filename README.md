@@ -87,15 +87,20 @@ Useful commands:
 
 ```bash
 pnpm typecheck          # strict TypeScript across the workspace
-pnpm lint               # Biome
+pnpm lint               # Biome check (format, lint and assist)
+pnpm lint:fix           # apply safe Biome fixes
 pnpm test               # unit + PostgreSQL integration tests
 pnpm test:e2e           # Playwright browser workflow
 pnpm build              # server bundles, web SPA, CLI
-pnpm build:cli
+pnpm verify             # typecheck + lint + tests + build
+pnpm verify:full        # verify + browser workflows
+pnpm audit              # production dependency audit
 ```
 
-The integration and E2E suites create isolated databases (`datum_test`, `datum_e2e`) on the
-development PostgreSQL instance. They never touch `datum`.
+Repository standards are documented in [`CONTRIBUTING.md`](CONTRIBUTING.md) and
+[`docs/07-engineering/code-quality.md`](docs/07-engineering/code-quality.md). The integration and E2E
+suites create isolated databases (`datum_test`, `datum_e2e`) on the development PostgreSQL instance.
+They never touch `datum`.
 
 ## Production deployment
 
@@ -341,4 +346,5 @@ The repository was verified with:
 
 ## License
 
-Private project. No license has been granted for redistribution.
+Private project. No license has been granted for redistribution. The package manifests are marked
+`UNLICENSED`.
