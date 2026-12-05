@@ -1,0 +1,386 @@
+import type { ServiceContext } from '@datum/application'
+import {
+  extractionResultSchema,
+  isBlockingDiagnostic,
+  type ProposalDetail,
+  type ProposalSummary,
+  type ProposalUpdateRequest,
+  type SuggestedDefinition,
+} from '@datum/contracts'
+import { loadCatalog } from '@datum/database'
+import { sql } from 'kysely'
+import { reviewExtraction } from './extraction.js'
+import { prepareFoundationProposal, refreshFoundationRunStats } from './foundation.js'
+import { integrateExtraction } from './integrate.js'
+
+interface ProposalRow {
+  id: string
+  source_revision_id: string
+  source_id: string
+  source_title: string
+  status: 'pending' | 'approved' | 'rejected' | 'superseded'
+  extraction: unknown
+  original_extraction: unknown
+  diagnostics: unknown
+  review: unknown
+  created_at: Date
+  reviewed_at: Date | null
+  changeset_id: string | null
+  auto_integrated: unknown
+  ingestion_run_id: string | null
+}
+
+function parseJson(value: unknown): unknown {
+  return typeof value === 'string' ? JSON.parse(value) : value
+}
+
+async function loadProposals(
+  context: ServiceContext,
+  id?: string,
+  includeSegments = false,
+): Promise<ProposalRow[]> {
+  const rows = await sql<ProposalRow>`
+    SELECT p.id, p.source_revision_id, s.id AS source_id, s.title AS source_title,
+           p.status, p.extraction, p.original_extraction, p.diagnostics, p.review,
+           p.created_at, p.reviewed_at, p.changeset_id, p.auto_integrated, p.ingestion_run_id
+      FROM proposals p
+      JOIN source_revisions sr ON sr.id = p.source_revision_id
+      JOIN sources s ON s.id = sr.source_id
+     WHERE ${id ? sql`p.id = ${id}` : sql`true`}
+       ${includeSegments ? sql`` : sql`AND NOT EXISTS (SELECT 1 FROM ingestion_segments seg WHERE seg.proposal_id = p.id)`}
+     ORDER BY p.created_at DESC
+     LIMIT 200
+  `.execute(context.db)
+  return rows.rows
+}
+
+async function sourceTextFor(context: ServiceContext, sourceRevisionId: string): Promise<string> {
+  const rows = await sql<{ content_text: string | null }>`
+    SELECT content_text FROM source_revisions WHERE id = ${sourceRevisionId}
+  `.execute(context.db)
+  return rows.rows[0]?.content_text ?? ''
+}
+
+function reviewOf(row: ProposalRow): { requiresReview: boolean; reasons: string[] } {
+  const review = parseJson(row.review) as { requiresReview?: boolean; reasons?: string[] } | null
+  return {
+    requiresReview: review?.requiresReview ?? false,
+    reasons: review?.reasons ?? [],
+  }
+}
+
+function isAutoApplying(row: ProposalRow): boolean {
+  const review = parseJson(row.review) as { autoApplying?: boolean } | null
+  return review?.autoApplying === true
+}
+
+function diagnosticsOf(row: ProposalRow): ProposalDetail['diagnostics'] {
+  const diagnostics = parseJson(row.diagnostics) as ProposalDetail['diagnostics'] | null
+  return Array.isArray(diagnostics) ? diagnostics : []
+}
+
+function autoAppliedOf(
+  row: ProposalRow,
+): { entities: number; relations: number; claims: number } | undefined {
+  const value = parseJson(row.auto_integrated) as {
+    entities?: number
+    relations?: number
+    claims?: number
+  } | null
+  if (!value) return undefined
+  return {
+    entities: Number(value.entities ?? 0),
+    relations: Number(value.relations ?? 0),
+    claims: Number(value.claims ?? 0),
+  }
+}
+
+export async function listProposals(context: ServiceContext): Promise<ProposalSummary[]> {
+  const rows = await loadProposals(context)
+  return rows.map((row) => {
+    const extraction = extractionResultSchema.parse(parseJson(row.extraction))
+    const review = reviewOf(row)
+    const autoApplied = autoAppliedOf(row)
+    return {
+      id: row.id,
+      sourceId: row.source_id,
+      sourceTitle: row.source_title,
+      status: row.status,
+      summary: extraction.summary,
+      entityCount: extraction.entities.length,
+      relationCount: extraction.relations.length,
+      claimCount: extraction.claims.length,
+      unresolvedCount: extraction.unresolved.length,
+      requiresReview: review.requiresReview || row.status === 'pending',
+      reviewReasons: review.reasons,
+      createdAt: row.created_at.toISOString(),
+      reviewedAt: row.reviewed_at?.toISOString() ?? null,
+      ...(autoApplied ? { autoApplied } : {}),
+      ...(row.ingestion_run_id ? { ingestionRunId: row.ingestion_run_id } : {}),
+    }
+  })
+}
+
+export async function getProposal(
+  context: ServiceContext,
+  proposalId: string,
+): Promise<ProposalDetail | null> {
+  const rows = await loadProposals(context, proposalId)
+  const row = rows[0]
+  if (!row) return null
+  const extraction = extractionResultSchema.parse(parseJson(row.extraction))
+  const catalog = await loadCatalog(context.db)
+  const labels = new Map<string, string>(
+    [...catalog.byKey.entries()].map(([key, value]) => [key, value.label]),
+  )
+  const review = reviewOf(row)
+  const entityMap = new Map(extraction.entities.map((entity) => [entity.tempId, entity]))
+  const propertyLabels = (key: string) => labels.get(key) ?? key
+  const preview = {
+    entities: extraction.entities.map((entity) => ({
+      tempId: entity.tempId,
+      label: entity.label,
+      typeLabels: entity.types.map(propertyLabels),
+      ...(entity.existingId ? { existingId: entity.existingId } : {}),
+      isNew: !entity.existingId,
+    })),
+    relations: extraction.relations.map((relation) => ({
+      typeKey: relation.type,
+      typeLabel: propertyLabels(relation.type),
+      roles: Object.entries(relation.roles).map(([role, target]) => ({
+        role,
+        label:
+          'value' in target
+            ? 'a literal value'
+            : target.kind === 'me'
+              ? 'the owner'
+              : target.kind === 'existing'
+                ? `existing ${target.id.slice(0, 8)}`
+                : (entityMap.get(target.id)?.label ?? target.id),
+      })),
+    })),
+    claims: extraction.claims.map((claim) => ({
+      subjectLabel:
+        claim.subject.kind === 'me'
+          ? 'Owner'
+          : claim.subject.kind === 'existing'
+            ? `existing ${claim.subject.id.slice(0, 8)}`
+            : (entityMap.get(claim.subject.id)?.label ?? claim.subject.id),
+      propertyLabel: propertyLabels(claim.property),
+      valueLabel: JSON.stringify(claim.value),
+    })),
+    suggestedDefinitions: extraction.suggestedDefinitions as SuggestedDefinition[],
+    warnings: extraction.warnings,
+  }
+  const autoApplied = autoAppliedOf(row)
+  return {
+    id: row.id,
+    sourceId: row.source_id,
+    sourceTitle: row.source_title,
+    status: row.status,
+    summary: extraction.summary,
+    entityCount: extraction.entities.length,
+    relationCount: extraction.relations.length,
+    claimCount: extraction.claims.length,
+    unresolvedCount: extraction.unresolved.length,
+    requiresReview: review.requiresReview || row.status === 'pending',
+    reviewReasons: review.reasons,
+    createdAt: row.created_at.toISOString(),
+    reviewedAt: row.reviewed_at?.toISOString() ?? null,
+    ...(autoApplied ? { autoApplied } : {}),
+    ...(row.ingestion_run_id ? { ingestionRunId: row.ingestion_run_id } : {}),
+    extraction,
+    edited: row.original_extraction !== null,
+    preview,
+    diagnostics: diagnosticsOf(row),
+  }
+}
+
+export async function updateProposal(
+  context: ServiceContext,
+  proposalId: string,
+  input: ProposalUpdateRequest,
+): Promise<ProposalDetail> {
+  const rows = await loadProposals(context, proposalId)
+  const row = rows[0]
+  if (!row) {
+    const error = new Error('Proposal not found')
+    Object.assign(error, { code: 'NOT_FOUND' })
+    throw error
+  }
+  if (row.status !== 'pending') {
+    const error = new Error(`Proposal is already ${row.status}`)
+    Object.assign(error, { code: 'CONFLICT' })
+    throw error
+  }
+  const extraction = extractionResultSchema.parse(input.extraction)
+  const { review } = await reviewExtraction(
+    context,
+    await sourceTextFor(context, row.source_revision_id),
+    extraction,
+  )
+  // Keep the first model output once the owner changes the proposal.
+  const original = parseJson(row.original_extraction ?? row.extraction)
+  const updated = await context.db
+    .updateTable('proposals')
+    .set({
+      extraction: JSON.stringify(extraction),
+      original_extraction: JSON.stringify(original),
+      diagnostics: JSON.stringify(review.diagnostics),
+      review: JSON.stringify({
+        requiresReview: review.requiresReview,
+        reasons: review.reasons,
+      }),
+      ...(input.note ? { note: input.note } : {}),
+    })
+    .where('id', '=', proposalId)
+    .where('status', '=', 'pending')
+    .executeTakeFirst()
+  if (Number(updated.numUpdatedRows) === 0) {
+    const error = new Error('Proposal is no longer pending')
+    Object.assign(error, { code: 'CONFLICT' })
+    throw error
+  }
+  const proposal = await getProposal(context, proposalId)
+  if (!proposal) {
+    const error = new Error('Proposal not found')
+    Object.assign(error, { code: 'NOT_FOUND' })
+    throw error
+  }
+  return proposal
+}
+
+export async function approveProposal(
+  context: ServiceContext,
+  proposalId: string,
+): Promise<{
+  changesetId: string
+  affectedObjects: Array<{ id: string; kind: string; label: string }>
+  warnings: Array<{ code: string; message: string }>
+}> {
+  const rows = await loadProposals(context, proposalId)
+  const row = rows[0]
+  if (!row) {
+    const error = new Error('Proposal not found')
+    Object.assign(error, { code: 'NOT_FOUND' })
+    throw error
+  }
+  if (row.status !== 'pending') {
+    const error = new Error(`Proposal is already ${row.status}`)
+    Object.assign(error, { code: 'CONFLICT' })
+    throw error
+  }
+  if (isAutoApplying(row)) {
+    const error = new Error('Datum is still applying the safe part of this interpretation')
+    Object.assign(error, { code: 'CONFLICT' })
+    throw error
+  }
+  const extraction = extractionResultSchema.parse(parseJson(row.extraction))
+  const prepared = row.ingestion_run_id
+    ? await prepareFoundationProposal(context, extraction, {
+        runId: row.ingestion_run_id,
+        sourceRevisionId: row.source_revision_id,
+      })
+    : extraction
+  // Revalidate against the current catalog and source, so a correction that
+  // fixed an issue (or a newly created definition) is reflected immediately.
+  const { review } = await reviewExtraction(
+    context,
+    await sourceTextFor(context, row.source_revision_id),
+    prepared,
+  )
+  await context.db
+    .updateTable('proposals')
+    .set({
+      ...(prepared !== extraction ? { extraction: JSON.stringify(prepared) } : {}),
+      diagnostics: JSON.stringify(review.diagnostics),
+      review: JSON.stringify({
+        requiresReview: review.requiresReview,
+        reasons: review.reasons,
+      }),
+    })
+    .where('id', '=', proposalId)
+    .execute()
+  if (prepared.entities.length + prepared.relations.length + prepared.claims.length === 0) {
+    const error = new Error('The proposal has no records to integrate; reject it instead')
+    Object.assign(error, { code: 'CONFLICT' })
+    throw error
+  }
+  if (prepared.unresolved.length > 0) {
+    const error = new Error('Resolve or remove the unresolved mentions before approving')
+    Object.assign(error, { code: 'CONFLICT', details: prepared.unresolved })
+    throw error
+  }
+  if (prepared.suggestedDefinitions.length > 0) {
+    const error = new Error('Create or dismiss the suggested definitions before approving')
+    Object.assign(error, { code: 'CONFLICT', details: prepared.suggestedDefinitions })
+    throw error
+  }
+  const blocking = review.diagnostics.filter((diagnostic) => isBlockingDiagnostic(diagnostic.code))
+  if (blocking.length) {
+    const error = new Error('The proposal has validation errors that need correction')
+    Object.assign(error, { code: 'CONFLICT', details: blocking })
+    throw error
+  }
+  const integrated = await integrateExtraction(context, {
+    proposalId,
+    sourceRevisionId: row.source_revision_id,
+    extraction: prepared,
+  })
+  if (row.ingestion_run_id) {
+    await refreshFoundationRunStats(context, row.ingestion_run_id).catch(() => undefined)
+  }
+  return {
+    changesetId: integrated.changesetId,
+    affectedObjects: integrated.affectedObjects,
+    warnings: integrated.warnings,
+  }
+}
+
+export async function rejectProposal(
+  context: ServiceContext,
+  proposalId: string,
+  note?: string,
+): Promise<void> {
+  const rows = await loadProposals(context, proposalId)
+  if (!rows[0]) {
+    const error = new Error('Pending proposal not found')
+    Object.assign(error, { code: 'NOT_FOUND' })
+    throw error
+  }
+  if (isAutoApplying(rows[0])) {
+    const error = new Error('Datum is still applying the safe part of this interpretation')
+    Object.assign(error, { code: 'CONFLICT' })
+    throw error
+  }
+  const runId = rows[0].ingestion_run_id
+  const updated = await context.db
+    .updateTable('proposals')
+    .set({
+      status: 'rejected',
+      reviewed_at: sql`now()`,
+      reviewed_by: context.ownerEntityId,
+      note: note ?? null,
+    })
+    .where('id', '=', proposalId)
+    .where('status', '=', 'pending')
+    .executeTakeFirst()
+  if (Number(updated.numUpdatedRows) === 0) {
+    const error = new Error('Pending proposal not found')
+    Object.assign(error, { code: 'NOT_FOUND' })
+    throw error
+  }
+  if (runId) await refreshFoundationRunStats(context, runId).catch(() => undefined)
+}
+
+export async function pendingProposalCount(context: ServiceContext): Promise<number> {
+  const row = await context.db
+    .selectFrom('proposals')
+    .select(({ fn }) => fn.countAll<string>().as('count'))
+    .where('status', '=', 'pending')
+    .where(sql<boolean>`NOT EXISTS (
+      SELECT 1 FROM ingestion_segments seg WHERE seg.proposal_id = proposals.id
+    )`)
+    .executeTakeFirst()
+  return Number(row?.count ?? '0')
+}
