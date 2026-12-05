@@ -1,4 +1,6 @@
+export * from './ask.js'
 export * from './context.js'
+export * from './embeddings.js'
 export * from './extraction.js'
 export * from './foundation.js'
 export * from './foundation-plan.js'
