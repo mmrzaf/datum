@@ -1,0 +1,18 @@
+{
+  "name": "@datum/cli",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "datum": "./dist/main.js"
+  },
+  "scripts": {
+    "build": "esbuild src/main.ts --bundle --platform=node --format=esm --target=node24 --outfile=dist/main.js"
+  },
+  "dependencies": {
+    "@datum/contracts": "workspace:*",
+    "@datum/sdk": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
+  }
+}
