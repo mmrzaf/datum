@@ -9,10 +9,10 @@ output="${1:-$(dirname "$root")/datum-source-$stamp.tar.gz}"
 
 cd "$root"
 files=(
-	README.md package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json tsconfig.json
-	biome.json vitest.config.ts playwright.config.ts Dockerfile compose.yaml compose.dev.yaml
-	.gitignore .dockerignore
-	apps packages scripts tests docs
+	README.md CONTRIBUTING.md SECURITY.md package.json pnpm-lock.yaml pnpm-workspace.yaml
+	tsconfig.base.json tsconfig.json biome.json vitest.config.ts playwright.config.ts
+	Dockerfile compose.yaml compose.dev.yaml .editorconfig .gitattributes .gitignore
+	.dockerignore .npmrc .githooks apps packages scripts tests docs
 )
 for path in "${files[@]}"; do
 	if [[ ! -e "$path" ]]; then
