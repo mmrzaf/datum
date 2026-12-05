@@ -2,6 +2,7 @@
   "name": "@datum/web",
   "version": "1.0.0",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "dependencies": {
     "@datum/contracts": "workspace:*",

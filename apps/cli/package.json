@@ -2,6 +2,7 @@
   "name": "@datum/cli",
   "version": "1.0.0",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "bin": {
     "datum": "./dist/main.js"

@@ -2,6 +2,7 @@
   "name": "@datum/server",
   "version": "1.0.0",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "dependencies": {
     "@datum/application": "workspace:*",
