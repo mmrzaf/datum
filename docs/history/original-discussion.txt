@@ -1,0 +1,5934 @@
+
+is there something out there i tell it everything, i meani met that guy, i have that plan, i have that to do, i should pay this,  i have this idea, that thing happened today, i learned this ....
+
+Yes — and what you're describing goes much further than a notes app or a to-do list. You're essentially looking for an AI second brain combined with a personal life assistant.
+
+Somewhere you can just talk naturally:
+
+    "I met this guy today. He's working on an interesting project."
+
+    "I need to pay that invoice next Thursday."
+
+    "I have an idea for a business."
+
+    "I promised someone I'd call them."
+
+    "I learned something interesting today."
+
+    "I'm thinking about moving next year."
+
+    "This happened today, and this is how I feel about it."
+
+And instead of you having to organize everything into folders, calendars, tasks and documents, the AI understands what you're saying, remembers it, connects information, and brings it back when it's relevant.
+The closest apps to what you're describing
+
+App
+	
+
+What it's best at
+
+ChatGPT Dots
+	
+
+Proactive personal assistant, memory, planning and taking action
+
+Saner.AI
+	
+
+Brain dumping, automatic organization, tasks and daily planning
+
+SecondBrain
+	
+
+Turning natural conversations into notes, reminders and appointments
+
+Second Brain – Know Yourself
+	
+
+Remembering people, experiences, thoughts and personal reflections
+
+Memvel
+	
+
+Connecting ideas, memories and information into a knowledge graph
+
+These are existing products, although none guarantees perfect recall of everything. 
+OpenAI+4
+What I think you're really looking for
+
+Imagine opening one app and talking for five minutes about your day. Behind the scenes, it maintains an entire model of your life.
+
+You just talk naturally
+
+"I met Alex today. He works in real estate. I need to pay my insurance on Monday. I also had an idea for an online business..."
+
+Your personal AI
+Understands · Remembers · Connects · Organizes
+
+People
+Contacts and relationships
+
+Plans
+Events and commitments
+
+Tasks
+Things you need to do
+
+Finances
+Bills and obligations
+
+Ideas
+Business and creative thoughts
+
+Knowledge
+Everything you learn
+
+Life timeline
+Daily events and experiences
+
+Goals
+Ambitions and progress
+
+Proactive intelligence
+
+Your insurance payment is due tomorrow.
+
+You haven't contacted Alex in three months.
+
+Today's business idea connects with something you mentioned six months ago.
+
+And at any moment, you could ask it things like:
+
+    What did I learn this year?
+
+    What unfinished ideas do I have?
+
+    Who do I know who works in real estate?
+
+    What have I been procrastinating on?
+
+    What expenses are coming up?
+
+    How have my priorities changed over the last year?
+
+    What am I forgetting?
+
+Which one would I try first?
+
+Saner.AI if you want a dedicated, organized second brain with visible notes and tasks.
+
+ChatGPT Dots if you want something closer to a personal AI secretary that can also take action on your behalf. OpenAI just announced its expansion to Plus users worldwide, including Europe, on December 2, 2026. 
+OpenAI
+
+You can try it at chatgpt.com/dots. For long-term personal context, you'll also want to enable Memory under Settings → Personalization.
+
+I would check privacy, data export and memory reliability before committing years of personal information to any of these services. I haven't personally tested their long-term reliability.
+
+What makes your concept particularly interesting is that you don't want to manage a system. You want the system to manage the information about your life.
+
+You live your life, talk naturally, and the AI handles the organization. That's a fundamentally different experience from maintaining a Notion workspace or a collection of productivity apps.
+i dont want buy something, or on their server, if its need server, its on me.
+
+Ah, okay. You want your own personal AI, running on your own infrastructure, with your data belonging entirely to you.
+
+No subscription, no dependency on somebody else's cloud, and no company holding years of your personal life.
+
+That changes the options considerably. What you're looking for is a self-hosted, preferably open-source, personal AI operating system.
+Existing free, self-hosted solutions
+
+I found several open-source projects that come close to your idea.
+
+Project
+	
+
+What it offers
+
+Sentient
+	
+
+Long-term memory, voice conversations, proactive assistance, scheduled tasks and automatic memory organization.
+
+Memex
+	
+
+Capture your life through voice, text and photos. Automatically organizes events, tasks, goals and knowledge.
+
+OpenClaw
+	
+
+Personal AI agent with persistent memory, automation and local AI model support.
+
+Svoi
+	
+
+Long-term memory, knowledge base, tasks, reminders and proactive scheduling.
+
+Dotstell
+	
+
+Personal knowledge graph connecting people, notes, tasks and meetings.
+
+Khoj
+	
+
+Personal AI second brain with knowledge retrieval and automation.
+
+All support self-hosted or local operation with local AI models, although setup and maturity vary. 
+GitHub+5
+How I would set up your system
+
+Your phone / computer
+Voice, text, photos, documents
+
+Your private server
+
+Local AI — Ollama
+Qwen / Llama / Mistral
+Local speech recognition — Whisper
+
+People & relationships
+
+Plans & appointments
+
+Tasks & obligations
+
+Bills & finances
+
+Ideas & projects
+
+Knowledge & learning
+
+Personal journal
+
+Connected memories
+
+Your permanent database
+Stored and backed up by you
+
+Automatic reminders & daily briefings
+
+No external AI API required
+The software stack
+
+If you wanted to build your own version rather than depend on a single project:
+
+Component
+	
+
+Free software
+
+AI intelligence
+	
+
+Ollama
+
+Speech recognition
+	
+
+Whisper
+
+AI assistant
+	
+
+OpenClaw or Sentient
+
+Permanent database
+	
+
+PostgreSQL + pgvector
+
+Human-readable notes
+	
+
+Markdown files
+
+Knowledge graph
+	
+
+Neo4j Community
+
+Automation
+	
+
+Node-RED
+
+Private remote access
+	
+
+WireGuard
+
+Deployment
+	
+
+Docker
+
+You could run everything on a computer you already own. No paid API keys, no subscriptions and no mandatory third-party cloud services, provided you configure all components for local operation.
+Which one comes closest?
+
+I would investigate Sentient and Memex first.
+
+Sentient is closer to having a personal secretary. Memex is closer to having an intelligent record of your entire life.
+
+I haven't installed or tested these projects myself, so I can't guarantee their reliability or privacy behavior beyond their published documentation.
+
+The important thing in your case is that the AI shouldn't be the only place where your memories exist. Everything should be saved in a permanent, searchable database that you own. That way, even if you replace your AI model or assistant software in five years, you don't lose your life history.
+
+The AI should be replaceable. Your memory should be permanent.
+no voice needed, and the thing most matters to me its how it stores data and how model it, i dont want stupid dump of text you know, i want power not stupid features.i want to actually use it.
+
+Now I understand the distinction. You don't want an AI notebook with a search engine. You want a structured, queryable model of your life, with AI as the interface to that model.
+
+The most important part isn't the AI. It's the underlying data architecture.
+
+Most AI second-brain applications follow this pattern:
+
+Text → Embeddings → Vector database → Similarity search
+
+That is useful for finding something you wrote, but it isn't sufficient for understanding relationships, tracking changes, managing obligations or reasoning about your life.
+
+What you need is closer to a personal temporal knowledge graph combined with a transactional database.
+1. How the data should actually be modeled
+
+Imagine you type:
+
+"I met Martin today. He works at Siemens as a software engineer. We discussed my automation business idea. He knows someone who might invest. I promised to send him a proposal next Monday."
+
+The system should extract and connect actual objects, not just save a paragraph.
+Illustrative data model: typed entities and meaningful relationships, rather than linked text notes.
+
+Every object has its own identity, properties, relationships and history.
+
+Entity type
+	
+
+Properties
+
+Person
+	
+
+Name, occupation, contact details
+
+Organization
+	
+
+Industry, location, members
+
+Event
+	
+
+Date, location, participants, outcome
+
+Task
+	
+
+Deadline, priority, status, dependencies
+
+Obligation
+	
+
+Amount, currency, creditor, due date
+
+Idea
+	
+
+Description, potential, related knowledge
+
+Project
+	
+
+Goals, resources, progress, blockers
+
+Knowledge
+	
+
+Concept, source, evidence, related concepts
+
+Decision
+	
+
+Alternatives, reasoning, outcome
+
+Goal
+	
+
+Target, metrics, timeframe
+
+You should be able to query any combination of these.
+2. Time and history are extremely important
+
+Suppose you tell the AI three different things throughout the year.
+
+Date
+	
+
+Input
+
+January
+	
+
+Martin works at Siemens.
+
+April
+	
+
+Martin left Siemens.
+
+July
+	
+
+Martin started his own company.
+
+A poorly designed memory system might retrieve all three facts and give you contradictory answers.
+
+A properly designed temporal database understands that facts have validity periods. It preserves the past while distinguishing it from the present.
+
+You can ask where Martin worked in February, where he works now, or how his career developed.
+
+The same applies to your plans, financial obligations, relationships, opinions and goals.
+3. Existing projects worth investigating
+
+I looked specifically at their data architecture rather than their AI features.
+
+Project
+	
+
+Data architecture
+	
+
+My assessment
+
+Istota
+	
+
+Structured schemas, SQLite, temporal knowledge graph
+	
+
+Closest complete system
+
+Graphiti
+	
+
+Temporal knowledge graph, custom ontology, entity resolution
+	
+
+Strong memory engine
+
+Cognee
+	
+
+Knowledge graph, custom data models, semantic retrieval
+	
+
+Strong extraction engine
+
+TypeDB
+	
+
+Strongly typed entities, relations and attributes
+	
+
+Excellent for sophisticated data modeling
+
+Dotstell
+	
+
+Connected people, tasks, meetings and notes
+	
+
+Simpler ready-made application
+Istota
+
+Probably the first complete application I would investigate in your position.
+
+Its structured modules remain usable independently of the AI. It supports local models, scheduled jobs and temporal memory without requiring a central Istota account. However, it is still pre-1.0 software. 
+Istota
+Graphiti
+
+This is particularly interesting because it supports:
+
+    Automatic entity extraction and deduplication
+
+    Custom entity and relationship types
+
+    Historical facts and validity periods
+
+    Traceability back to original information
+
+    Incremental graph updates
+
+    Local LLMs through Ollama
+
+It is Apache-2.0 licensed. However, it is a framework, not a finished personal management application. 
+GitHub+1
+TypeDB
+
+If you are interested in serious data modeling, definitely look into this.
+
+Unlike simple graph databases, TypeDB treats relationships themselves as first-class typed objects, with roles, attributes and schema constraints. It has a free, open-source Community Edition. 
+typedb.com+1
+4. What I would build
+
+If I were designing this for long-term personal use, I would structure it like this:
+
+Natural language interface
+Simple text input and queries
+
+Local LLM
+Extraction · Classification · Reasoning
+
+Data validation and entity resolution
+Identity · Schema constraints · Deduplication · Conflict detection
+
+Relational data
+PostgreSQL
+
+Tasks, money, schedules, projects, measurable facts
+
+Knowledge graph
+Graphiti + Neo4j
+
+People, relationships, concepts, context, historical facts
+
+Event log
+Immutable history
+
+Original inputs, corrections, changes and provenance
+
+Semantic index
+pgvector
+
+Meaning-based discovery and similarity search
+
+Everything runs on your hardware.
+
+The relational database would be authoritative for operational data. The graph would represent contextual relationships. The original event log would allow auditing and rebuilding derived information. Embeddings would be a search mechanism, not the source of truth.
+
+For a single-user system, PostgreSQL alone could also handle all four responsibilities initially, reducing infrastructure complexity.
+5. The actual power of such a system
+
+Once you've accumulated a year of properly modeled data, you could ask questions like:
+
+    Which people I know could help me with my current projects?
+
+    Which of my ideas can be combined into a viable business?
+
+    What commitments have I made but never fulfilled?
+
+    How much money am I obligated to pay over the next 90 days?
+
+    Which goals consume my resources without producing results?
+
+    What decisions have I repeatedly made and regretted?
+
+    What have I learned that I haven't put into practice?
+
+    Which of my current plans contradict each other?
+
+    What opportunities am I overlooking?
+
+These aren't just searches. They require aggregation, graph traversal, temporal reasoning, dependency analysis and inference.
+6. My recommendation
+
+I wouldn't start with OpenClaw, Obsidian, or a typical AI memory application for your particular requirements.
+
+I would inspect Istota as an existing application, Graphiti as a memory engine, and TypeDB as a data modeling engine.
+
+I haven't tested their implementations personally, and I haven't found a finished application that I can confidently say satisfies every one of your requirements.
+
+The hardest engineering problem isn't storing information. It's correctly transforming ambiguous human language into structured data, resolving identities, distinguishing facts from assumptions, and updating the model without corrupting existing knowledge.
+
+That's where I would concentrate almost all the development effort.
+
+You are essentially describing a personal world model — not a second brain full of notes, but a continuously evolving, machine-readable representation of your life.
+first, lets see what i actually want, maybe its not clear for myself yet, and what are open source apps out there, if i can use those, or should i build.
+Worked for 23s
+
+Good approach. I think we jumped into technical architecture too early. We shouldn't decide that you need a knowledge graph, an AI agent or even a particular database before understanding what you actually want to accomplish.
+
+Let's treat this as product discovery. We might discover that an existing application does 90% of what you need, or that there's a genuinely good reason to build something.
+1. What we know about your requirements
+
+From everything you've said so far:
+
+Requirement
+	
+
+Status
+
+Free and preferably open source
+	
+
+Required
+
+Local or self-hosted
+	
+
+Required
+
+Full ownership of data
+	
+
+Required
+
+Structured, meaningful information
+	
+
+Required
+
+Natural language text input
+	
+
+Desired
+
+Connected information across different areas of life
+	
+
+Desired
+
+Voice, fancy interfaces, AI gimmicks
+	
+
+Not important
+
+Practical everyday usefulness
+	
+
+Essential
+
+Automatic reminders and actions
+	
+
+To be determined
+
+AI itself
+	
+
+A means, not the goal
+
+That last distinction matters. If an application provides tremendous practical value without AI, it should still be a candidate.
+2. What kind of system do you actually want?
+
+I see six potentially different purposes. You might want all of them, but their relative importance will determine what kind of application makes sense.
+
+Personal memory
+
+Everything that happened in your life. People you met, conversations, experiences, places, changes.
+Example: What did I discuss with that guy I met in September?
+
+Life management
+
+Tasks, obligations, appointments, bills, responsibilities and commitments.
+Example: What do I need to take care of this week?
+
+Personal knowledge
+
+Everything you learn, concepts you understand, research, useful resources and discoveries.
+Example: What do I already know about this topic, and how does it relate to other things?
+
+Ideas and opportunities
+
+Business ideas, inventions, possibilities, potential collaborations and unfinished thoughts.
+Example: Which of my old ideas could I realistically pursue with my current resources?
+
+Self-understanding
+
+Understanding your behavior, decisions, habits, priorities, mistakes and personal development.
+Example: What patterns exist in my life that I haven't noticed?
+
+Decision support
+
+Using everything the system knows to help you make better decisions in the future.
+Example: Given my financial situation, skills, contacts and goals, what opportunities make the most sense?
+3. Interesting existing applications
+
+I expanded the search beyond AI assistants. Some of these are much more interesting from a data-modeling perspective.
+Analyze and visualize - Grist Help Center
+
+Grist
+
+A relational spreadsheet with typed fields, linked records, Python formulas, dashboards and an API. Apache-2.0 licensed.
+
+You can essentially construct your own personal information management application without developing the entire interface. 
+GitHub+1
+
+Anytype
+
+Everything is an object. People, books, projects, ideas and events can have custom properties and relationships.
+
+Interesting philosophy. Supports local-only operation, but its main application is source-available rather than strictly open source. 
+Opensaurus+1
+Screenshot tour | Docs
+
+Trilium
+
+Custom attributes, named relationships, scripting, templates and advanced searches. Free and self-hostable.
+
+Far more programmable than a conventional notes application, although notes remain its central abstraction. 
+GitHub+1
+Baserow Price, Features and Reviews in 2026 | Techjockey US
+
+Baserow
+
+A customizable database and application builder. Linked records, calculations, views and REST API.
+
+Its free self-hosted core could be a foundation for your own system, although some advanced features are paid. 
+GitHub+1
+Monica features
+
+Monica
+
+Structured personal information management centered on people, relationships and interactions.
+
+Worth studying for how it models real life rather than documents. 
+GitHub+1
+Tom Dörr (@tom_doerr) on X
+
+TypeMD
+
+Local-first knowledge management based on typed objects, schemas, relationships and structured queries.
+
+A particularly relevant concept for your requirements. 
+typemd/typemd · GitHub+1
+
+And then there are frameworks like Graphiti, which could become part of a custom solution rather than being the application itself.
+4. Build or use something existing?
+
+Capability
+	
+
+Grist / Baserow
+	
+
+Anytype
+	
+
+Trilium
+	
+
+Custom application
+
+Structured data
+	
+
+Strong
+	
+
+Strong
+	
+
+Moderate
+	
+
+Full control
+
+Custom data types
+	
+
+Yes
+	
+
+Yes
+	
+
+Via attributes
+	
+
+Yes
+
+Relationships
+	
+
+Strong
+	
+
+Strong
+	
+
+Strong
+	
+
+Full control
+
+Calculations
+	
+
+Strong
+	
+
+Limited
+	
+
+Scriptable
+	
+
+Custom
+
+Long-form knowledge
+	
+
+Limited
+	
+
+Strong
+	
+
+Strong
+	
+
+Custom
+
+Natural language ingestion
+	
+
+Needs integration
+	
+
+Needs integration
+	
+
+Needs integration
+	
+
+Can be native
+
+Temporal reasoning
+	
+
+Custom
+	
+
+Limited
+	
+
+Custom
+	
+
+Can be native
+
+Development effort
+	
+
+Low
+	
+
+Low
+	
+
+Moderate
+	
+
+High
+
+This is a preliminary comparison based on documentation, not hands-on testing.
+
+I wouldn't build anything yet. I would first establish the real requirements, then test existing tools, then identify exactly what is missing.
+5. Let's discover what you want
+
+Forget software, databases and AI for a moment.
+
+Imagine this system has existed for five years, and during those five years you've told it virtually everything about your life.
+
+It has thousands of pieces of information about you, your relationships, your knowledge, your plans, your experiences and your decisions.
+
+What would you actually want to do with all that information?
+
+    A. Never forget anything important again.
+
+    B. Manage my entire life from one place.
+
+    C. Discover connections between things I know.
+
+    D. Make better decisions using my accumulated knowledge.
+
+    E. Understand myself and my life better.
+
+    F. Turn my knowledge, ideas and relationships into tangible opportunities.
+
+    G. Have a personal intelligence system that actively helps me think.
+
+You don't need to choose just one. You don't even need to use these options.
+
+I'd rather explore this with you through a conversation, one question at a time, before we commit to any particular solution. We should design around what gives you value, not around what technology happens to be available.
+first, go bring the list of 10 top projects around this. not like those you said, top 10 all
+Worked for 28s
+
+I searched across the wider open-source ecosystem, including personal AI assistants, knowledge management systems, structured workspaces and persistent memory engines.
+
+Here are 10 leading projects, ordered by GitHub popularity, rather than by my personal preference.
+Top 10 open-source projects
+
+GitHub stars checked on December 4, 2026.
+
+#
+	
+
+Project
+	
+
+GitHub stars
+	
+
+Main purpose
+
+1
+	
+
+OpenClaw
+	
+
+395.6k
+	
+
+Autonomous personal AI assistant
+GitHub
+
+2
+	
+
+Hermes Agent
+	
+
+268.3k
+	
+
+Persistent, self-improving AI agent
+GitHub
+
+3
+	
+
+AFFiNE
+	
+
+81.8k
+	
+
+Knowledge, planning and databases
+GitHub
+
+4
+	
+
+AppFlowy
+	
+
+80k
+	
+
+Structured personal workspace
+GitHub
+
+5
+	
+
+Mem0
+	
+
+70.1k
+	
+
+Persistent AI memory infrastructure
+GitHub
+
+6
+	
+
+SiYuan
+	
+
+47.5k
+	
+
+Personal knowledge management
+GitHub
+
+7
+	
+
+Logseq
+	
+
+45.8k
+	
+
+Connected knowledge and life organization
+GitHub
+
+8
+	
+
+Trilium
+	
+
+39.3k
+	
+
+Programmable personal knowledge base
+GitHub
+
+9
+	
+
+Khoj
+	
+
+38.3k
+	
+
+Personal AI second brain
+free. · GitHub
+
+10
+	
+
+Graphiti
+	
+
+33.3k
+	
+
+Temporal knowledge graph engine
+GitHub
+Project popularity
+GitHub stars, thousands
+
+OpenClaw
+
+395.6k
+
+Hermes Agent
+
+268.3k
+
+AFFiNE
+
+81.8k
+
+AppFlowy
+
+80k
+
+Mem0
+
+70.1k
+
+SiYuan
+
+47.5k
+
+Logseq
+
+45.8k
+
+Trilium
+
+39.3k
+
+Khoj
+
+38.3k
+
+Graphiti
+
+33.3k
+How they actually model information
+
+This is the more important comparison for your purposes.
+
+Project
+	
+
+Primary data model
+	
+
+AI integration
+	
+
+Category
+
+OpenClaw
+	
+
+Files, memory documents, indexes
+	
+
+Native
+	
+
+Assistant
+
+Hermes Agent
+	
+
+Persistent memory, sessions, skills
+	
+
+Native
+	
+
+Assistant
+
+AFFiNE
+	
+
+Documents, blocks, database records
+	
+
+Built-in
+	
+
+Workspace
+
+AppFlowy
+	
+
+Documents, typed database records
+	
+
+Built-in
+	
+
+Workspace
+
+Mem0
+	
+
+Extracted memories, vector storage
+	
+
+Native
+	
+
+Framework
+
+SiYuan
+	
+
+Blocks, attributes, SQL queries
+	
+
+Supported
+	
+
+Application
+
+Logseq
+	
+
+Blocks, properties, linked entities
+	
+
+Extensions
+	
+
+Application
+
+Trilium
+	
+
+Notes, attributes, named relations, SQLite
+	
+
+Extensible
+	
+
+Application
+
+Khoj
+	
+
+Documents and semantic indexes
+	
+
+Native
+	
+
+Assistant
+
+Graphiti
+	
+
+Entities, relationships, temporal facts
+	
+
+Native
+	
+
+Framework
+Which are worth studying for what?
+
+Area
+	
+
+Projects
+
+How AI remembers
+	
+
+Mem0, Hermes Agent
+
+How AI operates autonomously
+	
+
+OpenClaw
+
+How humans manage structured information
+	
+
+AFFiNE, AppFlowy
+
+How knowledge is connected
+	
+
+Logseq, SiYuan
+
+How a personal information system can be programmed
+	
+
+Trilium
+
+How AI uses personal knowledge
+	
+
+Khoj
+
+How reality and its changes can be modeled
+	
+
+Graphiti
+
+All have local or self-hosting possibilities for their core functionality, but some have proprietary server components or optional paid features. Running AI entirely locally also requires appropriate configuration.
+
+This is a broad, popularity-ordered shortlist, not an exhaustive global GitHub ranking. I've deliberately excluded generic chat interfaces, ordinary note-taking apps and unrelated AI frameworks.
+
+I would not decide whether to build anything yet. GitHub popularity tells us which projects have attracted substantial interest, but not which has the best architecture.
+
+Our next step should be to examine these projects one by one, understand their fundamental design, how they store information, what they enable, and where they fall short.
+ok, tell me what actually openclaw, hermes, AFFiNE, khoj .,.. or should i build what i want? i dont want this to do anything on its own, i dont want that, i want something i easily dump my brain, organize and ...
+
+That eliminates a whole category of software. You don't want an autonomous AI agent, a digital employee or an assistant that takes initiative on your behalf.
+
+You want something that lets you unload your brain without losing the structure, meaning or usefulness of the information.
+
+You tell it things. It organizes them. You remain in control. Whenever you need something, you can retrieve, explore, combine, analyze or update that information.
+
+That is a substantially different product from OpenClaw or Hermes.
+1. What these popular projects actually are
+
+Project
+	
+
+What it really does
+	
+
+Fit for you
+
+OpenClaw
+	
+
+An AI agent that operates tools, executes commands and performs work. Its default memory is Markdown files.
+	
+
+Poor
+
+Hermes Agent
+	
+
+An AI agent that develops skills and learns from previous conversations.
+	
+
+Poor
+
+AFFiNE
+	
+
+An alternative to Notion and Miro. Documents, databases, whiteboards and workspaces.
+	
+
+Partial
+
+Khoj
+	
+
+Essentially a private ChatGPT that can search and answer questions about your documents.
+	
+
+Partial
+
+Mem0
+	
+
+A memory library for developers building AI applications.
+	
+
+Building component
+
+Graphiti
+	
+
+Infrastructure for extracting and maintaining connected knowledge.
+	
+
+Building component
+
+AppFlowy
+	
+
+A customizable workspace with documents and structured databases.
+	
+
+Partial
+
+Logseq
+	
+
+A personal knowledge system centered on daily journals, linked information and queries.
+	
+
+Interesting
+
+SiYuan
+	
+
+A sophisticated block-based personal knowledge system.
+	
+
+Interesting
+
+Trilium
+	
+
+A programmable personal knowledge base with attributes, relationships and scripts.
+	
+
+Interesting
+
+These are assessments against your clarified requirements, not their overall quality.
+
+OpenClaw and Hermes fundamentally solve the problem of AI doing work. Their default memory systems primarily maintain text-based information to help the agent operate. 
+OpenClaw+1
+
+Khoj solves the problem of finding and understanding existing information. It uses semantic retrieval over document content. 
+Khoj AI
+
+AFFiNE solves the problem of manually organizing information in a flexible workspace. 
+AFFiNE
+
+But none of those four fundamentally solves the complete problem of automatically transforming your unstructured thoughts into a maintained, structured personal information system.
+2. What I imagine your application should feel like
+
+You open it and type a completely unorganized stream of thoughts:
+Example brain dump
+Met Daniel today, he develops embedded systems. Really interesting guy. Might be useful for my hardware project. Need to pay €240 electricity bill before December 15. Learned about Rust's ownership model today. Thinking about building a small SaaS for property management. Also need to renew my passport.
+Extracted information
+
+Daniel
+Person · Embedded systems developer
+
+Related to: Hardware project
+New
+
+Electricity bill — €240
+Financial obligation · Due December 15
+
+Status: Unpaid
+New
+
+Rust ownership model
+Knowledge · Programming · Rust
+New
+
+Property management SaaS
+Business idea · Early exploration
+New
+
+Renew passport
+Task · No deadline specified
+New
+The original input is preserved. Extracted information can be reviewed and corrected.
+
+Then tomorrow you type: "Paid the electricity bill. Daniel told me he's leaving his company in February."
+
+The system shouldn't just create another note. It should update the existing records, preserve their history and understand what you're referring to.
+
+You don't need to choose a folder, create a database entry, write tags or manually connect things every time.
+
+Capture should be effortless. Organization should be intelligent. Retrieval should be powerful.
+3. Other existing projects that are much closer
+
+These are more relevant to your clarified idea than the most popular AI agents.
+
+Project
+	
+
+Interesting aspect
+	
+
+Missing piece
+
+Memex – Personal Knowledge OS
+	
+
+Automatic classification, structured extraction, entity relationships, PostgreSQL, local AI
+	
+
+Comprehensive life management needs verification
+
+Blinko
+	
+
+Extremely easy capture of thoughts and AI-powered retrieval
+	
+
+Primarily note-based
+
+Logseq DB
+	
+
+Daily capture, typed properties, relationships and structured queries
+	
+
+Automatic organization
+
+TypeMD
+	
+
+Typed objects, customizable schemas and relationships
+	
+
+Mature application experience
+
+Grist
+	
+
+Powerful relational data, formulas, queries and customizable interfaces
+	
+
+Natural language ingestion
+
+Dotstell
+	
+
+Connected people, tasks, notes and meetings
+	
+
+More advanced automatic data modeling
+
+Graphiti
+	
+
+Automatic knowledge extraction and temporal relationships
+	
+
+Complete user-facing application
+Memex is particularly interesting
+
+I found a project called Memex – Personal Knowledge OS, which documents a surprisingly relevant architecture:
+
+    PostgreSQL and pgvector
+
+    Local AI through Ollama
+
+    Automatic structured data extraction
+
+    Entity relationships
+
+    Natural language database filters
+
+    Review of uncertain classifications
+
+    Extraction history and rollback
+
+    MIT license and self-hosting
+
+GitHub
+
+It's oriented more toward collecting and organizing information than managing your entire life, but I would examine its source code before building something from scratch.
+Logseq DB is also worth investigating
+
+The newer database version of Logseq goes beyond linked notes. Tags can define types of objects with inherited properties, and those objects can be queried through a structured query system. 
+GitHub
+
+That could be a useful foundation if you added an intelligent ingestion layer.
+4. Should you build it?
+
+My current inclination is build the missing functionality, not necessarily the entire application.
+
+There are three reasonable approaches.
+
+Option A — Use an existing application
+
+Try Memex, Logseq or Blinko.
+Least development effort, but you adapt to someone else's information model.
+
+Option B — Extend an existing application
+
+Take something like Grist or Logseq and build an intelligent text-ingestion layer on top of it.
+Reuse mature editing, filtering, browsing and storage functionality.
+
+Option C — Build your own application
+
+Design the underlying information model around your actual needs.
+Maximum flexibility and ownership, but more engineering and maintenance.
+
+I haven't tested these applications firsthand. The comparison is based on their published documentation and repositories.
+5. There is still an important question
+
+When you say you want to dump your brain, organize it and ..., I think that unfinished part is the most interesting part of this entire discussion.
+
+There are several levels of usefulness:
+
+Level
+	
+
+Capability
+
+1
+	
+
+Remember everything
+
+2
+	
+
+Organize everything
+
+3
+	
+
+Retrieve anything
+
+4
+	
+
+Manage and update information
+
+5
+	
+
+Connect seemingly unrelated information
+
+6
+	
+
+Analyze information and discover patterns
+
+7
+	
+
+Use accumulated information to think and make decisions
+
+None of this requires an autonomous agent.
+
+Imagine having your own searchable, programmable information system containing ten years of your life, knowledge, ideas and experiences.
+
+You could browse it as a database, explore it as a graph, view it as a timeline, query it like a search engine or discuss it with an AI.
+
+The same data, different ways of using it.
+
+I suspect that's closer to what you're after: not a personal assistant, but a personal intelligence system that you operate yourself.
+i build it, all. lets talk what it actually should be, and layers and ...
+
+Good. Then we're not choosing software anymore. We're designing a system from first principles, without inheriting somebody else's assumptions about how personal information should work.
+
+I want to separate what the system fundamentally is from its features, interface, AI models and technology stack. Those should follow from the design, not dictate it.
+
+My starting proposition is:
+
+A private, continuously evolving information system representing your life, your knowledge, your intentions and your understanding of the world.
+
+You are the operator. AI is an instrument. The data is the asset.
+
+It doesn't need autonomy, a personality, multiple agents or the ability to do things behind your back.
+1. The fundamental principles
+
+    Effortless input: You express yourself naturally, without thinking about schemas, folders or categories.
+
+    Intelligent organization: The system transforms what you say into meaningful, connected information.
+
+    Information continuity: New information builds upon, corrects or extends existing information.
+
+    No information loss: Original input remains available even when its interpretation changes.
+
+    Human control: You can inspect, correct, restructure and delete anything.
+
+    Multiple ways to use the same data: Search, conversation, tables, timelines, calculations, graphs and custom views.
+
+    Independence: The intelligence layer can be replaced without losing your accumulated information.
+
+2. The overall architecture
+
+I would divide the system into eight conceptual layers. These aren't necessarily eight separate services. They are eight distinct responsibilities.
+
+Interaction layer
+Chat, search, exploration, editing, dashboards
+08
+
+Intelligence layer
+Reasoning, analysis, synthesis, discovery
+07
+
+Retrieval layer
+Structured queries, semantic search, graph traversal
+06
+
+World model
+Entities, relationships, facts, events, states
+05
+
+Ontology layer
+Types, schemas, semantics, constraints
+04
+
+Integration layer
+Identity resolution, updates, conflicts, validation
+03
+
+Interpretation layer
+Understanding, extracting, classifying, proposing
+02
+
+Source layer
+Original inputs, documents, evidence, timestamps
+01
+
+The most valuable parts are layers 3, 4 and 5. That's where the real intellectual work of designing this system lies. A better LLM or a prettier interface cannot compensate for a fundamentally bad information model.
+3. What kinds of information exist?
+
+Before defining database tables, I would divide your information into fundamental domains.
+
+External world
+
+People, organizations, places, objects, products, technologies, institutions.
+
+Personal world
+
+Relationships, possessions, finances, responsibilities, resources and circumstances.
+
+Experiences
+
+Things that happened, meetings, conversations, activities, observations.
+
+Internal world
+
+Thoughts, emotions, opinions, beliefs, preferences, interests and concerns.
+
+Knowledge
+
+Facts, concepts, skills, explanations, discoveries, questions and research.
+
+Intentions
+
+Goals, wishes, plans, ideas, projects and possibilities.
+
+Obligations
+
+Tasks, promises, deadlines, payments and responsibilities.
+
+Decisions
+
+Choices, alternatives, motivations, assumptions and outcomes.
+
+These are conceptual domains, not isolated folders. Everything can connect across them.
+
+A person can be related to a business idea, which is related to something you learned, which resulted in a decision, which created a financial obligation.
+4. The fundamental building blocks of the data
+
+Instead of immediately creating hundreds of rigid entity types, I would establish a small set of powerful primitives.
+
+Primitive
+	
+
+Meaning
+	
+
+Example
+
+Entity
+	
+
+Something with a persistent identity
+	
+
+Daniel, Siemens, my car
+
+Attribute
+	
+
+A property of something
+	
+
+Car color: black
+
+Relationship
+	
+
+Connection between things
+	
+
+Daniel works for Siemens
+
+Event
+	
+
+Something that occurred
+	
+
+Met Daniel on Friday
+
+State
+	
+
+A condition at a particular time
+	
+
+Invoice is unpaid
+
+Assertion
+	
+
+Something stated or believed
+	
+
+Daniel says the company is struggling
+
+Intention
+	
+
+A desired future outcome
+	
+
+Learn German
+
+Commitment
+	
+
+An accepted obligation
+	
+
+Send Daniel a proposal
+
+Source
+	
+
+Where information originated
+	
+
+My journal entry
+
+Context
+	
+
+Circumstances surrounding information
+	
+
+Business meeting
+
+Specific types such as invoices, projects, people and appointments would build on these primitives while retaining their own schemas and constraints.
+
+This gives you extensibility without reducing everything to generic key-value pairs.
+There is a crucial distinction here
+
+Consider these statements:
+
+    Daniel owns a company.
+
+    Daniel told me he owns a company.
+
+    I think Daniel owns a company.
+
+    I want to start a company with Daniel.
+
+    Daniel used to own a company.
+
+A simplistic knowledge graph might create nearly identical connections for all five.
+
+But they represent completely different kinds of information: a fact, a reported claim, a belief, an intention and a historical fact.
+
+Your system must understand these distinctions.
+5. How information enters the system
+
+Suppose you write:
+
+    Met David today. He's thinking of leaving his job at Bosch. We discussed building an electronics business together. I think he's technically very capable, but I'm not sure I can trust him yet. I promised to send him some research by Tuesday. Also learned today that small manufacturers struggle with inventory management.
+
+This one entry contains many different things.
+
+Original input
+Preserved exactly as written, with its recording date.
+Interpretation
+
+David
+Create or resolve existing identity
+
+Person
+
+Bosch
+Resolve existing entity
+
+Organization
+
+Meeting with David
+Occurred today
+
+Event
+
+David employed by Bosch
+Current employment, reported in conversation
+
+Reported fact
+
+Considering resignation
+Not a confirmed future event
+
+Third-party intention
+
+Electronics business
+Potential collaboration with David
+
+Idea
+
+Technically capable
+Your opinion about David
+
+Personal assessment
+
+Trustworthiness
+Your unresolved concern
+
+Uncertainty
+
+Send research
+Recipient: David · Due: Tuesday
+
+Commitment
+
+Inventory management problems
+Related to small manufacturers
+
+Knowledge claim
+
+Resolve → Validate → Integrate
+Update the existing world model instead of creating isolated notes.
+
+Every extracted piece retains a reference to its original source. AI interpretations can be corrected without losing what you originally said.
+6. Time should be a first-class concept
+
+I wouldn't treat timestamps as simple metadata. Time is fundamental to the entire system.
+
+There are at least four different times:
+
+Time
+	
+
+Meaning
+
+Occurrence time
+	
+
+When something happened
+
+Validity time
+	
+
+When a fact or state was true
+
+Recording time
+	
+
+When you told the system
+
+Target time
+	
+
+When something is planned or due
+
+For example, you could tell the system in December that a friend moved to Berlin in September.
+
+The system must distinguish when you learned it from when it actually happened.
+Example: David's employment history
+Past states remain queryable. New states do not simply overwrite history.
+
+The same principle applies to your goals, beliefs, relationships, finances and plans.
+
+Over several years, this would become enormously valuable.
+7. The system should have different ways of accessing information
+
+Chat alone is not enough. Neither is a dashboard. Neither is a graph.
+
+The same underlying information should be accessible through multiple projections.
+
+Conversation
+Ask, explain, input, reason
+
+Database views
+Filter, sort, edit, aggregate
+
+Knowledge graph
+Explore relationships
+
+Timeline
+Explore events and changes
+
+Entity explorer
+Everything about a person, idea or project
+
+Analytics
+Quantities, trends, patterns
+
+These aren't six separate applications. They're six different ways of looking at the same information.
+8. Separate storage from intelligence
+
+This is something I would insist on architecturally.
+
+The system must remain useful even if the AI is completely turned off.
+
+Deterministic system
+	
+
+AI-powered system
+
+Stores information
+	
+
+Interprets natural language
+
+Enforces schemas
+	
+
+Proposes classifications
+
+Calculates totals
+	
+
+Explains results
+
+Filters and sorts
+	
+
+Understands vague queries
+
+Tracks deadlines
+	
+
+Discovers possible connections
+
+Maintains history
+	
+
+Synthesizes information
+
+Validates relationships
+	
+
+Suggests interpretations
+
+For example, calculating how much money you owe next month should be a database query, not an LLM guessing numbers from retrieved paragraphs.
+
+AI can translate your question into the appropriate query and explain the result. It shouldn't replace the underlying computation.
+9. What I would explicitly exclude
+
+At least initially, I would not build autonomous agents, background decision-making, automatic emails, automatic payments, voice interfaces, external integrations, multiple AI personalities or elaborate workflows.
+
+The system processes information when you provide it and performs analysis when you request it.
+
+That is enough to create something extremely powerful.
+10. The biggest design question
+
+There are two fundamentally different philosophies for how your system could organize information.
+
+A. Schema-first
+
+Define types, properties and relationships in advance.
+
+Predictable, consistent and easy to query, but potentially restrictive.
+
+B. Emergent structure
+
+Allow new types and relationships to emerge as information accumulates.
+
+Flexible and adaptive, but potentially inconsistent and chaotic.
+
+I would lean toward a hybrid architecture.
+
+A stable core ontology for universal concepts, strong schemas for operational information like finances and tasks, and extensible structures for everything else. The AI could propose new types when necessary, but it shouldn't silently change the system's ontology.
+
+These are preliminary design choices, not a finalized specification. We haven't yet decided how much structure you want, how ambiguities should be resolved, or how much manual review you're willing to tolerate.
+
+The next thing I particularly want to discuss with you is the boundary of this system.
+
+Do you want it to model only your personal life, or also everything you know about the wider world?
+
+For example, if you spend three hours researching economics, database engines, human psychology or semiconductor manufacturing, should that knowledge become part of the very same interconnected system as your friends, bills, projects and personal experiences?
+
+Because if the answer is yes, we are designing something considerably more powerful than a personal life management application. We are designing your own personal information universe.
+all matching what i think, specially Ontology and building blocks and that entities and the attributes are not simple, neither relationships and .... and about your question, its about me, but world affects me. i build this kind of app before, but took the schema driven approach, failed before start. also i think complete schema less, better words, free modeling is bad too.
+
+That previous experience is important. You've already encountered one of the fundamental problems of modeling real-world information: too much structure prevents you from capturing reality, and too little structure prevents you from doing anything useful with it.
+
+I also like your distinction about the scope. It's about you, but the world affects you. You're the center of the model, not its boundary. Germany's economy, a technological development, someone else's company or a political change can all belong in your system because they relate to your circumstances, interests, knowledge or decisions.
+
+I think we should spend considerable time on the ontology before touching implementation.
+1. The problem with both modeling approaches
+
+Rigid schema
+
+Reality must fit predefined containers.
+
+Consistency, but rigidity. Every new kind of information becomes a modeling problem.
+
+Free modeling
+
+Anything can connect to anything.
+
+Flexibility, but inconsistency. Reliable queries and reasoning become difficult.
+
+I would propose a third philosophy: progressive formalization, built on a stable semantic foundation.
+
+Information can enter the system without a complete schema. But as it becomes understood, recurring and practically useful, it acquires more formal structure.
+
+You don't need to model the universe before you can start using the application.
+2. Separate four kinds of structure
+
+I think treating all structure as one thing called a schema is part of the problem.
+
+Layer
+	
+
+Responsibility
+
+Meta-model
+	
+
+Defines what information fundamentally consists of
+
+Ontology
+	
+
+Defines what things mean and how they relate
+
+Domain schemas
+	
+
+Define constraints for particular kinds of information
+
+Views
+	
+
+Define how information is presented and used
+
+For example, the meta-model knows what an entity, assertion and relationship are. The ontology knows what employment means. A domain schema defines the properties required for a financial transaction. A view displays your outstanding payments.
+
+These layers should evolve independently.
+3. Everything is more complicated than it initially appears
+Entities are not simply objects with a type
+
+Consider yourself.
+
+You are a person, but you might also be a developer, employee, customer, creditor, friend, business owner and student.
+
+Some of these are classifications. Others are roles that only exist in particular contexts and periods.
+
+You shouldn't need a different entity for each one.
+Attributes are not simply key-value pairs
+
+Consider someone's income.
+
+income: 5000
+
+What does that mean?
+
+Is it monthly or annual? Gross or net? Euros or dollars? Current or historical? Confirmed or estimated? Salary or total income? Who provided that information?
+
+An attribute may need its own temporal, contextual and evidential properties.
+Relationships are not simply edges
+
+Consider employment.
+Traditional representation
+Richer semantic representationA relationship can possess identity, properties, participants, history and relationships of its own.
+
+Daniel could leave Siemens and return five years later. Those would be two different employment instances involving the same entities.
+
+This is why I wouldn't fundamentally distinguish objects and relationships by their storage format. Some relationships deserve to be first-class information objects.
+4. Reality versus our knowledge of reality
+
+This might be the most important distinction in the entire system.
+
+You don't have direct access to reality. You have observations, experiences, reports, beliefs, interpretations and assumptions.
+
+Suppose you tell the system:
+
+    David told me that Martin's business is failing, but I think he's exaggerating.
+
+The system should not simply store Martin's business → status → failing.
+
+It should represent David's claim, your assessment of that claim, the subject of the claim, the context and the uncertainty.
+
+Concept
+	
+
+Example
+
+Subject
+	
+
+Martin's business
+
+Assertion
+	
+
+The business is failing
+
+Asserted by
+	
+
+David
+
+Reported by
+	
+
+You
+
+Your assessment
+	
+
+Possibly exaggerated
+
+Truth status
+	
+
+Unverified
+
+Source
+	
+
+Your original entry
+
+The ontology describes what a business is. The assertion model describes what you know or believe about that business.
+
+The system models both your world and your knowledge of that world, without confusing the two.
+5. Progressive formalization
+
+Imagine you start learning about something completely new, such as semiconductor manufacturing.
+
+You shouldn't need to define an ontology of semiconductor manufacturing before recording what you learned.
+
+1
+
+Capture
+You record information without requiring a predefined type.
+
+2
+
+Interpret
+Identify concepts, assertions, entities and possible connections.
+
+3
+
+Reuse
+Recognize existing concepts and relationships whenever possible.
+
+4
+
+Generalize
+Recognize recurring structures that could benefit from formal definitions.
+
+5
+
+Formalize
+Introduce types, properties and constraints when they become useful.
+
+6
+
+Evolve
+Extend, merge or revise definitions while preserving existing information.
+
+The ontology grows with your information, rather than needing to be finished before information can exist.
+
+But that growth must be controlled. Otherwise, the AI will eventually create thirty variations of the same relationship, duplicate concepts and incompatible definitions.
+
+Ontology evolution should be an explicit, reviewable operation.
+6. Different levels of strictness
+
+Not all information deserves the same degree of formalization.
+
+Information
+	
+
+Appropriate constraints
+
+Random thought
+	
+
+Minimal
+
+Personal opinion
+	
+
+Light
+
+Knowledge and concepts
+	
+
+Flexible
+
+Person and relationship
+	
+
+Moderate
+
+Project and plan
+	
+
+Moderate
+
+Appointment
+	
+
+Strong
+
+Financial transaction
+	
+
+Very strong
+
+A philosophical thought shouldn't be rejected because it has missing properties. A financial transaction without a currency should not be treated as a complete financial record.
+
+The two should coexist in the same information system.
+7. The subsystems I would distinguish now
+
+With this understanding, I'm beginning to see the application as several cooperating models.
+
+These are conceptual responsibilities, not necessarily different databases or software modules. We shouldn't make that implementation decision yet.
+8. Where I think we should go next
+
+Before discussing PostgreSQL, graph databases, embeddings, LLM pipelines or interfaces, I want us to figure out the fundamental grammar of information.
+
+Questions like:
+
+    What makes something an entity?
+
+    Is an attribute fundamentally different from a relationship?
+
+    Is an event an entity, a relationship or its own primitive?
+
+    How do we represent something that doesn't exist yet?
+
+    How do we represent possibilities, hypothetical scenarios and counterfactuals?
+
+    How do we distinguish a correction of knowledge from a change in reality?
+
+    Can an entity belong to multiple ontologies simultaneously?
+
+    How do we evolve meaning without breaking historical information?
+
+These aren't just philosophical questions. Their answers will determine whether the application remains powerful after ten years of accumulated information.
+
+One thing I'm particularly curious about, though, is your previous attempt. What exactly made the schema-driven approach fail before you even started?
+
+Was it the endless process of defining types and properties? The realization that everything had exceptions? The difficulty of representing information across domains? Or that you couldn't capture ordinary thoughts without first deciding where they belonged?
+
+Understanding that failure could be one of the most valuable inputs into our design.
+ok, sounds good, go for it
+
+Let's start with the foundation. Not the application, not the database, and not the AI.
+
+Let's design a grammar of information — a relatively small set of building blocks capable of representing an enormous variety of real-world information without requiring us to anticipate every possible use case.
+
+I would call this Meta-model v0.1. Everything we build on top of it should be replaceable, extensible and evolvable.
+
+There is one principle I want to establish from the beginning:
+
+The meta-model should be stable, the ontology should be evolvable, and the data should be continuously growing.
+
+We should be able to start using the system long before we finish modeling any particular domain.
+1. The different levels of the system
+
+L5
+
+Applications & projections
+Personal CRM, finances, projects, journal, knowledge explorer
+
+L4
+
+Domain models
+Employment, business, education, relationships, finance
+
+L3
+
+Personal ontology
+Your concepts, classifications, vocabulary and meanings
+
+L2
+
+Core ontology
+Time, agency, events, states, intentions, claims, quantities
+
+L1
+
+Meta-model
+Identity, values, relations, assertions, definitions
+
+L0
+
+Persistence
+Records, identifiers, transactions, revisions, storage
+
+The lower the layer, the more stable and universal it should be. The higher the layer, the more specific and customizable it becomes.
+
+A personal CRM is not a fundamental part of the system. It's a way of using the information already contained in it.
+
+The same applies to a task manager, a journal, a financial dashboard or a project management application. Ideally, these are projections and specialized operations over a common information model, not disconnected applications with separate data.
+2. What are the fundamental primitives?
+
+My initial proposal is six primitives. I would resist adding more until we encounter information that these cannot adequately represent.
+
+Primitive
+	
+
+Responsibility
+	
+
+Examples
+
+Entity
+	
+
+Identity of something
+	
+
+Person, company, idea, event
+
+Value
+	
+
+Representable information
+	
+
+Text, number, quantity, date, interval
+
+Relation
+	
+
+Meaningful association between participants
+	
+
+Employment, ownership, participation
+
+Assertion
+	
+
+A statement about something
+	
+
+David owns a company
+
+Definition
+	
+
+Meaning and constraints of a concept
+	
+
+What employment means
+
+Source
+	
+
+Origin and evidence of information
+	
+
+Your input, document, observation
+
+Time, context, uncertainty and provenance are cross-cutting dimensions rather than independent containers.
+
+An event, task, idea, belief or decision does not necessarily need to be a fundamental primitive. It can be a specialized construct defined using these building blocks.
+2.1. Entity — identity, not classification
+
+An entity should fundamentally represent something that can be referred to independently.
+
+It might be physical, abstract, hypothetical or informational.
+
+    A person
+
+    A company
+
+    A mathematical concept
+
+    A business idea
+
+    A particular conversation
+
+    A potential future project
+
+    A relationship that has its own identity
+
+An entity should not require a complete definition to exist.
+
+For example, you might write:
+
+    Met a guy at the conference who develops industrial robots. I forgot his name.
+
+The system should be able to create a provisional person entity without knowing their name, occupation precisely, contact details or employer.
+
+Two months later, you might discover his identity. The system should be able to resolve or merge those identities without breaking the existing information.
+
+Identity and classification must be separate.
+
+Classification can change. Identity should generally persist.
+2.2. Value — more than strings and numbers
+
+Values deserve their own carefully designed type system.
+
+Value type
+	
+
+Example
+
+Text
+	
+
+"Interesting conversation"
+
+Boolean
+	
+
+True
+
+Integer / Decimal
+	
+
+42
+
+Quantity
+	
+
+75 kilograms
+
+Money
+	
+
+500 EUR
+
+Range
+	
+
+500–700 EUR
+
+Instant
+	
+
+December 4, 2026, 19:00
+
+Interval
+	
+
+January–March 2026
+
+Partial date
+	
+
+Somewhere in 2024
+
+Duration
+	
+
+Three months
+
+Recurrence
+	
+
+Every second Monday
+
+Location
+	
+
+Geographic coordinates
+
+Reference
+	
+
+Identifier of another object
+
+Also, these are fundamentally different situations:
+
+    I don't know his salary.
+
+    He has no salary.
+
+    I estimate his salary at €5,000.
+
+    His salary is confidential.
+
+    His salary is between €4,000 and €6,000.
+
+A simple nullable database field cannot preserve all these distinctions. Some belong to value representation, others to the assertion and knowledge model.
+2.3. Relation — a first-class construct
+
+I would not restrict relations to subject-predicate-object triples.
+
+Consider purchasing something.
+One meaningful relationship with multiple participants playing different roles.
+
+The relation has an identity, type and participants. It can also have properties, history and connections to other relations.
+
+This is known as an n-ary relationship, and is an established pattern in semantic modeling. The W3C even uses a purchase as an example of this problem. 
+W3C
+
+Simple binary relationships should still be supported. We don't need to make something unnecessarily complex just because the model allows complexity.
+2.4. Assertion — perhaps the most important primitive
+
+A relation or property describes something. An assertion records that someone claims, believes or knows something about it.
+
+For example:
+
+    David told me Martin earns €80,000 per year, but I think he might be exaggerating.
+
+Conceptually, we could represent this as:
+
+assertion:
+  id: A001
+
+  proposition:
+    subject: Martin
+    predicate: annual_income
+    value:
+      amount: 80000
+      currency: EUR
+
+  asserted_by: David
+  reported_by: Me
+  epistemic_status: unverified
+  source: conversation_024
+
+Your skepticism would be a separate assertion referring to A001.
+
+This allows statements about statements. It also lets multiple people hold conflicting beliefs without corrupting the underlying model.
+
+Wikidata provides a useful precedent through its use of statements, qualifiers and references, although our personal epistemic model would need additional capabilities. 
+Wikidata+1
+2.5. Definition — the building block of the ontology
+
+Definitions describe the meaning of your information.
+
+An ontology shouldn't just be a collection of types and their properties. It should define semantics, constraints, inheritance, roles and potentially inference rules.
+
+For instance:
+
+definition:
+  name: Employment
+  kind: RelationType
+
+  description:
+    An employment relationship between
+    a worker and an employer.
+
+  roles:
+    employee:
+      accepts: Person
+      cardinality: 1
+
+    employer:
+      accepts: Organization
+      cardinality: 1
+
+  properties:
+    position:
+      type: Text
+
+    salary:
+      type: MoneyRate
+
+    period:
+      type: TemporalInterval
+
+This is an illustrative definition, not proposed final syntax.
+
+The employment concept is itself identifiable, editable, versionable and referable.
+
+You could later introduce concepts such as freelance work, internships or self-employment without redesigning the persistence layer.
+2.6. Source — preserve where everything came from
+
+Every meaningful piece of extracted information should be traceable.
+
+A source might be something you wrote, a document, something someone told you, an observation, an imported record or even the result of a calculation.
+
+For AI-generated interpretations, provenance should additionally record the model, extraction version and original input.
+
+You should always be able to answer:
+
+Why does my system believe this, and where did that information come from?
+3. Is an attribute fundamentally different from a relationship?
+
+This is a decision worth discussing.
+
+Consider:
+David → age → 32
+David → employer → Bosch
+David → interest → Robotics
+
+They all associate something with something else.
+
+The difference is that age points to a literal value, while employer and interest point to identifiable entities.
+
+I would therefore give them a common semantic foundation, while preserving their distinctions at the ontology and query levels.
+
+This does not mean that everything should physically be stored as generic triples. That could create unnecessary query and validation complexity.
+
+The conceptual model and the physical storage model don't have to be identical.
+4. Ontology: the middle ground between rigidity and chaos
+
+I would design the ontology around four levels of formalization.
+
+Level
+	
+
+Name
+	
+
+Behavior
+
+L0
+	
+
+Unclassified
+	
+
+Information exists without classification
+
+L1
+	
+
+Provisional
+	
+
+Candidate concepts and relationships
+
+L2
+	
+
+Defined
+	
+
+Established meanings and expected structure
+
+L3
+	
+
+Constrained
+	
+
+Strict validation and operational semantics
+
+Imagine how a concept might evolve.
+First encounter · L0
+
+"I might need to pay John back for something."
+
+The source is captured. A possible obligation is identified, but details remain unknown.
+More information · L1
+
+"I borrowed €500 from John."
+
+A debt relationship is identified with a debtor, creditor and amount.
+Formalization · L2
+
+Debt
+
+A reusable concept is defined with roles, monetary amounts, repayment terms and related transactions.
+Operational use · L3
+
+Debt management
+
+Validated records, remaining balances, partial repayments, deadlines and reliable financial calculations.
+
+The key is that you could capture the first piece of information without any debt-management schema already existing.
+
+At the same time, you eventually gain the power of a properly structured financial system.
+Constraints should not prevent capture
+
+I would distinguish three kinds of validation:
+
+Constraint
+	
+
+Behavior
+
+Structural
+	
+
+Reject invalid references or corrupted data
+
+Semantic
+	
+
+Flag inconsistent or inappropriate information
+
+Operational
+	
+
+Prevent incomplete records from participating in definitive operations
+
+An incomplete debt should be stored. It just shouldn't silently contribute to a supposedly complete financial calculation.
+
+Separating graph information from validation rules is an established approach, as demonstrated by standards such as SHACL. 
+W3C
+5. Ontology evolution
+
+This is where your previous schema-driven approach could be fundamentally improved.
+
+The ontology must support changes as normal operations, not exceptional development work.
+
+Operation
+	
+
+Example
+
+Create type
+	
+
+Introduce Investment
+
+Extend type
+	
+
+Add risk classification
+
+Specialize
+	
+
+Investment → RealEstateInvestment
+
+Generalize
+	
+
+Debt and Invoice → FinancialObligation
+
+Merge
+	
+
+Company and Business, where semantically equivalent
+
+Split
+	
+
+Contact → Person and Organization
+
+Alias
+	
+
+Employer and employing organization
+
+Deprecate
+	
+
+Retire an obsolete property
+
+Revise
+	
+
+Change the definition of a concept
+
+Map
+	
+
+Translate one ontology's concept into another
+
+Every definition should have a stable identifier and a revision history.
+
+Renaming something must not break references. Changing its meaning must not silently reinterpret years of existing data.
+
+AI can suggest these operations when you request information processing, but you should control whether changes to the established ontology are accepted.
+6. The system needs an epistemic model
+
+Information doesn't have just one dimension of truth.
+
+Consider these statements:
+
+Statement
+	
+
+Nature
+
+I bought a car
+	
+
+Reported event
+
+I own a car
+	
+
+Current state
+
+I want to buy a car
+	
+
+Desire
+
+I will buy a car next month
+	
+
+Intention
+
+I might buy a car
+	
+
+Possibility
+
+I should buy a car
+	
+
+Personal judgment
+
+David thinks I need a car
+	
+
+Third-party opinion
+
+Buying a car would save me time
+	
+
+Hypothesis
+
+If I had bought a car last year...
+	
+
+Counterfactual
+
+All concern the same general subject. But treating them as equivalent facts would be disastrous.
+
+We need to distinguish at least the following dimensions.
+
+Modality
+Actual, possible, hypothetical, intended, counterfactual
+
+Epistemic status
+Observed, reported, inferred, assumed, disputed, unknown
+
+Polarity
+Positive or negative assertion
+
+Perspective
+Whose claim, opinion or belief it is
+
+Temporality
+Past, present, future, intervals, uncertain time
+
+Evidence
+Sources, supporting information, contradictory information
+
+These dimensions should not be collapsed into one generic confidence score.
+
+A person can be absolutely certain about an intention they have, even though its realization is uncertain.
+7. Change is not always change
+
+Consider four inputs:
+
+Input
+	
+
+What it means
+
+David moved to Berlin
+	
+
+Reality changed
+
+Actually, David lives in Hamburg
+	
+
+Previous information may have been incorrect
+
+I no longer trust David
+	
+
+Your personal state changed
+
+David might move to Munich
+	
+
+A possible future state was introduced
+
+These require different update operations.
+
+We need to distinguish changing reality, correcting knowledge, changing beliefs and introducing hypothetical information.
+
+This is why I'd preserve two histories:
+
+    World history: What happened and when things were true.
+
+    Knowledge history: What you knew, believed or recorded at any particular time.
+
+You could reconstruct your understanding of a situation as it existed six months ago, even if you have since discovered that some of your assumptions were wrong.
+
+That would be particularly powerful for analyzing decisions.
+8. How the whole system works together
+
+You
+Natural language input or direct editing
+
+Interpretation engine
+Proposes entities, assertions, relations and changes
+
+Ontology engine
+Meaning, types, definitions, constraints
+
+Identity engine
+Resolution, aliases, merging, references
+
+Epistemic engine
+Evidence, claims, perspectives, conflicts
+
+Temporal engine
+States, events, revisions, historical validity
+Unified information model
+Entities · Relations · Values · Assertions · Definitions · Sources
+
+Query and computation engine
+Filtering, traversal, aggregation, inference, retrieval
+
+Chat
+
+Search
+
+Tables
+
+Timeline
+
+Graph
+
+Analytics
+9. What I would not do
+
+There are some architectural traps I would actively avoid:
+
+    Making everything a note or document.
+
+    Making everything a generic JSON object.
+
+    Making everything a subject-predicate-object triple.
+
+    Requiring all entities to belong to exactly one type.
+
+    Designing hundreds of domain schemas before capturing real information.
+
+    Allowing AI to silently invent or modify ontology definitions.
+
+    Making the LLM responsible for maintaining data integrity.
+
+    Building a beautiful graph visualization and mistaking it for useful knowledge management.
+
+Equally, we must avoid overengineering the meta-model itself. If representing an ordinary appointment requires creating 40 records and performing 15 conceptual operations, we may have created another version of your previous problem.
+10. How we should test this design
+
+Rather than designing further in the abstract, I would start constructing a collection of realistic information that you might actually enter.
+
+Test domain
+	
+
+Example
+
+People
+	
+
+I met someone whose name I forgot
+
+Relationships
+	
+
+My former colleague is now my customer
+
+Financial
+	
+
+I owe someone money but haven't agreed on repayment terms
+
+Events
+	
+
+Something happened last month, but I only learned about it today
+
+Knowledge
+	
+
+I learned something that contradicts my previous understanding
+
+Ideas
+	
+
+Two old business ideas could potentially be combined
+
+Plans
+	
+
+I might move abroad, depending on my work situation
+
+Tasks
+	
+
+I promised to do something if another event happens
+
+Decisions
+	
+
+I chose one option over another because of an assumption
+
+External world
+	
+
+A new regulation might affect one of my projects
+
+Corrections
+	
+
+Something I previously recorded turns out to be false
+
+Ontology
+	
+
+A new kind of information doesn't fit any existing concept
+
+For every example, we should test not only how it gets stored, but also how it gets updated, queried, connected, corrected and used.
+
+This is still a conceptual proposal. The six primitives haven't been proven sufficient, the boundaries between relations and assertions need further refinement, and we haven't selected any storage technology.
+
+But I think the direction is promising.
+
+We are not trying to build a perfect ontology of life. We are trying to build a system in which an ontology of your life can develop naturally, without sacrificing consistency or computational power.
+
+That distinction should guide almost every architectural decision from here onward.
+i think we cleared enough, didnt we? now finalize
+
+Yes. I think we've established enough to stop exploring the fundamental philosophy and start making architectural decisions.
+
+We understand what the system is, what it isn't, why a rigid schema-driven approach failed, why completely free modeling would also fail, and what the underlying information model needs to accomplish.
+
+Let's consolidate everything into a foundational architecture v1.0. This will be the reference against which we evaluate future implementation decisions.
+Personal Information System — Architecture v1.0
+1. Vision
+
+A private, self-hosted, continuously evolving information system that captures, understands, structures, connects and makes usable everything relevant to your life.
+
+Its purpose is to extend your ability to remember, organize, understand, reason and make decisions.
+
+You are the center of the system, but not the boundary of its knowledge.
+
+The system encompasses your personal life, your internal world, your knowledge and the external world insofar as it is relevant to you.
+
+It is not an autonomous agent. It is an instrument of personal intelligence.
+2. Non-negotiable principles
+
+Principle
+	
+
+Architectural consequence
+
+Ownership
+	
+
+All data and processing can remain on your infrastructure.
+
+Effortless capture
+	
+
+Information can enter without prior classification.
+
+Semantic richness
+	
+
+Preserve meaning, not merely text and tags.
+
+Progressive formalization
+	
+
+Structure develops as information accumulates.
+
+Continuity
+	
+
+New information integrates with existing information.
+
+Temporal awareness
+	
+
+Preserve changes in reality and knowledge.
+
+Epistemic awareness
+	
+
+Distinguish facts, beliefs, claims and possibilities.
+
+Traceability
+	
+
+Information remains connected to its origins.
+
+Human control
+	
+
+Everything is inspectable, correctable and deletable.
+
+Computability
+	
+
+Information supports reliable queries and calculations.
+
+AI independence
+	
+
+Data and core functionality survive replacement or removal of AI.
+
+Extensibility
+	
+
+New domains do not require redesigning the system.
+
+The guiding principle is to be flexible at the point of capture, rigorous at the point of interpretation, and precise at the point of use.
+3. Complete system architecture
+Interaction layer
+
+Input
+
+Search
+
+Explore
+
+Edit
+
+Intelligence
+Interpretation, extraction, reasoning, synthesis
+
+Application services
+Queries, computation, commands, projections
+Semantic kernel
+
+Ontology
+Meaning and constraints
+
+Identity
+Resolution and references
+
+Epistemology
+Knowledge and uncertainty
+
+Temporality
+Time and change
+
+Integration
+Updates and consistency
+
+Provenance
+Evidence and origin
+Unified information model
+
+Entities
+
+Values
+
+Relations
+
+Assertions
+
+Definitions
+
+Sources
+Persistence layer
+
+Canonical records
+
+Revision history
+
+Original sources
+
+Derived indexes
+
+The semantic kernel is the heart of the system. Everything above it can be replaced, redesigned or extended without fundamentally changing the meaning of the stored information.
+Part I — Information model
+4. The six fundamental primitives
+
+We will retain the six primitives discussed previously, with a precise separation of responsibilities.
+
+Primitive
+	
+
+Responsibility
+	
+
+Has identity
+	
+
+Versionable
+
+Entity
+	
+
+Something independently referable
+	
+
+Yes
+	
+
+Yes
+
+Value
+	
+
+Typed representation of information
+	
+
+Not necessarily
+	
+
+No; replace with another value
+
+Relation
+	
+
+Association between participants or values
+	
+
+Yes, when needed
+	
+
+Yes
+
+Assertion
+	
+
+A claim about a proposition
+	
+
+Yes
+	
+
+Yes
+
+Definition
+	
+
+Meaning and constraints
+	
+
+Yes
+	
+
+Yes
+
+Source
+	
+
+Original information or evidence
+	
+
+Yes
+	
+
+Yes
+
+Events, observations, tasks, ideas, projects, goals, decisions and obligations are higher-level constructs derived from these primitives.
+
+We will not introduce separate fundamental primitives for every category of human information.
+Entity
+
+An entity represents identity independently of classification.
+
+It supports multiple types, aliases, external identifiers, provisional identities and contextual roles.
+
+An entity can be partially understood, incorrectly classified or unnamed without becoming invalid.
+Value
+
+Values have explicit semantics. The value system must support:
+
+Category
+	
+
+Examples
+
+Scalar
+	
+
+Boolean, integer, decimal, text
+
+Quantitative
+	
+
+Money, quantity, percentage, rate
+
+Temporal
+	
+
+Instant, date, interval, duration, recurrence
+
+Spatial
+	
+
+Coordinates, geographic area
+
+Composite
+	
+
+Range, structured value, collection
+
+Referential
+	
+
+Reference to an identifiable object
+
+Unknown, absent, estimated, inapplicable and undisclosed information must not be treated as equivalent.
+Relation
+
+Relations support multiple participants, named roles, properties, contextual information and temporal validity.
+
+A relationship can be independently referenced and can participate in other relationships.
+
+Simple properties and binary relationships are convenient specializations of the more general association model.
+Assertion
+
+An assertion is the epistemic wrapper around a proposition.
+
+It describes who states something, under what circumstances, with what evidence, perspective and degree of certainty.
+
+A proposition can describe an attribute, classification, relationship, event or another assertion.
+
+Multiple assertions may refer to the same proposition, including contradictory assertions.
+Definition
+
+Definitions constitute the ontology. They describe types, relationships, properties, roles, constraints, semantics and inference rules.
+
+Definitions are themselves identifiable and versioned.
+Source
+
+Sources preserve original information and evidence, independently of its interpretation.
+
+AI extraction results must reference their sources. Reprocessing a source should not automatically destroy its previous interpretations.
+5. The canonical information unit
+
+The central unit of meaningful knowledge will be a contextualized assertion.
+
+Conceptually:
+
+assertion:
+  id: stable_identifier
+
+  proposition:
+    predicate: definition_reference
+    participants:
+      role: entity_or_value_reference
+
+  perspective:
+    asserted_by: entity_reference
+    reported_by: entity_reference
+
+  epistemic:
+    basis: observed | reported | inferred
+    status: unverified | accepted | disputed
+    polarity: positive | negative
+
+  modality:
+    actual | possible | intended | hypothetical
+
+  temporal:
+    valid_from: optional
+    valid_until: optional
+    occurred_at: optional
+    recorded_at: required
+
+  context:
+    references: []
+
+  provenance:
+    sources: []
+    derived_from: []
+
+  revision:
+    supersedes: optional
+
+This is a conceptual contract, not the physical database schema.
+
+Not every assertion requires every field. Ordinary information should remain easy to represent, while complex information can express its full meaning.
+6. Information dimensions
+
+Every piece of information can potentially have several independent dimensions.
+
+Modality, uncertainty, polarity and epistemic status further qualify the assertion.
+
+These dimensions are part of the semantic model, not arbitrary metadata attached to notes.
+Part II — Ontology
+7. Ontology architecture
+Level 4 — Personal ontology
+
+Your unique concepts, terminology, interests, classifications and abstractions.
+Continuously evolving
+Level 3 — Domain ontologies
+
+Finance
+
+Relationships
+
+Business
+
+Technology
+
+Health
+
+Projects
+
+Education
+
+Knowledge
+
+Property
+Introduced and extended when needed
+Level 2 — Core ontology
+
+Agent
+
+Object
+
+Event
+
+Process
+
+State
+
+Concept
+
+Intention
+
+Action
+
+Obligation
+
+Time
+
+Space
+
+Quantity
+Small, reusable semantic vocabulary
+Level 1 — Meta-model
+
+Entities, values, relations, assertions, definitions and sources.
+Stable foundation
+
+These are extensible semantic layers, not a rigid inheritance tree.
+
+Concepts may have multiple parents, overlapping classifications and different contextual roles.
+8. Progressive formalization
+
+This is our final answer to the schema-driven versus schemaless problem.
+Information formalization
+Flexible
+Strict
+L0
+L1
+L2
+L3
+L1 — Provisional
+Identify potential entities, relationships and concepts.
+Example representationPossible financial obligation involving John.
+
+Formalization is not mandatory for all information.
+
+A personal reflection can remain loosely structured forever. A financial obligation may require rigorous validation before participating in calculations.
+
+Formalization applies to concepts and records independently. An established concept can still have incomplete instances.
+9. Ontology governance
+
+The ontology supports creation, specialization, generalization, extension, merging, splitting, aliasing, revision, mapping and deprecation.
+
+The following rules apply:
+
+    Definitions have stable identifiers and versioned meanings.
+
+    Renaming a definition does not change its identity.
+
+    Incompatible semantic changes require explicit migration or mapping.
+
+    Existing records remain interpretable under their historical definitions.
+
+    AI may propose ontology changes but cannot silently approve them.
+
+    Unknown concepts can be captured without modifying the established ontology.
+
+The system must distinguish between incomplete information and invalid information.
+
+Incomplete information is normal. Corrupted references and structurally invalid records are not.
+Part III — Semantic kernel
+10. Core engines
+
+Engine
+	
+
+Responsibility
+
+Identity engine
+	
+
+Resolve, distinguish, merge and reference identities
+
+Ontology engine
+	
+
+Interpret definitions, classifications and constraints
+
+Temporal engine
+	
+
+Maintain states, events, intervals and histories
+
+Epistemic engine
+	
+
+Manage claims, beliefs, contradictions and uncertainty
+
+Provenance engine
+	
+
+Trace sources, transformations and derivations
+
+Integration engine
+	
+
+Apply consistent, validated information changes
+
+Inference engine
+	
+
+Derive information through explicit rules
+
+Query engine
+	
+
+Retrieve, filter, traverse, aggregate and compute
+
+These are logical components. They do not need to be independent services.
+11. Identity management
+
+Every independently referable object receives a stable internal identifier.
+
+Names are not identifiers. Types are not identifiers. Descriptions are not identifiers.
+
+The system supports provisional identities, aliases, ambiguous references, duplicate candidates, merging and splitting.
+
+Identity operations must be reversible where practical.
+
+For example, incorrectly merging two people named Daniel should not permanently destroy the distinction between their histories.
+12. Temporal management
+
+The system distinguishes:
+
+Time dimension
+	
+
+Meaning
+
+Occurrence time
+	
+
+When something happened
+
+Validity time
+	
+
+When a state or proposition was true
+
+Recording time
+	
+
+When it entered the system
+
+Target time
+	
+
+When something is intended or due
+
+Two independent historical perspectives must be supported:
+
+World history: What was happening at a particular time.
+
+Knowledge history: What you knew or believed at a particular time.
+
+A correction of knowledge is not equivalent to a change in reality.
+
+Unknown and approximate dates must remain unknown or approximate, rather than being replaced with invented precision.
+13. Epistemic management
+
+The system must distinguish observations, reported claims, assumptions, beliefs, opinions, interpretations, inferences, intentions and hypothetical possibilities.
+
+It must tolerate contradictory information without silently discarding it or treating every conflicting claim as an accepted fact.
+
+Where possible, contradictions are surfaced as conflicts requiring resolution.
+
+Accepted information and inferred information should be distinguishable. Derived results must retain their dependencies so they can be reconsidered when the underlying information changes.
+14. Information lifecycle
+
+1
+
+Captured
+Original information is stored.
+
+2
+
+Interpreted
+Candidate semantic information is extracted.
+
+3
+
+Resolved
+Existing identities and definitions are identified.
+
+4
+
+Validated
+Structural, semantic and operational checks are applied.
+
+5
+
+Integrated
+Accepted changes enter the canonical model.
+
+6
+
+Used
+Information supports queries, exploration and computation.
+
+7
+
+Revised
+Corrections, changes and reinterpretations are recorded.
+
+All modifications to the canonical model pass through the integration engine.
+
+The AI never writes arbitrary changes directly into authoritative storage.
+Part IV — Intelligence and usage
+15. The role of AI
+
+AI is an interpretation and reasoning interface over a deterministic information system.
+
+AI responsibility
+	
+
+Deterministic responsibility
+
+Understand natural language
+	
+
+Maintain records
+
+Extract semantic information
+	
+
+Validate structure
+
+Suggest relationships
+	
+
+Enforce constraints
+
+Resolve ambiguous references
+	
+
+Maintain identifiers
+
+Interpret questions
+	
+
+Execute queries
+
+Suggest ontology extensions
+	
+
+Version definitions
+
+Discover possible patterns
+	
+
+Calculate exact results
+
+Explain information
+	
+
+Maintain provenance
+
+AI receives only the context relevant to the operation being performed.
+
+It does not need your entire database in its context window.
+AI processing pipeline
+
+Natural language input
+
+Relevant context retrieval
+
+Semantic extraction
+
+Candidate change set
+
+Identity and ontology resolution
+
+Deterministic validation
+
+Review when necessary
+
+Transactional integration
+
+The processing output is a structured change set, not simply a generated summary.
+16. User control and review
+
+We should not make you approve every extracted piece of information. That would destroy the usability of the application.
+
+Operation
+	
+
+Default behavior
+
+Save original input
+	
+
+Immediate
+
+Extract ordinary information
+	
+
+Automatic after validation
+
+Apply unambiguous updates
+	
+
+Automatic and reversible
+
+Resolve uncertain identity
+	
+
+Request clarification or leave unresolved
+
+Resolve contradictory claims
+	
+
+Preserve and flag
+
+Modify established ontology
+	
+
+Explicit approval
+
+Merge ambiguous identities
+	
+
+Explicit approval
+
+Permanently delete information
+	
+
+Explicit confirmation
+
+These operations only occur in response to your use of the application. No autonomous planning or unsolicited external actions.
+17. Retrieval and computation
+
+The system supports six complementary retrieval mechanisms.
+
+Mechanism
+	
+
+Purpose
+
+Full-text search
+	
+
+Find exact information and original wording
+
+Semantic search
+	
+
+Find conceptually related information
+
+Structured queries
+	
+
+Filter by types, properties and conditions
+
+Graph traversal
+	
+
+Explore direct and indirect relationships
+
+Temporal queries
+	
+
+Retrieve historical and current states
+
+Analytical queries
+	
+
+Calculate totals, distributions, trends and dependencies
+
+These mechanisms can be combined.
+
+For example:
+
+    Find people I met in the last two years who have experience relevant to my current business ideas, excluding people I have explicitly decided not to collaborate with.
+
+This requires temporal filtering, semantic matching, relationship traversal and interpretation of your decisions.
+
+A simple vector database cannot reliably provide that capability on its own.
+18. Interaction and projections
+
+The user interface should not impose a single way of accessing information.
+
+Capture
+Unrestricted natural language input
+
+Conversation
+Questions, exploration and interpretation
+
+Universal search
+Find anything in the system
+
+Entity explorer
+Everything related to an identifiable thing
+
+Structured views
+Filtering, editing and aggregation
+
+Timeline
+Events, changes and historical states
+
+Relationship explorer
+Navigate connected information
+
+Analytics
+Calculations, patterns and trends
+
+Ontology editor
+Manage meanings and definitions
+
+Review center
+Resolve ambiguity and proposed changes
+
+A personal CRM, task manager, financial overview or knowledge explorer can emerge as a specialized projection of the underlying model, with additional domain-specific operations where necessary.
+
+They do not become independent information silos.
+Part V — Functional scope
+19. Information domains
+
+The system is not limited to these domains, but it should be capable of supporting all of them.
+
+Domain
+	
+
+Information
+
+Identity
+	
+
+You, personal circumstances, roles, resources
+
+People
+	
+
+Individuals, relationships, interactions
+
+Organizations
+	
+
+Companies, institutions, communities
+
+Experiences
+	
+
+Events, activities, conversations, observations
+
+Knowledge
+	
+
+Concepts, facts, skills, questions, research
+
+Ideas
+	
+
+Possibilities, inventions, opportunities
+
+Projects
+	
+
+Objectives, progress, resources, dependencies
+
+Intentions
+	
+
+Goals, wishes, plans, potential futures
+
+Responsibilities
+	
+
+Tasks, promises, obligations, deadlines
+
+Finances
+	
+
+Assets, liabilities, payments, transactions
+
+Decisions
+	
+
+Choices, alternatives, assumptions, outcomes
+
+Internal world
+	
+
+Opinions, beliefs, emotions, preferences
+
+External world
+	
+
+Developments and circumstances relevant to you
+
+We will not predefine exhaustive schemas for these domains.
+
+They represent the intended scope of the system, not a mandatory list of modules to implement.
+20. Explicit exclusions
+
+The system is not intended to become an autonomous agent, social platform, email automation system, voice assistant, workflow automation platform or external service operator.
+
+No autonomous decisions, automatic payments, unsolicited communication or background pursuit of goals.
+
+The intelligence of the system exists to help you use your information.
+Part VI — Technical architecture
+21. Recommended implementation foundation
+
+Now that the conceptual architecture is established, I would make the following initial technology decisions.
+
+Component
+	
+
+Technology
+
+Primary database
+	
+
+PostgreSQL
+
+Flexible structured values
+	
+
+PostgreSQL JSONB
+
+Semantic indexes
+	
+
+pgvector
+
+Exact text retrieval
+	
+
+PostgreSQL full-text search
+
+Graph representation
+	
+
+Relational entity and relationship tables
+
+Original files
+	
+
+Local filesystem
+
+Backend
+	
+
+Python
+
+API
+	
+
+FastAPI
+
+Validation
+	
+
+Pydantic and database constraints
+
+Local AI inference
+	
+
+Ollama through a replaceable provider interface
+
+Frontend
+	
+
+React + TypeScript
+
+Deployment
+	
+
+Docker Compose
+
+I would not initially introduce Neo4j, Redis, Elasticsearch, a message broker, multiple microservices or a dedicated vector database.
+
+PostgreSQL provides enough capabilities to start implementing the proposed model without maintaining several synchronized storage systems.
+
+If graph traversal or another workload eventually exceeds what PostgreSQL handles efficiently, we can introduce a specialized derived index without changing the authoritative model.
+22. Storage architecture
+
+PostgreSQL — canonical storage
+
+Entities
+
+Relations
+
+Assertions
+
+Definitions
+
+Sources
+
+Revisions
+
+Participants
+
+Identity mappings
+
+Derived indexes
+Embeddings, text indexes, query projections
+
+File storage
+Documents, attachments and original artifacts
+
+Canonical information, original sources and revision history are authoritative.
+
+Embeddings, search indexes, AI-generated summaries, materialized views and caches are derived and rebuildable.
+
+JSONB provides flexibility for structured values and extensible properties. It must not become an excuse to abandon semantic validation.
+23. Architectural style
+
+A modular monolith with a single primary database.
+personal-information-system/
+│
+├── core/
+│   ├── model/
+│   ├── values/
+│   ├── ontology/
+│   ├── identity/
+│   ├── temporal/
+│   ├── epistemic/
+│   └── provenance/
+│
+├── services/
+│   ├── capture/
+│   ├── interpretation/
+│   ├── integration/
+│   ├── validation/
+│   ├── inference/
+│   ├── query/
+│   └── projection/
+│
+├── infrastructure/
+│   ├── persistence/
+│   ├── search/
+│   ├── embeddings/
+│   ├── llm/
+│   └── files/
+│
+├── api/
+├── frontend/
+├── ontologies/
+├── migrations/
+└── tests/
+
+The core should not depend on the frontend, a specific LLM or the AI processing pipeline.
+
+Every operation the AI can perform should also be accessible through a deterministic application interface.
+
+Privacy, authentication, backup and restoration are foundational requirements. Permanent deletion must include dependent indexes, extracted information and revision records where applicable, with a documented policy for retained backups.
+Part VII — Implementation roadmap
+24. Development phases
+
+We should build everything necessary for the vision, but not simultaneously.
+
+01
+
+Semantic foundation
+
+Meta-model, typed values, ontology definitions, identity, persistence, transactions.
+Outcome: A programmable information system.
+
+02
+
+Knowledge integrity
+
+Assertions, provenance, temporal history, revisions, validation, merging and correction.
+Outcome: A reliable information system.
+
+03
+
+Capture and interpretation
+
+Natural language input, local LLM extraction, context retrieval, change sets and integration.
+Outcome: An intelligent information system.
+
+04
+
+Retrieval and exploration
+
+Search, structured queries, semantic retrieval, entity explorer, relationships and timelines.
+Outcome: A usable personal information system.
+
+05
+
+Ontology evolution
+
+Provisional concepts, definition editor, mappings, formalization, migrations and review.
+Outcome: An evolving information system.
+
+06
+
+Operational domains
+
+Tasks, obligations, people, projects, knowledge, decisions and finances.
+Outcome: A practical everyday system.
+
+07
+
+Advanced intelligence
+
+Combined queries, inference, analysis, contextual synthesis and discovery.
+Outcome: A personal intelligence system.
+
+These phases describe dependency order, not a waterfall process. We should create a thin, working end-to-end implementation early and test it using real information while developing the deeper architecture.
+
+That is how we avoid repeating your previous experience of spending so much effort on modeling that the application never becomes usable.
+25. Acceptance criteria
+
+The architecture is successful when it can reliably handle these scenarios.
+
+Architecture acceptance checklist
+0/16
+
+Capture a thought that doesn't fit any existing schema.
+
+Recognize the same person across different inputs.
+
+Distinguish two people with identical names.
+
+Represent a relationship with multiple participants and properties.
+
+Preserve both historical and current states.
+
+Distinguish a fact from a belief, intention or hypothetical possibility.
+
+Correct misinformation without confusing it with real-world change.
+
+Represent contradictory claims without corrupting the model.
+
+Introduce new concepts without changing application code.
+
+Evolve a definition without losing existing information.
+
+Calculate outstanding financial obligations accurately and disclose incomplete records.
+
+Connect personal experiences with external knowledge.
+
+Trace extracted and derived information to its sources.
+
+Reprocess original information using a different AI model.
+
+Remain functional without AI.
+
+Export, back up and restore the complete information system.
+Final architectural decisions
+
+Question
+	
+
+Decision
+
+What are we building?
+	
+
+Personal information and intelligence system
+
+Central abstraction
+	
+
+Semantically meaningful, contextualized information
+
+Modeling approach
+	
+
+Hybrid, progressively formalized
+
+Meta-model
+	
+
+Six fundamental primitives
+
+Ontology
+	
+
+Layered, extensible, versioned
+
+Entities
+	
+
+Independent identity, multiple classifications
+
+Relationships
+	
+
+First-class, role-based, n-ary when needed
+
+Knowledge representation
+	
+
+Contextualized assertions
+
+Time
+	
+
+First-class, separate world and knowledge histories
+
+Persistence
+	
+
+Canonical relational storage with flexible typed values
+
+AI
+	
+
+Replaceable interpretation and reasoning layer
+
+Data integrity
+	
+
+Deterministic semantic kernel
+
+Architecture
+	
+
+Modular monolith
+
+Autonomy
+	
+
+None
+
+Infrastructure
+	
+
+Private, local or self-hosted
+
+Development
+	
+
+Incremental, tested against real information
+
+The conceptual architecture is now finalized as our baseline. The technology stack is my proposed implementation choice, since you haven't specified a preferred programming language or framework. Exact persistence schemas, API contracts and ontology syntax remain implementation-level design work, and the meta-model will need validation against real examples.
+
+We don't need more conceptual exploration before beginning.
+
+The entire philosophy can be reduced to three sentences:
+
+Capture without restriction.
+
+Structure without losing meaning.
+
+Use information without being limited by how it was originally captured.
+
+That is the system we're building.
+about how, tell me how to create this. to be honest, i prefer full ts, not python. postgresql is perfect. tanstack start is an option. i want perfect modern codebase. also think about query engine for agent so it cleanly, flexible and good for llm access data and other .... also graph is a lot liked. remember, i dont want to force anything, i want everything cleanly, smooth work together with most usability, reliability, stability. like a rolex.
+Worked for 2m 34s
+
+I would absolutely go with full TypeScript. For this application, I don't see a compelling reason to introduce Python.
+
+And I understand what you mean by like a Rolex. Not an application with fifty impressive technologies glued together. Something where every component has a purpose, the boundaries are carefully designed, and everything works together predictably.
+
+The design philosophy I would follow is:
+
+    Simple infrastructure, sophisticated information model.
+
+    Strong contracts, flexible semantics.
+
+    Composition instead of unnecessary abstraction.
+
+    Deterministic behavior wherever possible.
+
+    AI-native architecture without AI dependency.
+
+    One coherent system instead of a collection of loosely connected tools.
+
+The architectural complexity should come from the problem we're solving, not from the technologies we're using.
+1. Technology stack
+
+This is the stack I would choose for the project.
+
+Responsibility
+	
+
+Technology
+
+Language
+	
+
+TypeScript, strict mode
+
+Runtime
+	
+
+Node.js LTS
+
+Full-stack framework
+	
+
+TanStack Start
+
+UI
+	
+
+React
+
+Routing
+	
+
+TanStack Router
+
+Server state
+	
+
+TanStack Query
+
+Data tables
+	
+
+TanStack Table
+
+Database
+	
+
+PostgreSQL
+
+SQL query builder
+	
+
+Kysely
+
+Runtime validation
+	
+
+Zod
+
+Semantic search
+	
+
+pgvector
+
+Full-text search
+	
+
+PostgreSQL
+
+Graph storage
+	
+
+PostgreSQL, native semantic graph model
+
+Graph visualization
+	
+
+Sigma.js + Graphology
+
+Styling
+	
+
+Tailwind CSS
+
+UI primitives
+	
+
+shadcn/ui
+
+AI interface
+	
+
+Provider-independent TypeScript adapter
+
+Local inference
+	
+
+Ollama or another local model server
+
+Agent interoperability
+	
+
+MCP
+
+Unit and integration testing
+	
+
+Vitest
+
+Database testing
+	
+
+Testcontainers
+
+End-to-end testing
+	
+
+Playwright
+
+Package management
+	
+
+pnpm
+
+Deployment
+	
+
+Docker Compose
+
+TanStack Start is now stable and provides typed routing, server functions, streaming and full-stack TypeScript. It fits this application particularly well. 
+TanStack Start React Docs+1
+
+I would choose Kysely over Prisma for this project. We're not building a conventional CRUD application. We will need sophisticated SQL, recursive queries, temporal filtering, custom operators and dynamic query compilation. Kysely provides type safety without hiding SQL from us. 
+Kysely+1
+
+The choices here are intentionally conservative regarding infrastructure. No Kubernetes, no microservices, no Redis, no separate graph database, no separate search cluster unless real workloads eventually justify them.
+2. Architectural organization
+
+I would use a modular monolith with a small pnpm workspace. The application is one cohesive product, but its core capabilities are independent of the web framework.
+
+Web application
+
+CLI / SDK
+
+AI / MCP
+Application interface
+Shared contracts · Commands · Queries · Authorization
+
+Command engine
+Capture, create, update, correct, merge, formalize
+
+Query engine
+Search, select, traverse, aggregate, explain
+Semantic kernel
+
+Identity
+
+Ontology
+
+Relations
+
+Assertions
+
+Temporality
+
+Provenance
+PostgreSQL
+
+Records
+
+Graph
+
+History
+
+Search
+
+Vectors
+
+Projections
+
+The critical architectural rule here is that the UI, AI, CLI and future integrations all use the same application interface.
+
+There shouldn't be a special database interface just for the AI, another business logic implementation for the UI, and a third one for external integrations.
+
+If you discover a bug in how an obligation is updated, you fix it in one place.
+Repository structure
+/
+├── apps/
+│   └── web/                  # TanStack Start
+│
+├── packages/
+│   ├── contracts/            # Public schemas and types
+│   ├── kernel/               # Semantic model and invariants
+│   ├── application/          # Commands and use cases
+│   ├── query/                # Semantic query engine
+│   ├── database/             # PostgreSQL and migrations
+│   ├── intelligence/         # LLM and embedding integration
+│   ├── ontology/             # Core vocabulary and definitions
+│   └── ui/                   # Shared interface components
+│
+├── tests/
+│   ├── integration/
+│   ├── scenarios/
+│   └── e2e/
+│
+├── docs/
+│   ├── architecture/
+│   └── decisions/
+│
+├── pnpm-workspace.yaml
+├── compose.yaml
+└── package.json
+
+I wouldn't create dozens of packages or abstract every implementation behind an interface.
+
+Packages should exist because there is a meaningful architectural boundary, not because splitting code into more packages looks professional.
+
+The semantic kernel should be pure TypeScript, independent of TanStack, PostgreSQL and AI SDKs.
+3. The storage model: a relational semantic graph
+
+This is arguably the most consequential implementation decision.
+
+I would not treat PostgreSQL merely as a place to store JSON representations of graph nodes.
+
+Instead, I would implement a typed, attributed, temporal semantic graph directly in PostgreSQL.
+
+It gives us the expressiveness of a graph while retaining relational integrity, transactions, SQL, constraints and analytical capabilities.
+Physical foundation
+
+I would start with approximately these canonical tables:
+
+Table
+	
+
+Responsibility
+
+objects
+	
+
+Universal identities of referable objects
+
+entities
+	
+
+Entity-specific information
+
+definitions
+	
+
+Ontological identities
+
+definition_revisions
+	
+
+Versioned meanings and constraints
+
+propositions
+	
+
+Statements about entities, relations or values
+
+relations
+	
+
+Identifiable relationship instances
+
+relation_participants
+	
+
+Role-based relation members
+
+assertions
+	
+
+Claims and perspectives on propositions
+
+assertion_revisions
+	
+
+Historical changes in assertion status
+
+sources
+	
+
+Original information and artifacts
+
+evidence
+	
+
+Source fragments supporting assertions
+
+identity_aliases
+	
+
+Names and alternative references
+
+identity_mappings
+	
+
+Identity merges and resolution history
+
+changesets
+	
+
+Atomic sets of information changes
+
+embeddings
+	
+
+Rebuildable semantic representations
+
+These are an initial logical decomposition. The exact table count matters much less than maintaining clear semantic responsibilities.
+Universal identity
+
+I would introduce a universal object registry.
+
+type ObjectKind =
+  | 'entity'
+  | 'relation'
+  | 'proposition'
+  | 'assertion'
+  | 'definition'
+  | 'source'
+
+interface KnowledgeObject {
+  id: ObjectId
+  kind: ObjectKind
+  createdAt: Instant
+}
+
+Every independently referable object has an identity.
+
+This means an assertion can refer to another assertion, a relationship can participate in another relationship, and a definition can itself become a subject of discussion.
+
+The objects table also provides a common foreign-key target, instead of relying on weak polymorphic references that PostgreSQL cannot properly validate.
+Graph representation
+
+Consider an employment relationship.
+The semantic graph is part of the canonical information model, not an external visualization or secondary database.
+
+Internally, the relationship is represented as an identifiable object with participants.
+
+interface Relation {
+  id: RelationId
+  definitionId: DefinitionId
+  definitionRevisionId: DefinitionRevisionId
+  participants: Participant[]
+}
+
+interface Participant {
+  roleId: DefinitionId
+  target: ObjectReference | TypedValue
+}
+
+This naturally supports binary and n-ary relationships.
+
+An important refinement: the existence of a relationship record does not automatically mean the system accepts that relationship as true. Its establishment, properties and temporal validity can themselves be the subjects of assertions.
+
+We preserve the distinction between modeling a proposition and accepting it as knowledge.
+Typed values
+
+Use a discriminated union rather than an unrestricted JSON object.
+
+type Value =
+  | { kind: 'text'; value: string }
+  | { kind: 'boolean'; value: boolean }
+  | { kind: 'decimal'; value: string }
+  | { kind: 'money'; amount: string; currency: string }
+  | { kind: 'quantity'; amount: string; unit: string }
+  | { kind: 'date'; value: string; precision: DatePrecision }
+  | { kind: 'interval'; start?: TemporalValue; end?: TemporalValue }
+  | { kind: 'reference'; id: ObjectId }
+  | { kind: 'structured'; typeId: DefinitionId; value: JsonValue }
+
+The application uses a defined value contract. PostgreSQL uses appropriate native types, with JSONB available for less common or extensible values.
+
+Money and precise measurements should not be calculated using JavaScript floating-point arithmetic. Use PostgreSQL numeric and decimal-aware TypeScript operations.
+
+For frequently queried values, we should maintain typed relational columns or projections and appropriate indexes rather than extracting and casting arbitrary JSON on every query.
+Temporal storage
+
+Use bitemporal semantics:
+
+    Valid time: when a proposition applies to reality.
+
+    Transaction time: when that proposition or revision became known to the system.
+
+PostgreSQL provides range types, range indexes and exclusion constraints that are particularly useful here. 
+PostgreSQL
+
+We must not, however, enforce non-overlapping validity across every assertion. Different people can make contradictory claims about the same period.
+
+Temporal uniqueness constraints belong to specific authoritative operational projections where the ontology actually requires them.
+4. Ontology as a runtime capability
+
+I would make this a first-class architectural component, not a directory of TypeScript interfaces.
+
+There is an important distinction:
+
+TypeScript describes the software. The ontology describes the information.
+
+You shouldn't need to modify a TypeScript interface, generate a database migration and redeploy the application whenever you discover a new concept.
+
+The ontology must operate at runtime.
+
+For example, Employment could be represented through a definition like this:
+
+const employment = defineRelation({
+  key: 'core.employment',
+  label: 'Employment',
+
+  roles: {
+    employee: {
+      accepts: 'core.person',
+      cardinality: 'one',
+    },
+    employer: {
+      accepts: 'core.organization',
+      cardinality: 'one',
+    },
+  },
+
+  properties: {
+    position: {
+      type: 'text',
+      optional: true,
+    },
+    compensation: {
+      type: 'core.money-rate',
+      optional: true,
+    },
+  },
+
+  temporal: {
+    supportsValidity: true,
+  },
+})
+
+This could be the developer-facing authoring syntax for core definitions. At runtime, it becomes a versioned definition stored in PostgreSQL.
+
+New user-defined concepts use the same representation.
+
+The TypeScript code defines what a valid ontology definition looks like. The ontology defines what valid domain information looks like.
+Ontology capabilities
+
+Capability
+	
+
+Purpose
+
+Multiple inheritance
+	
+
+Concepts can specialize several other concepts
+
+Named roles
+	
+
+Relations describe participant responsibilities
+
+Inverse relations
+	
+
+Employment can be navigated from either direction
+
+Cardinality
+	
+
+Define expected participant counts
+
+Domain and range
+	
+
+Define what a relationship can connect
+
+Constraints
+	
+
+Define semantic and operational validity
+
+Units and dimensions
+	
+
+Understand quantitative information
+
+Aliases
+	
+
+Resolve different expressions of the same meaning
+
+Versioning
+	
+
+Preserve historical interpretation
+
+Inference rules
+	
+
+Derive explicitly supported conclusions
+
+I would support a small declarative rule vocabulary initially. I would not embed unrestricted executable JavaScript inside ontology definitions.
+
+That makes definitions portable, inspectable, safe and usable by an LLM.
+Provisional concepts
+
+Suppose you introduce information that doesn't fit the existing ontology.
+
+The system can:
+
+    Preserve the original information.
+
+    Extract meaningful entities, propositions and relationships.
+
+    Associate them with provisional definitions.
+
+    Suggest mapping those definitions to established concepts.
+
+    Formalize them when it becomes useful.
+
+A provisional definition is not a broken schema. It is an acknowledged stage of understanding.
+
+This is how we make the system useful from day one without allowing its ontology to become uncontrolled.
+5. The query engine — a central part of the product
+
+This is the component I would invest particularly heavily in.
+
+Most applications expose their underlying data through individual functions:
+
+getPerson()
+getTasks()
+getProjects()
+getNotes()
+getEvents()
+
+This quickly becomes limiting. Every new question requires another endpoint or another tool.
+
+You end up having a powerful database with a weak interface to it.
+
+Instead, I would create a composable semantic query engine.
+
+It should be able to understand the information model and query it independently of the physical database layout.
+One query language, multiple interfaces
+
+Visual query
+Filters and views
+
+TypeScript
+SDK and application
+
+LLM
+Natural language
+Semantic query representation
+Structured, serializable, typed query AST
+
+Semantic planner
+Ontology resolution · Validation · Time · Permissions
+
+SQL
+
+Traversal
+
+Search
+
+Structured result
+Records · Relations · Aggregations · Evidence · Warnings
+
+Whether you create a visual filter, write a TypeScript query or ask the AI a question, you ultimately use the same semantic query engine.
+
+That gives us one consistent interpretation of the information.
+Query operations
+
+The engine should expose a small set of composable capabilities rather than hundreds of domain-specific methods.
+
+Operation
+	
+
+Purpose
+
+Select
+	
+
+Retrieve objects of specified types
+
+Match
+	
+
+Match graph relationships and participant roles
+
+Filter
+	
+
+Apply conditions
+
+Traverse
+	
+
+Follow graph relationships
+
+Expand
+	
+
+Include related objects
+
+Search
+	
+
+Exact, full-text or semantic retrieval
+
+Aggregate
+	
+
+Count, sum, average, min, max
+
+Group
+	
+
+Group information by dimensions
+
+Order
+	
+
+Rank or sort
+
+Project
+	
+
+Choose returned properties
+
+Temporal
+	
+
+Query historical or current knowledge
+
+Explain
+	
+
+Show why information was returned
+
+Relationships and semantic definitions become accessible to the query engine dynamically.
+
+You introduce a new ontology concept, and it becomes queryable without writing a new repository, API endpoint or AI tool.
+Semantic Query Language
+
+I would create a structured JSON-based query representation, essentially a small abstract syntax tree (AST).
+
+Not a new textual language that requires its own parser and complicated grammar from day one.
+
+For example, you ask:
+
+    Which people do I know who work in software companies?
+
+The LLM could construct something conceptually like:
+
+{
+  "version": 1,
+  "match": [
+    {
+      "var": "person",
+      "type": "core.person"
+    },
+    {
+      "var": "company",
+      "type": "core.organization"
+    },
+    {
+      "relation": "core.knows",
+      "roles": {
+        "subject": "$me",
+        "contact": "$person"
+      }
+    },
+    {
+      "relation": "core.employment",
+      "roles": {
+        "employee": "$person",
+        "employer": "$company"
+      }
+    }
+  ],
+  "where": {
+    "property": "$company.industry",
+    "operator": "eq",
+    "value": {
+      "kind": "reference",
+      "id": "concept.software"
+    }
+  },
+  "temporal": {
+    "validAt": "now",
+    "knownAt": "now"
+  },
+  "select": [
+    "$person",
+    "$company"
+  ],
+  "limit": 50
+}
+
+Here the identifiers are illustrative. In the actual system, the engine resolves ontology keys to stable, versioned definitions and resolves $me through the request context.
+
+The important thing is that the LLM understands the semantic model, not the database schema.
+TypeScript SDK
+
+Developers could use a fluent interface over exactly the same representation:
+
+const result = await knowledge
+  .match('person', 'core.person')
+  .match('company', 'core.organization')
+  .relate('core.knows', {
+    subject: self(),
+    contact: ref('person'),
+  })
+  .relate('core.employment', {
+    employee: ref('person'),
+    employer: ref('company'),
+  })
+  .where(
+    property('company', 'industry'),
+    'eq',
+    concept('software'),
+  )
+  .validAt('now')
+  .select('person', 'company')
+  .limit(50)
+  .execute()
+
+Both interfaces construct the same AST.
+
+I would implement the fluent TypeScript interface after the underlying query representation works reliably. It is developer convenience, not a separate query engine.
+How queries execute
+
+Internally:
+Query AST
+    │
+    ▼
+Runtime schema validation
+    │
+    ▼
+Ontology and identity resolution
+    │
+    ▼
+Semantic type checking
+    │
+    ▼
+Temporal and epistemic scope
+    │
+    ▼
+Logical query plan
+    │
+    ▼
+PostgreSQL query compilation
+    │
+    ▼
+Parameterized SQL execution
+    │
+    ▼
+Structured result + provenance
+
+Kysely is used to compile and execute SQL. PostgreSQL is responsible for physical query optimization.
+
+We don't need to reinvent a database optimizer. Our engine adds knowledge-specific semantics that SQL itself does not understand.
+Save queries as information objects
+
+This opens a particularly useful capability.
+
+A saved query could contain:
+
+interface SavedQuery {
+  id: ObjectId
+  name: string
+  query: SemanticQuery
+  parameters: ParameterDefinition[]
+  presentation: ViewConfiguration
+}
+
+A table of unpaid obligations, a list of people related to a project, a timeline of important decisions or a collection of unfulfilled commitments could all be saved queries.
+
+This is how the application can develop powerful custom views without turning into a collection of hard-coded modules.
+6. Graph as an integral capability
+
+I agree with you about the graph. I would give graph traversal a prominent role, not simply add a graph visualization at the end of development.
+
+There are three distinct aspects:
+
+Aspect
+	
+
+Responsibility
+
+Semantic graph
+	
+
+Represents meaningful relationships
+
+Graph query engine
+	
+
+Explores and computes relationships
+
+Graph interface
+	
+
+Displays and allows interaction with relationships
+
+PostgreSQL can handle bounded graph traversal through recursive common table expressions, including path construction and cycle detection. 
+PostgreSQL
+
+For a personal information system, I would start there.
+Graph traversal operations
+
+const neighborhood = await knowledge.graph.traverse({
+  from: [personId],
+  depth: 3,
+
+  relations: [
+    'core.knows',
+    'core.employment',
+    'core.participation',
+  ],
+
+  direction: 'both',
+  includePaths: true,
+
+  scope: {
+    validity: 'current',
+    assertions: 'accepted',
+  },
+
+  limits: {
+    nodes: 100,
+    relations: 200,
+  },
+})
+
+The engine should also support finding paths between entities, common neighbors, role-based traversal, neighborhood expansion, temporal graphs and context-specific subgraphs.
+
+The relation-aware traversal matters. Simply connecting every pair of participants in an n-ary relationship could create misleading paths or imply relationships that don't actually exist.
+Interactive graph explorer
+Graph explorer concept
+Illustrative
+Focus entity
+Show immediate neighborhood only
+
+Me
+Person · 3 direct connections
+
+I wouldn't build a giant graph containing every object on screen.
+
+Useful graph exploration should be contextual. Focus on an entity, expand relationships selectively, filter by meaning or time, inspect evidence and navigate to connected information.
+
+Sigma.js and Graphology would be candidates for general network visualization. React Flow is more appropriate for structured diagrams and workflows. The renderer should consume our graph result contract, so changing visualization libraries does not affect the data model.
+7. AI and agent access — designed properly from day one
+
+Although you don't want an autonomous agent, I would absolutely design the system to be agent-accessible.
+
+There is a major difference between an AI that independently operates your life and an AI that has powerful tools for accessing and interpreting your information when you ask it to.
+
+We want the second.
+Don't give the LLM fifty specialized tools
+
+I would give it a small, composable toolbox.
+
+Tool
+	
+
+Purpose
+
+ontology.search
+	
+
+Discover relevant concepts and relationships
+
+ontology.describe
+	
+
+Understand definitions, properties and roles
+
+knowledge.resolve
+	
+
+Resolve names and ambiguous references
+
+knowledge.search
+	
+
+Hybrid discovery across information
+
+knowledge.query
+	
+
+Execute structured semantic queries
+
+knowledge.inspect
+	
+
+Retrieve an object's information and evidence
+
+knowledge.traverse
+	
+
+Explore connected information
+
+knowledge.explain
+	
+
+Understand provenance and derivations
+
+knowledge.propose
+	
+
+Construct a proposed information change
+
+The AI doesn't need separate tools for getting your tasks, contacts, invoices, plans, ideas, projects and conversations.
+
+Those are types of information that can be discovered through the ontology and retrieved through the query engine.
+Dynamic ontology discovery
+
+Imagine you've been using the application for three years.
+
+Your ontology now contains 400 definitions, many of which didn't exist when the application was written.
+
+We don't want to put all 400 definitions into every LLM prompt.
+
+Instead, the LLM can discover relevant definitions as needed.
+
+For example:
+
+{
+  "tool": "ontology.search",
+  "arguments": {
+    "query": "money that I am obligated to pay",
+    "limit": 5
+  }
+}
+
+It receives relevant definitions, potentially including:
+FinancialObligation
+├── Debt
+├── Invoice
+├── Subscription
+└── ContractualPayment
+
+Then it can inspect their meanings, properties, relationships and supported query operations.
+
+The ontology becomes a machine-readable description of what the system knows and how that knowledge can be used.
+
+The AI becomes more capable as your information model grows, without requiring new hard-coded tools.
+Example: an actual complex question
+
+You ask:
+
+    Who do I know that could help me with my business ideas, considering their experience and my past conversations with them?
+
+1
+
+Discover relevant ontology
+Person, experience, skills, business idea, interaction
+
+2
+
+Retrieve your active ideas
+Structured query with current status filters
+
+3
+
+Identify relevant requirements
+Semantic matching of ideas against skills and knowledge
+
+4
+
+Traverse your relationships
+People, employment, expertise, conversations
+
+5
+
+Retrieve supporting evidence
+Relevant meetings, statements and historical context
+
+6
+
+Synthesize the result
+Rank potential collaborators and explain why
+
+This is a user-initiated, bounded reasoning session. When your question has been answered, execution stops.
+
+It doesn't contact those people, create plans behind your back or take any external action.
+AI provider architecture
+
+I would expose our own small interface:
+
+interface IntelligenceProvider {
+  generate<T>(
+    request: StructuredGenerationRequest<T>,
+  ): Promise<GenerationResult<T>>
+
+  stream(
+    request: ConversationRequest,
+  ): AsyncIterable<ConversationEvent>
+
+  embed(
+    texts: string[],
+  ): Promise<EmbeddingResult>
+}
+
+Provider implementations could use Ollama, llama.cpp or another compatible local inference server.
+
+There are two particularly interesting TypeScript AI libraries today:
+
+Library
+	
+
+Strength
+
+AI SDK
+	
+
+Provider integrations, structured generation, tool calling and streaming
+
+TanStack AI
+	
+
+Typed tools, structured outputs and integration with the TanStack ecosystem
+
+Both provide relevant capabilities. TanStack AI also documents Ollama support for structured outputs. 
+AI SDK+3
+
+I would initially lean toward AI SDK, but test it against TanStack AI with your actual local models before committing. The important part is that neither becomes a dependency of the semantic kernel.
+MCP integration
+
+I would expose the application tools through MCP as an additional adapter.
+Semantic query engine
+        │
+Application tool definitions
+        │
+        ├── Built-in AI
+        ├── TypeScript SDK
+        ├── MCP server
+        └── CLI
+
+This allows another local LLM application to discover and query your information through a standard interface.
+
+MCP supports typed tools and structured results through its official TypeScript SDK. 
+GitHub+1
+
+However, MCP is a transport and interoperability layer. It should not be the application's internal architecture. Internal calls should use ordinary TypeScript interfaces.
+
+And external AI clients should receive read-only permissions by default. Write operations should require a separate capability.
+8. Retrieval architecture — more than RAG
+
+I would avoid building the system around traditional document RAG.
+
+RAG is one useful mechanism, not the underlying intelligence architecture.
+
+We need several complementary retrieval strategies.
+
+Structured retrieval
+Exact information
+
+Unpaid bills due before January
+
+Lexical retrieval
+Exact wording, names and identifiers
+
+Find mentions of invoice 2026-041
+
+Semantic retrieval
+Meaning and conceptual similarity
+
+Ideas related to industrial automation
+
+Graph retrieval
+Relationships and surrounding context
+
+People connected to my hardware project
+
+Temporal retrieval
+Events and changes over time
+
+What did I believe about this in March?
+
+The query engine can combine these mechanisms. Exact filters remain exact; similarity scores are used for discovery, not to determine whether something is true.
+Embeddings
+
+I would generate embeddings selectively for source fragments, entity descriptions, knowledge concepts, proposition representations and longer ideas or reflections.
+
+There's no reason to embed every individual value or database row.
+
+An embedding should retain its source identity, model identifier, model version, content hash and dimensions.
+
+When an embedding model changes, the corresponding indexes can be rebuilt without changing the authoritative information.
+
+pgvector supports exact and approximate nearest-neighbor search and can be combined with PostgreSQL full-text search for hybrid retrieval. 
+GitHub
+
+For your initial dataset, I would start with exact vector search. Introduce HNSW indexing when measurements justify it.
+Query results designed for LLMs
+
+Returning raw database rows is a poor interface.
+
+A query result should communicate what was found, how it was found, what was excluded and whether the result is complete.
+
+interface QueryResult<T> {
+  data: T[]
+
+  metadata: {
+    queryId: string
+    snapshotId: string
+    returned: number
+    hasMore: boolean
+    nextCursor?: string
+    completeness: 'complete' | 'partial' | 'unknown'
+  }
+
+  evidence: EvidenceReference[]
+  warnings: QueryWarning[]
+}
+
+For example, asking about your financial obligations might return:
+
+{
+  "total": {
+    "amount": "1250.00",
+    "currency": "EUR"
+  },
+  "obligationCount": 8,
+  "incompleteObligations": 2,
+  "completeness": "partial"
+}
+
+The LLM knows that €1,250 is the total of known amounts, not necessarily your entire financial liability.
+
+That kind of result contract is critical for reliable intelligence.
+9. Commands and data integration
+
+Reading is only half of the architecture.
+
+Every modification should pass through a deterministic command engine.
+
+type KnowledgeCommand =
+  | CaptureSource
+  | CreateEntity
+  | CreateRelation
+  | RecordAssertion
+  | ReviseAssertion
+  | RetractAssertion
+  | MergeIdentities
+  | ReviseDefinition
+  | DeleteObject
+
+Commands express intent. They are not unrestricted database CRUD operations.
+
+For example, correcting someone's previous employment information is a fundamentally different operation from recording that they changed jobs.
+
+The system must preserve that distinction.
+Change sets
+
+A single brain dump may produce several interconnected modifications.
+
+interface ChangeSet {
+  id: ChangeSetId
+  sourceIds: SourceId[]
+  commands: KnowledgeCommand[]
+  expectedRevisions: RevisionExpectation[]
+  idempotencyKey: string
+}
+
+The integration engine validates the complete change set and applies it in a transaction.
+
+This prevents half-completed updates, duplicate processing and inconsistent relationships.
+Capture pipeline
+
+1. Capture
+Immediately save the original input.
+
+2. Context retrieval
+Find relevant entities, definitions and existing information.
+
+3. Interpretation
+Generate structured candidate commands.
+
+4. Resolution
+Resolve identities, references, values and semantics.
+
+5. Validation
+Check structural, semantic and operational constraints.
+
+6. Integration
+Apply accepted changes transactionally.
+
+7. Projection
+Refresh affected views and retrieval indexes.
+
+If Ollama crashes during extraction, your original entry still exists.
+
+If a change set fails validation, the canonical model remains unchanged.
+
+If you accidentally send the same request twice, idempotency prevents duplicate integration.
+
+If an embedding fails, the information remains available through structured queries.
+
+These aren't optional improvements for later. They are fundamental reliability guarantees.
+10. History and change management
+
+I would not use full event sourcing as the primary architecture initially.
+
+Event sourcing is attractive for this kind of application, but replay, event evolution, projections, migrations and deletion can introduce considerable complexity.
+
+Instead, I would use:
+
+    Canonical relational records for efficient current access.
+
+    Versioned assertions and definitions.
+
+    Transactional change sets.
+
+    Historical revisions with transaction-time semantics.
+
+    Rebuildable projections and indexes.
+
+This provides most of the capabilities we need without making reconstructing an event stream a prerequisite for ordinary data access.
+
+Every accepted change set should have enough information to inspect what changed, identify its origin and perform a safe compensating operation where possible.
+
+Undo is itself a new operation. It shouldn't silently erase the history of what happened.
+
+For permanent deletion, however, historical records and derived artifacts must be handled under an explicit deletion policy. A supposedly immutable audit history must not make your own information impossible to remove.
+11. The actual user interface
+
+I wouldn't create a traditional dashboard with fifteen permanent application modules.
+
+The interface should primarily revolve around information and the ways you want to use it.
+
+Personal information system
+Interface concept
+Capture
+Put anything here. No categories required.
+0 characters
+Private · Local
+
+Recent captures
+
+Meeting with Daniel
+
+Ideas about property management
+
+Electricity bill and expenses
+Interactive navigation mockup with illustrative data; not a connected application.
+
+The most important screen is Capture. It needs to be almost frictionless.
+
+The second most important is probably the universal object explorer. Every entity, relationship, assertion or concept should have an inspectable page that exposes its information, history, connections and sources.
+
+Views are built from the query engine. Graphs are built from the query engine. Timelines are built from the query engine.
+
+I want as little duplicated presentation-specific business logic as possible.
+12. Code quality and engineering standards
+
+This is where the Rolex philosophy becomes concrete.
+Type safety
+
+Configure TypeScript strictly from the beginning:
+
+{
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "verbatimModuleSyntax": true
+  }
+}
+
+Use discriminated unions, branded identifiers and exhaustively handled command types.
+
+type Brand<T, Name extends string> =
+  T & { readonly __brand: Name }
+
+type EntityId = Brand<string, 'EntityId'>
+type AssertionId = Brand<string, 'AssertionId'>
+type DefinitionId = Brand<string, 'DefinitionId'>
+
+This prevents accidental interchange of semantically different identifiers.
+
+Runtime validation is equally important. TypeScript types do not validate LLM output, network requests or persisted JSON.
+Error handling
+
+Expected domain failures should be represented explicitly.
+
+type IntegrationError =
+  | IdentityAmbiguous
+  | DefinitionNotFound
+  | ConstraintViolation
+  | RevisionConflict
+  | InvalidValue
+  | UnresolvedReference
+
+A conflict in your information model is not necessarily a system failure.
+
+The application should distinguish validation errors, semantic uncertainty, infrastructure failures and programming defects.
+Quality tooling
+
+Area
+	
+
+Choice
+
+Formatting and linting
+	
+
+Biome
+
+Type checking
+	
+
+TypeScript
+
+Unit testing
+	
+
+Vitest
+
+Property-based testing
+	
+
+fast-check
+
+Integration testing
+	
+
+Testcontainers with PostgreSQL
+
+UI testing
+	
+
+Playwright
+
+Logging
+	
+
+Pino, with sensitive content redacted
+
+Database migrations
+	
+
+Explicit, reviewed migrations
+
+Architecture enforcement
+	
+
+Package exports and dependency rules
+
+Documentation
+	
+
+Markdown and architectural decision records
+
+I wouldn't introduce a heavyweight framework for dependency injection, CQRS or domain-driven design merely for architectural appearance.
+
+Functions, explicit dependencies and carefully designed modules are enough for much of the system.
+Reliability requirements
+
+Situation
+	
+
+Required behavior
+
+AI unavailable
+	
+
+Core application remains functional
+
+Invalid AI output
+	
+
+No corrupt information is integrated
+
+Interrupted capture
+	
+
+Original input remains available
+
+Database transaction fails
+	
+
+No partial state
+
+Concurrent edits
+	
+
+Detect revision conflicts
+
+Incorrect identity merge
+	
+
+Recover original identities
+
+Ontology changes
+	
+
+Historical information remains interpretable
+
+Embeddings outdated
+	
+
+Rebuild derived indexes
+
+Unexpected query complexity
+	
+
+Enforce time and resource limits
+
+Server lost
+	
+
+Restore from tested backups
+
+Data export
+	
+
+Recover information independently of the UI
+
+For AI queries, I would also enforce bounded traversal depth, maximum returned records, execution timeouts, token budgets and structured pagination.
+
+The LLM never receives unrestricted SQL execution against the canonical database. The query compiler uses parameterized SQL, explicit operators and a restricted read-only database role.
+13. Testing the semantic model
+
+For this project, I would put more effort into behavioral testing than into conventional CRUD endpoint tests.
+
+We need a corpus of realistic information scenarios.
+
+For example:
+
+scenario('a change in reality versus a correction', async () => {
+  await capture('Daniel works at Bosch.')
+
+  await capture(
+    'Daniel left Bosch in September and joined Siemens.',
+  )
+
+  expect(await employerOf('Daniel', {
+    validAt: '2026-08-01',
+  })).toBe('Bosch')
+
+  expect(await employerOf('Daniel', {
+    validAt: '2026-10-01',
+  })).toBe('Siemens')
+
+  await capture(
+    'Correction: Daniel actually joined Siemens in October.',
+  )
+
+  // Verify that the correction changes our understanding
+  // of history without erasing the earlier knowledge state.
+})
+
+This is illustrative scenario syntax. Production tests would provide explicit recording times and verify both valid-time and transaction-time behavior.
+
+I would maintain separate suites for deterministic integration and LLM extraction.
+
+That distinction matters because AI behavior is probabilistic. A perfect semantic kernel can still receive a poor interpretation from a model.
+
+We should measure extraction correctness, identity resolution accuracy, invented information, missed relationships, incorrect dates and failed updates across representative brain dumps.
+
+The model is not trusted simply because it returns valid JSON.
+14. How I would actually build it
+
+I would deliberately avoid the approach of finishing the entire backend before creating a usable application.
+
+We need a complete vertical slice early.
+
+01
+
+Foundation
+
+Set up the pnpm workspace, strict TypeScript, TanStack Start, PostgreSQL, Kysely, migrations and testing.
+A running application with reliable persistence.
+
+02
+
+Minimal semantic kernel
+
+Implement identities, definitions, typed values, relations, propositions, assertions and sources.
+Store meaningful, connected information through TypeScript.
+
+03
+
+Commands and history
+
+Implement change sets, validation, transactional integration and corrections.
+Information can evolve safely.
+
+04
+
+Minimal query engine
+
+Implement selection, relationship matching, filtering, projection and basic temporal scope.
+Query the semantic model without knowing its physical schema.
+
+05
+
+First usable vertical slice
+
+Natural language capture, local AI extraction, review and object explorer.
+Start entering real information about your life.
+
+06
+
+Graph and retrieval
+
+Graph traversal, hybrid search, contextual expansion and provenance-aware results.
+Explore and discover connected information.
+
+07
+
+Intelligence interface
+
+Ontology discovery, structured query tools, bounded reasoning sessions and MCP.
+AI can use the complete information system.
+
+08
+
+Progressive formalization
+
+Provisional concepts, ontology editing, mapping, versioning and migrations.
+The semantic model evolves without code changes.
+
+09
+
+Practical projections
+
+Saved queries, timelines, obligations, projects, contacts and analytical views.
+The application becomes genuinely useful every day.
+
+The first vertical slice should already support a surprisingly meaningful interaction:
+
+    I met Daniel today. He works at Bosch. I promised to send him my proposal by Monday.
+
+Capture it, extract it, connect it, inspect it, query it, and later modify it.
+
+That seemingly simple interaction exercises identity, relationships, events, obligations, time, provenance, ontology and AI interpretation.
+
+If we get that right, we have built the foundations of the actual product.
+15. What I would actively avoid
+
+There are many attractive technologies and architectural patterns that could make this project unnecessarily complicated.
+
+Avoid initially
+	
+
+Reason
+
+Separate graph database
+	
+
+Two authoritative models introduce synchronization problems
+
+Generic repository abstractions
+	
+
+Hide the SQL capabilities we specifically need
+
+Full event sourcing
+	
+
+Adds considerable operational and evolution complexity
+
+Generic workflow engines
+	
+
+Outside the core problem
+
+Autonomous agent frameworks
+	
+
+You explicitly don't need autonomous behavior
+
+GraphQL as the semantic engine
+	
+
+API selection alone doesn't solve ontology-aware queries
+
+Custom textual query language
+	
+
+A structured AST is sufficient initially
+
+Full OWL reasoning engine
+	
+
+Expensive complexity before concrete requirements
+
+Everything stored as JSONB
+	
+
+Sacrifices constraints and reliable computation
+
+Everything stored as triples
+	
+
+Forces an overly uniform representation
+
+Microservices
+	
+
+Adds failure modes without an initial scaling need
+
+Premature plugin architecture
+	
+
+Establish stable extension points through real use first
+
+These aren't inherently bad technologies. I simply don't see enough justification to introduce them into this particular system from the beginning.
+16. The final technical design
+Personal Information System
+Self-hosted · Full TypeScript · Semantic · Graph-native
+
+TanStack Start
+Application
+
+AI tools
+Intelligence
+
+SDK / MCP
+Access
+
+Typed application contracts
+
+Command engine
+Validated transactions
+
+Query engine
+Semantic query AST
+Semantic kernel
+Identity · Ontology · Epistemology · Time · Provenance
+
+Pure TypeScript, independent of frameworks
+
+Kysely + PostgreSQL driver
+PostgreSQL
+
+Semantic graph
+
+Typed values
+
+Assertions
+
+Ontology
+
+History
+
+Provenance
+
+Full-text search
+
+pgvector
+
+Projections
+
+There are three components I consider the real intellectual assets of this codebase:
+
+The semantic kernel — understands what information means and how it can change.
+
+The command engine — integrates information reliably without compromising its integrity.
+
+The query engine — makes all accumulated information usable by humans, software and AI.
+
+Everything else is replaceable infrastructure.
+
+The specific technology choices, query AST syntax and physical table design are my proposed engineering decisions. They haven't yet been implemented, benchmarked or validated against a real dataset. I would treat them as the starting architecture rather than prematurely freezing every implementation detail.
+
+And there is one architectural rule I would put at the very top of the repository's documentation:
+
+    Never introduce complexity unless it increases the expressive power, reliability or usability of the system.
+
+The goal isn't to build the most sophisticated software architecture possible. It's to build something sophisticated enough to represent the complexity of your life while remaining remarkably simple to operate.
+
+That is what I would aim for.
