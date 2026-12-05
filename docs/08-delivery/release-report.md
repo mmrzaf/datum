@@ -109,10 +109,11 @@ can be baselined the same way.
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm install --frozen-lockfile` | Passed; lockfile current.                                                                                                     |
 | `pnpm typecheck`                 | Passed.                                                                                                                       |
-| `pnpm lint`                      | Passed with zero errors and zero warnings across 220 files.                                                                   |
+| `pnpm lint`                      | Passed with zero errors and zero warnings across 222 files.                                                                   |
 | `pnpm test`                      | **133 passed** in 20 files (47 unit, 86 PostgreSQL integration).                                                              |
 | `pnpm test:e2e`                  | **23 passed** in Chromium, including long-capture routing, Foundation, axe and focus-trap workflows.                          |
 | `pnpm build`                     | Web, server and CLI built; CLI bundle 1.4 MB.                                                                                 |
+| `pnpm verify`                    | Passed; typecheck, lint, 133 tests and build in one command.                                                                  |
 | `pnpm audit --prod`              | No known vulnerabilities.                                                                                                     |
 | Fresh database                   | One `001_initial` migration; 73 definitions, 4 default views, 39 public tables and `datum_cosine` present.                    |
 | Existing database preservation   | Baselined; migration history reduced to `001_initial` while 1 user, 4 sources, 9 entities and 73 definitions remained.        |
@@ -120,7 +121,7 @@ can be baselined the same way.
 | Docker image                     | Built; fresh database; health 200, index 200, setup 200; 73 definitions and `jobs` present.                                   |
 | Docker Compose                   | PostgreSQL + app healthy; health 200, setup 200; volumes removed after verification.                                          |
 | Backup and isolated restore      | Checksums passed; restored database matched the source (1 migration, 73 definitions, 1 user, 4 sources, 9 entities).          |
-| Source-only archive              | `.env`, backups and data absent; `.env.example`, canonical migration and release docs present.                                |
+| Source-only archive              | `.env`, backups and data absent; `.env.example`, canonical migration, release docs and repository standards present.          |
 | CLI / MCP                        | CLI capture/search/query/status worked; MCP listed six tools and returned status and search results with a read-scoped token. |
 | Real-model extraction evaluation | 5/5 valid after the production-style retry; see below.                                                                        |
 
