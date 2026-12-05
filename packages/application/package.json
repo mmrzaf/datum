@@ -1,0 +1,18 @@
+{
+  "name": "@datum/application",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "types": "./src/index.ts",
+  "dependencies": {
+    "@datum/contracts": "workspace:*",
+    "@datum/database": "workspace:*",
+    "@datum/kernel": "workspace:*",
+    "@datum/query": "workspace:*",
+    "kysely": "0.29.9",
+    "zod": "4.6.7"
+  }
+}
