@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: datum-postgres-dev
+    environment:
+      POSTGRES_USER: datum
+      POSTGRES_PASSWORD: datum_dev_password
+      POSTGRES_DB: datum
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - datum_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U datum -d datum"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  datum_pgdata:
