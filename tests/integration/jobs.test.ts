@@ -1,0 +1,146 @@
+import { sql } from 'kysely'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { DurableJobQueue } from '../../apps/server/src/jobs.js'
+import { resetWorld, type TestWorld } from '../helpers/testdb'
+
+let world: TestWorld
+const queues: DurableJobQueue[] = []
+
+async function waitFor(check: () => Promise<boolean>, timeoutMs = 4_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (await check()) return
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+  throw new Error('Timed out waiting for the expected job state')
+}
+
+async function statusOf(id: string): Promise<string | null> {
+  const row = await world.handle.db
+    .selectFrom('jobs')
+    .select('status')
+    .where('id', '=', id)
+    .executeTakeFirst()
+  return row?.status ?? null
+}
+
+beforeAll(async () => {
+  world = await resetWorld()
+})
+
+afterAll(async () => {
+  for (const queue of queues) await queue.stop()
+  await world.handle.db.deleteFrom('jobs').execute()
+  await world.handle.close()
+})
+
+function makeQueue(kind = 'test.work'): DurableJobQueue {
+  const queue = new DurableJobQueue(world.handle.db, {
+    lanes: { [kind]: { concurrency: 1, maxAttempts: 3, pollIntervalMs: 20 } },
+    leaseMs: 5_000,
+    stopGraceMs: 100,
+    retryBaseMs: 20,
+  })
+  queues.push(queue)
+  return queue
+}
+
+describe('durable jobs', () => {
+  it('runs a job and retries a transient failure with backoff', { timeout: 15_000 }, async () => {
+    const queue = makeQueue('test.retry')
+    let calls = 0
+    queue.register('test.retry', async () => {
+      calls += 1
+      if (calls < 3) throw Object.assign(new Error('temporary'), { code: 'TEMP' })
+      return { calls }
+    })
+    await queue.start()
+    const { id } = await queue.enqueue({
+      kind: 'test.retry',
+      dedupeKey: 'retry-once',
+      payload: {},
+    })
+    await waitFor(async () => (await statusOf(id)) === 'succeeded')
+    const row = await world.handle.db
+      .selectFrom('jobs')
+      .selectAll()
+      .where('id', '=', id)
+      .executeTakeFirstOrThrow()
+    expect(row.attempts).toBe(3)
+    expect(calls).toBe(3)
+  })
+
+  it('keeps one row per dedupe key and requeues a completed request', async () => {
+    const queue = makeQueue('test.dedupe')
+    queue.register('test.dedupe', async () => 'ok')
+    await queue.start()
+    const first = await queue.enqueue({ kind: 'test.dedupe', dedupeKey: 'same-work' })
+    const second = await queue.enqueue({ kind: 'test.dedupe', dedupeKey: 'same-work' })
+    expect(second.id).toBe(first.id)
+    await waitFor(async () => (await statusOf(first.id)) === 'succeeded')
+    const third = await queue.enqueue({ kind: 'test.dedupe', dedupeKey: 'same-work' })
+    expect(third.id).toBe(first.id)
+    await waitFor(async () => (await statusOf(first.id)) === 'succeeded')
+    const count = await sql<{
+      count: string
+    }>`SELECT count(*)::text AS count FROM jobs WHERE dedupe_key = 'same-work'`.execute(
+      world.handle.db,
+    )
+    expect(count.rows[0]?.count).toBe('1')
+  })
+
+  it('cancels a running job and aborts its handler', { timeout: 15_000 }, async () => {
+    const queue = makeQueue('test.cancel')
+    let aborted = false
+    queue.register('test.cancel', async ({ signal }) => {
+      await new Promise((_, reject) => {
+        signal.addEventListener('abort', () => {
+          aborted = true
+          reject(signal.reason)
+        })
+      })
+    })
+    await queue.start()
+    const { id } = await queue.enqueue({ kind: 'test.cancel', dedupeKey: 'cancel-me' })
+    await waitFor(async () => (await statusOf(id)) === 'running')
+    expect(await queue.cancel({ id })).toBe(true)
+    await waitFor(async () => (await statusOf(id)) === 'cancelled')
+    await waitFor(async () => aborted)
+  })
+
+  it('requeues interrupted work on graceful shutdown and resumes it', async () => {
+    const kind = 'test.shutdown'
+    const first = makeQueue(kind)
+    first.register(kind, async ({ signal }) => {
+      await new Promise((_, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason))
+      })
+    })
+    await first.start()
+    const { id } = await first.enqueue({ kind, dedupeKey: 'shutdown-work' })
+    await waitFor(async () => (await statusOf(id)) === 'running')
+    await first.stop()
+    await waitFor(async () => (await statusOf(id)) === 'queued')
+
+    const second = makeQueue(kind)
+    second.register(kind, async () => 'resumed')
+    await second.start()
+    await waitFor(async () => (await statusOf(id)) === 'succeeded')
+  })
+
+  it('recovers a job whose worker lease expired', async () => {
+    const queue = makeQueue('test.stale')
+    const { id } = await queue.enqueue({ kind: 'test.stale', dedupeKey: 'stale-work' })
+    await world.handle.db
+      .updateTable('jobs')
+      .set({
+        status: 'running',
+        lease_owner: 'dead-worker',
+        lease_expires_at: sql`now() - interval '1 minute'`,
+      })
+      .where('id', '=', id)
+      .execute()
+    expect(await queue.recoverStale()).toBeGreaterThanOrEqual(1)
+    expect(await statusOf(id)).toBe('queued')
+  })
+})
