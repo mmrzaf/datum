@@ -259,6 +259,9 @@ importers:
       '@datum/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@datum/graph':
+        specifier: workspace:*
+        version: link:../../packages/graph
       '@datum/intelligence':
         specifier: workspace:*
         version: link:../../packages/intelligence
@@ -286,6 +289,24 @@ importers:
       fflate:
         specifier: 0.8.3
         version: 0.8.3
+      graphology:
+        specifier: 0.26.0
+        version: 0.26.0(graphology-types@0.24.8)
+      graphology-communities-louvain:
+        specifier: 2.0.2
+        version: 2.0.2(graphology-types@0.24.8)
+      graphology-components:
+        specifier: 1.5.4
+        version: 1.5.4(graphology-types@0.24.8)
+      graphology-metrics:
+        specifier: 2.4.2
+        version: 2.4.2(graphology-types@0.24.8)
+      graphology-shortest-path:
+        specifier: 2.1.0
+        version: 2.1.0(graphology-types@0.24.8)
+      graphology-types:
+        specifier: 0.24.8
+        version: 0.24.8
       kysely:
         specifier: 0.29.9
         version: 0.29.9
