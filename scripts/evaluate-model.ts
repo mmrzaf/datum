@@ -126,7 +126,7 @@ async function main(): Promise<void> {
       db: handle.db,
       ownerEntityId: ownerId,
       actorId: ownerId,
-      timezone: 'Europe/Berlin',
+      timezone: 'UTC',
       locale: 'en',
       baseCurrency: 'EUR',
       autoIntegrate: false,

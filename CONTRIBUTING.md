@@ -42,17 +42,18 @@ The hooks validate the subject and run Biome on staged files. Fix the finding ra
 
 ## Quality gates
 
-| Command            | Purpose                                                     |
-| ------------------ | ----------------------------------------------------------- |
-| `pnpm typecheck`   | Strict TypeScript across apps, packages, scripts and tests. |
-| `pnpm lint`        | Biome format, lint and assist check.                        |
-| `pnpm lint:fix`    | Apply safe Biome formatting, lint and assist fixes.         |
-| `pnpm test`        | Vitest unit and PostgreSQL integration suites.              |
-| `pnpm test:e2e`    | Playwright browser workflows and accessibility checks.      |
-| `pnpm build`       | Production server bundles, web SPA and CLI.                 |
-| `pnpm verify`      | Typecheck, lint, tests and build in one pass.               |
-| `pnpm verify:full` | `verify` plus the Playwright suite.                         |
-| `pnpm audit`       | Production dependency audit.                                |
+| Command            | Purpose                                                      |
+| ------------------ | ------------------------------------------------------------ |
+| `pnpm typecheck`   | Strict TypeScript across apps, packages, scripts and tests.  |
+| `pnpm lint`        | Biome format, lint and assist check.                         |
+| `pnpm lint:fix`    | Apply safe Biome formatting, lint and assist fixes.          |
+| `pnpm test`        | Vitest unit and PostgreSQL integration suites.               |
+| `pnpm test:e2e`    | Playwright browser workflows and accessibility checks.       |
+| `pnpm demo`        | Throwaway fictional data and a scripted model, API on :3002. |
+| `pnpm build`       | Production server bundles, web SPA and CLI.                  |
+| `pnpm verify`      | Typecheck, lint, tests and build in one pass.                |
+| `pnpm verify:full` | `verify` plus the Playwright suite.                          |
+| `pnpm audit`       | Production dependency audit.                                 |
 
 `pnpm verify` is the local equivalent of the merge gate. The integration and browser suites need the
 development PostgreSQL and Chromium; see [testing](docs/07-engineering/testing.md).
