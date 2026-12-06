@@ -73,20 +73,28 @@ export function initials(label: string): string {
     .join('')
 }
 
+/** The most specific plain-language label for a search hit: its type, else its kind. */
+export function hitLabel(hit: { kind: string; typeKeys: string[] }): string {
+  const key = hit.kind === 'entity' ? hit.typeKeys[0]?.split('.').pop() : undefined
+  if (!key) return kindLabel(hit.kind)
+  const spaced = key.replaceAll('_', ' ')
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1)
+}
+
 export function kindLabel(kind: string): string {
   switch (kind) {
     case 'entity':
-      return 'Entity'
+      return 'Item'
     case 'relation':
-      return 'Relation'
+      return 'Connection'
     case 'assertion':
-      return 'Claim'
+      return 'Fact'
     case 'definition':
-      return 'Definition'
+      return 'Type'
     case 'source':
-      return 'Capture'
+      return 'Note'
     case 'proposition':
-      return 'Proposition'
+      return 'Statement'
     default:
       return kind
   }
@@ -198,4 +206,15 @@ export function modelStatus(ai: ModelEndpointStatus | undefined): {
     return { state: 'offline', tone: 'warning', text: 'model endpoint offline', ready: false }
   }
   return { state: 'ready', tone: 'success', text: readerPhrase(ai.location), ready: true }
+}
+
+/** Every IANA time zone the browser knows, with UTC first. */
+export function timeZones(): string[] {
+  const zones =
+    typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : []
+  return ['UTC', ...zones.filter((zone) => zone !== 'UTC')]
+}
+
+export function plural(count: number, one: string, many: string): string {
+  return count > 0 ? `${count} ${count === 1 ? one : many}` : ''
 }
