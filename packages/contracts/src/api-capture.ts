@@ -1,0 +1,132 @@
+import { z } from 'zod'
+
+/** Captures at least this long are read in sections instead of in one pass. */
+export const LONG_TEXT_CHARACTERS = 30_000
+
+export const captureRequestSchema = z.object({
+  text: z.string().min(1).max(1_000_000),
+  title: z.string().max(300).optional(),
+  sourceKind: z.enum(['capture', 'observation', 'import', 'document']).default('capture'),
+  clientTimezone: z.string().max(64).optional(),
+  locale: z.string().max(20).optional(),
+  interpret: z.boolean().default(true),
+  attachmentIds: z.array(z.uuid()).max(20).optional(),
+  threadId: z.uuid().optional(),
+  contextObjectIds: z.array(z.uuid()).max(20).optional(),
+})
+
+export type CaptureRequest = z.infer<typeof captureRequestSchema>
+
+export interface CaptureResponse {
+  sourceId: string
+  sourceRevisionId: string
+  changesetId: string
+  threadId: string | null
+  attemptId?: string
+  foundationRunId?: string
+  interpretation: 'queued' | 'disabled' | 'none' | 'foundation'
+  notice?: string
+}
+
+export interface InterpretationAttemptSummary {
+  id: string
+  sourceId: string
+  status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled'
+  provider: string | null
+  model: string | null
+  startedAt: string | null
+  completedAt: string | null
+  errorCode: string | null
+  errorMessage: string | null
+  proposalId: string | null
+}
+
+export interface ProposalSummary {
+  id: string
+  sourceId: string
+  sourceTitle: string
+  status: 'pending' | 'approved' | 'rejected' | 'superseded'
+  summary: string
+  entityCount: number
+  relationCount: number
+  claimCount: number
+  unresolvedCount: number
+  requiresReview: boolean
+  reviewReasons: string[]
+  createdAt: string
+  reviewedAt: string | null
+  autoApplied?: {
+    entities: number
+    relations: number
+    claims: number
+  }
+  ingestionRunId?: string
+}
+
+export interface ClarificationView {
+  id: string
+  sourceId: string
+  sourceTitle: string
+  sourceExcerpt: string
+  question: string
+  rationale: string | null
+  candidates: string[]
+  status: 'open' | 'answered' | 'skipped' | 'superseded'
+  answer: string | null
+  answerSourceId: string | null
+  createdAt: string
+  answeredAt: string | null
+}
+
+export const clarificationAnswerSchema = z.object({
+  answer: z.string().trim().min(1).max(10_000),
+})
+
+export type ClarificationAnswerRequest = z.infer<typeof clarificationAnswerSchema>
+
+/**
+ * A trail entry is one durable capture plus the state of its later
+ * interpretation. It deliberately separates what was stored from what the model
+ * or the owner has since made of it.
+ */
+export interface TrailEntry {
+  source: {
+    id: string
+    title: string
+    excerpt: string
+    createdAt: string
+    threadId: string | null
+    threadSize: number
+    contextObjectIds: string[]
+  }
+  state: 'saved' | 'reading' | 'failed' | 'understood' | 'review' | 'clarify' | 'quiet'
+  attempt: {
+    id: string
+    status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled'
+    errorMessage: string | null
+    proposalId: string | null
+  } | null
+  proposal: {
+    id: string
+    status: 'pending' | 'approved' | 'rejected' | 'superseded'
+    summary: string
+    entityCount: number
+    relationCount: number
+    claimCount: number
+    unresolvedCount: number
+    requiresReview: boolean
+    reviewReasons: string[]
+    warningCount: number
+    autoApplied: { entities: number; relations: number; claims: number } | null
+  } | null
+  clarifications: ClarificationView[]
+}
+
+export interface TrailResponse {
+  entries: TrailEntry[]
+  counts: {
+    openClarifications: number
+    reading: number
+    failed: number
+  }
+}

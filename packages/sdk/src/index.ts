@@ -275,6 +275,10 @@ export class DatumClient {
     return this.put<ProposalDetail>(`/api/proposals/${id}`, body)
   }
 
+  reviseProposal(id: string, instruction: string): Promise<ProposalDetail> {
+    return this.post<ProposalDetail>(`/api/proposals/${id}/revise`, { instruction })
+  }
+
   approveProposal(id: string): Promise<{
     changesetId: string
     affectedObjects: Array<{ id: string; kind: string; label: string }>
