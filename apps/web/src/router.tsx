@@ -11,21 +11,69 @@ import * as React from 'react'
 import { z } from 'zod'
 import { AppShell } from './components/layout/AppShell'
 import { Spinner } from './components/ui'
-import { AskPage } from './pages/Ask'
 import { LoginPage, SetupPage } from './pages/auth'
-import { BrowsePage, BrowseTypePage } from './pages/Browse'
 import { DeskPage } from './pages/Desk'
-import { ExplorePage } from './pages/Explore'
-import { FoundationPage } from './pages/Foundation'
-import { FoundationRunPage } from './pages/FoundationRun'
-import { GraphPage } from './pages/Graph'
 import { NotFoundPage } from './pages/NotFound'
-import { ObjectPage } from './pages/Object'
-import { OntologyDetailPage, OntologyPage } from './pages/Ontology'
-import { ReviewPage } from './pages/Review'
-import { SettingsPage } from './pages/Settings'
-import { TimelinePage } from './pages/Timeline'
-import { ViewDetailPage, ViewEditorPage, ViewsPage } from './pages/Views'
+
+function RoutePending(): React.ReactElement {
+  return (
+    <div className="flex items-center justify-center py-20">
+      <Spinner className="h-5 w-5" />
+    </div>
+  )
+}
+
+/**
+ * Heavy and rarely-first surfaces load on navigation. Desk, sign-in and the
+ * shell stay in the initial bundle so the first screen never waits for an
+ * editor, graph layout or ontology screen. Plain React.lazy avoids the
+ * conditional `use()` warning in the router's own lazy component.
+ */
+function lazyPage(
+  loader: () => Promise<Record<string, unknown>>,
+  name: string,
+): React.ComponentType {
+  const Component = React.lazy(async () => {
+    const module = await loader()
+    const selected = module[name]
+    if (typeof selected !== 'function') throw new Error(`Missing page export ${name}`)
+    return { default: selected as React.ComponentType }
+  })
+  // The factory runs once per route at module load, so this component identity
+  // is stable; the rule is about factories called during render.
+  // biome-ignore lint/correctness/noComponentHookFactories: module-level factory
+  return function LazyPage(): React.ReactElement {
+    return (
+      <React.Suspense fallback={<RoutePending />}>
+        <Component />
+      </React.Suspense>
+    )
+  }
+}
+
+function LazyBoundary({ children }: { children: React.ReactNode }): React.ReactElement {
+  return <React.Suspense fallback={<RoutePending />}>{children}</React.Suspense>
+}
+
+const AskPage = lazyPage(() => import('./pages/Ask'), 'AskPage')
+const BrowsePage = lazyPage(() => import('./pages/Browse'), 'BrowsePage')
+const BrowseTypePage = lazyPage(() => import('./pages/Browse'), 'BrowseTypePage')
+const ExplorePage = lazyPage(() => import('./pages/Explore'), 'ExplorePage')
+const FoundationPage = lazyPage(() => import('./pages/Foundation'), 'FoundationPage')
+const FoundationRunPage = lazyPage(() => import('./pages/FoundationRun'), 'FoundationRunPage')
+const GraphPage = lazyPage(() => import('./pages/Graph'), 'GraphPage')
+const ObjectPage = lazyPage(() => import('./pages/Object'), 'ObjectPage')
+const OntologyPage = lazyPage(() => import('./pages/Ontology'), 'OntologyPage')
+const OntologyDetailPage = lazyPage(() => import('./pages/Ontology'), 'OntologyDetailPage')
+const ReviewPage = lazyPage(() => import('./pages/Review'), 'ReviewPage')
+const SettingsPage = lazyPage(() => import('./pages/Settings'), 'SettingsPage')
+const TimelinePage = lazyPage(() => import('./pages/Timeline'), 'TimelinePage')
+const ViewDetailPage = lazyPage(() => import('./pages/Views'), 'ViewDetailPage')
+const ViewEditorPage = React.lazy(async () => {
+  const module = await import('./pages/Views')
+  return { default: module.ViewEditorPage }
+})
+const ViewsPage = lazyPage(() => import('./pages/Views'), 'ViewsPage')
 
 const rootRoute = createRootRoute({
   validateSearch: (search) =>
@@ -212,7 +260,9 @@ const viewNewRoute = createRoute({
   path: 'views/new',
   component: () => (
     <AppShell>
-      <ViewEditorPage />
+      <LazyBoundary>
+        <ViewEditorPage />
+      </LazyBoundary>
     </AppShell>
   ),
 })
@@ -234,7 +284,9 @@ const viewEditRoute = createRoute({
     const { id } = useParams({ from: '/views/$id/edit' })
     return (
       <AppShell>
-        <ViewEditorPage viewId={id} />
+        <LazyBoundary>
+          <ViewEditorPage viewId={id} />
+        </LazyBoundary>
       </AppShell>
     )
   },
