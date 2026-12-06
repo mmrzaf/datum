@@ -33,8 +33,9 @@ The repository contains a tested implementation of the baseline below:
   write surface.
 - A read-only MCP server over the same SDK/HTTP capabilities, with no capture, proposal, ontology or
   deletion tools.
-- One canonical migration that creates the complete schema; production Docker packaging, source-only
-  packaging, and host backup/restore scripts exercised against an isolated database.
+- One canonical migration that creates the complete schema; GitHub Actions CI, tag-triggered GHCR
+  releases with offline image archives, production Docker packaging, source-only packaging, and host
+  backup/restore scripts exercised against an isolated database.
 
 The actual technology choices differ from some early proposals in this handbook: the web app is a
 static React SPA served by Fastify (not TanStack Start SSR), graph exploration uses d3-force (not

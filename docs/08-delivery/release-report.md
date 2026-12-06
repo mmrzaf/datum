@@ -25,8 +25,8 @@ Datum is a private, single-owner personal information system. The release includ
 - A single React instrument: Desk, Explore, object lenses, Foundation, Perspectives, Decisions and
   Settings, with a contextual inspector, graph, timeline and command surface.
 - HTTP API, typed SDK, CLI and a read-only MCP server.
-- PostgreSQL and artifact backup/restore, portable ZIP export/import, source-only packaging and
-  Docker Compose deployment.
+- PostgreSQL and artifact backup/restore, portable ZIP export/import, source-only packaging, one
+  application image published to GHCR from a tagged release, and Docker Compose deployment.
 - One canonical migration that creates the complete schema. No incremental history or compatibility
   baseline.
 
@@ -110,6 +110,16 @@ the final schema directly. There is no incremental history, baseline tool or com
 | CLI / MCP                        | CLI capture/search/query/status worked; MCP listed six tools and returned status and search results with a read-scoped token. |
 | Real-model extraction evaluation | 5/5 valid after the production-style retry; see below.                                                                        |
 
+## Release packaging
+
+The image is built from a Node 24 base pinned by digest and contains only the server deploy tree and
+the built SPA. `compose.yaml` runs the published image; `compose.build.yaml` is the local build
+override. Locally, the image built, the compose stack became healthy, `/healthz` returned 200, the SPA
+and hashed assets were served with immutable cache headers, and `index.html` remained `no-cache`. The
+release archive (`docker save` → gzip) was 89 MB; its SHA-256 check and `docker load` passed, and the
+stack started from the loaded tag. `actionlint` accepts both workflows; the first registry
+publication happens when a matching `v*` tag is pushed.
+
 ## Real-model evaluation
 
 `pnpm eval:model` evaluates the configured endpoint on synthetic captures only; no private records
@@ -173,10 +183,14 @@ endpoint; the evaluation used synthetic text only.
 
 ```bash
 cp .env.example .env
-# set POSTGRES_PASSWORD, APP_ORIGIN, COOKIE_SECURE
-docker compose up -d --build
+# set DATUM_VERSION, POSTGRES_PASSWORD, APP_ORIGIN, COOKIE_SECURE
+docker compose pull
+docker compose up -d
 curl http://127.0.0.1:3000/healthz
 ```
+
+The matching GitHub Release also carries the same image as
+`datum-<version>-image.tar.gz` with a SHA-256 checksum for offline installation.
 
 Open `APP_ORIGIN`, create the owner and begin. PostgreSQL and artifact data live in named volumes.
 For remote access, put authenticated TLS in front of the loopback application port. Do not expose

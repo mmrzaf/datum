@@ -51,30 +51,65 @@ seeds the idempotent core ontology. Compose runs `node dist/migrate.js` inside t
 package explicitly before the server, so production migration failure prevents the new process from
 accepting traffic.
 
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on pull requests and pushes to `develop` and `main`. It verifies
+typecheck, lint, unit/integration tests and the build; runs the Playwright workflows; and builds the
+production image, applies the schema and checks `/healthz` and the SPA. PostgreSQL 18 is a service
+container. The browser suite uses the fake OpenAI-compatible endpoint in `scripts/e2e-api.ts`, so CI
+does not need a model.
+
+`.github/workflows/release.yml` runs on `v*` tags. It checks the tag against `package.json`, repeats
+the deterministic verification, publishes the image to GHCR and attaches the offline archive to the
+GitHub Release. Third-party actions are pinned by commit SHA.
+
 ## Docker Compose deployment
+
+`compose.yaml` runs the published image. Set `DATUM_VERSION` to the release being deployed.
 
 ```bash
 cp .env.example .env
-# edit POSTGRES_PASSWORD, APP_ORIGIN, COOKIE_SECURE
-docker compose up -d --build
+# edit DATUM_VERSION, POSTGRES_PASSWORD, APP_ORIGIN, COOKIE_SECURE
+docker compose pull
+docker compose up -d
 docker compose ps
 curl http://127.0.0.1:3000/healthz
+```
+
+To build the image locally from this checkout:
+
+```bash
+docker compose -f compose.yaml -f compose.build.yaml up -d --build
 ```
 
 Named volumes: `datum_pgdata` and `datum_artifacts`. The image runs as the unprivileged `node` user,
 uses `init: true`, and drops privileges with `no-new-privileges`. `host.docker.internal` is mapped to
 the host gateway so a host-run Ollama can be reached from the container.
 
-Upgrade procedure:
+### Releases and images
+
+Pushing a tag `vX.Y.Z` whose version matches `package.json` runs the release workflow. It publishes
+`ghcr.io/mmrzaf/datum:X.Y.Z` and, for stable releases, the `X.Y`, `X`, `sha-...` and `latest` tags,
+then creates a GitHub Release. The release also carries `datum-X.Y.Z-image.tar.gz`, its SHA-256
+checksum, the matching `compose.yaml` and `.env.example`. The archive is the same image saved with
+`docker save`; `docker load` restores the exact tag compose expects for an offline install.
+
+The GHCR package must be public for anonymous pulls. Verify
+`docker pull ghcr.io/mmrzaf/datum:X.Y.Z` on the deployment host before relying on it. `latest` is
+published for convenience but is never a deployment version; `DATUM_VERSION` is explicit on purpose.
+
+### Upgrade
 
 1. Back up (database and artifacts).
-2. Read the release notes and check pending migrations.
-3. `docker compose build && docker compose up -d`.
-4. `docker compose ps`, `/healthz`, log in, open a representative object, run a query and search.
-5. Keep the previous image tag until verification passes.
+2. Read the release notes.
+3. Set `DATUM_VERSION` in `.env` to the new release and run `docker compose pull`.
+4. `docker compose up -d`.
+5. `docker compose ps`, `/healthz`, log in, open a representative object, run a query and search.
+6. Keep the previous image tag until verification passes.
 
-Rollback uses the previous image and a matching database backup. Migrations are forward-only; there
-is no down-migration path. Restore a pre-upgrade dump if a schema change must be reversed.
+Rollback sets `DATUM_VERSION` back to the previous release and uses a matching database backup.
+Migrations are forward-only; there is no down-migration path. Restore a pre-upgrade dump if a schema
+change must be reversed.
 
 ## Host-run deployment
 
@@ -86,8 +121,9 @@ NODE_ENV=production node apps/server/dist/server.js
 ```
 
 `WEB_DIST` defaults to `apps/web/dist` relative to the working directory; the built server image sets
-it to `/app/web`. Put a process supervisor (systemd, runit) around the server. Run it as a dedicated
-user with read/write access only to `ARTIFACT_ROOT` and read access to `.env`.
+it to `/app/web`. `APP_VERSION` is optional for host-run deployments; the release image sets it from
+the tag. Put a process supervisor (systemd, runit) around the server. Run it as a dedicated user with
+read/write access only to `ARTIFACT_ROOT` and read access to `.env`.
 
 For a fresh PostgreSQL role/database on a host, create them with your database administrator. Datum
 does not create roles or databases. The application role needs `CREATE` on the target database for

@@ -17,7 +17,7 @@ the lockfile changes.
 | AI                 | One OpenAI-compatible provider adapter                                 | Ollama, llama.cpp server, LM Studio or vLLM; no provider types in the kernel.              |
 | External access    | HTTP API, typed SDK, bundled CLI, read-only MCP                        | Tokens are read/propose only; MCP exposes read tools over stdio.                           |
 | Tooling            | pnpm 12, Biome 2, Vitest 5, fast-check, Playwright, axe, Pino, esbuild | Reproducible checks; PostgreSQL integration, browser and accessibility workflows.          |
-| Deployment         | Docker Compose (`compose.yaml`), one app image, PostgreSQL 18 alpine   | Small operational surface; database and artifacts on named volumes; app bound to loopback. |
+| Deployment         | Docker Compose, one GHCR app image, PostgreSQL 18 alpine               | Small operational surface; database and artifacts on named volumes; app bound to loopback. |
 
 ## Workspace structure
 

@@ -111,23 +111,40 @@ They never touch `datum`.
 
 ## Production deployment
 
-`compose.yaml` runs PostgreSQL 18 and the application, runs migrations at startup, and binds the app
-to loopback only.
+`compose.yaml` runs PostgreSQL 18 and the Datum image, applies migrations at startup, and binds the
+app to loopback only. Tagged releases are published to `ghcr.io/mmrzaf/datum`.
 
 ```bash
 cp .env.example .env
 # Required changes in .env:
+#   DATUM_VERSION=1.0.0
 #   POSTGRES_PASSWORD=<long, URL-safe password>
 #   APP_ORIGIN=https://datum.example.org   (or http://127.0.0.1:3000 for local use)
 #   COOKIE_SECURE=true                     (when served over TLS)
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 docker compose ps
 curl http://127.0.0.1:3000/healthz
 ```
 
-Open `APP_ORIGIN`, create the owner, and keep the `.env` file private. The PostgreSQL and application
-data live in the named volumes `datum_pgdata` and `datum_artifacts`. PostgreSQL is not published to
-the host.
+To build the image from source instead of pulling it:
+
+```bash
+docker compose -f compose.yaml -f compose.build.yaml up -d --build
+```
+
+For an offline installation, download the image archive and checksum from the matching GitHub
+release, verify the archive, load it, then start compose:
+
+```bash
+sha256sum -c datum-1.0.0-image.tar.gz.sha256
+docker load < datum-1.0.0-image.tar.gz
+docker compose up -d
+```
+
+`DATUM_VERSION` pins the deployed release; do not deploy `latest`. Open `APP_ORIGIN`, create the
+owner, and keep the `.env` file private. The PostgreSQL and application data live in the named
+volumes `datum_pgdata` and `datum_artifacts`. PostgreSQL is not published to the host.
 
 For remote access, put an authenticated TLS reverse proxy in front of `127.0.0.1:3000` and set
 `APP_ORIGIN`/`COOKIE_SECURE` to match. Do not expose the database or the model endpoint.
