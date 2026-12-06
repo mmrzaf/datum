@@ -3,7 +3,7 @@
 **Release:** Datum 1.0.0  
 **Date:** 2026-12-05  
 **Repository:** `/home/darius/dev/datum`  
-**Repository state:** working tree; no Git repository was initialized and no commit was made.
+**Repository state:** Git repository, `develop` branch.
 
 ## What shipped
 
@@ -109,11 +109,11 @@ can be baselined the same way.
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm install --frozen-lockfile` | Passed; lockfile current.                                                                                                     |
 | `pnpm typecheck`                 | Passed.                                                                                                                       |
-| `pnpm lint`                      | Passed with zero errors and zero warnings across 222 files.                                                                   |
-| `pnpm test`                      | **133 passed** in 20 files (47 unit, 86 PostgreSQL integration).                                                              |
-| `pnpm test:e2e`                  | **23 passed** in Chromium, including long-capture routing, Foundation, axe and focus-trap workflows.                          |
-| `pnpm build`                     | Web, server and CLI built; CLI bundle 1.4 MB.                                                                                 |
-| `pnpm verify`                    | Passed; typecheck, lint, 133 tests and build in one command.                                                                  |
+| `pnpm lint`                      | Passed with zero errors and zero warnings across 224 files.                                                                   |
+| `pnpm test`                      | **150 passed** in 22 files (53 unit, 97 PostgreSQL integration).                                                              |
+| `pnpm test:e2e`                  | **24 passed** in Chromium, including long-capture routing, Foundation, session recovery, axe and focus-trap workflows.        |
+| `pnpm build`                     | Web, server and CLI built with route-level code splitting; CLI bundle 1.4 MB.                                                 |
+| `pnpm verify`                    | Passed; typecheck, lint, 150 tests and build in one command.                                                                  |
 | `pnpm audit --prod`              | No known vulnerabilities.                                                                                                     |
 | Fresh database                   | One `001_initial` migration; 73 definitions, 4 default views, 39 public tables and `datum_cosine` present.                    |
 | Existing database preservation   | Baselined; migration history reduced to `001_initial` while 1 user, 4 sources, 9 entities and 73 definitions remained.        |
@@ -196,3 +196,79 @@ curl http://127.0.0.1:3000/healthz
 Open `APP_ORIGIN`, create the owner and begin. PostgreSQL and artifact data live in named volumes.
 For remote access, put authenticated TLS in front of the loopback application port. Do not expose
 PostgreSQL or the model endpoint.
+
+## Second pass: production operation and real-model workflows
+
+Exercised against an isolated Docker Compose stack (own volumes, port and synthetic data) with the
+configured real model. Defects found and corrected:
+
+1. **Hard-killed worker stranded its job.** Stale leases were reclaimed only at process start, so a
+   `docker kill` followed by an immediate restart (lease still valid) left the interpretation
+   `running` forever. Every worker lane now re-checks periodically; verified with a live kill and with
+   a regression test.
+2. **False "object does not exist" diagnostics.** Review looked up only entities listed in
+   `entities[]`; relations and claims that pointed at an established person or organisation directly
+   were reported as unknown and unclassified, which forced every update and correction to wait for
+   judgment. All referenced objects are now resolved.
+3. **Owner intentions waited for judgment.** A promise or deadline stated by the owner (`intended`
+   modality) is now recorded automatically, with the modality preserved; possible, desired,
+   hypothetical, reported, inferred and negative material still waits. Task, commitment and target
+   timeline projections read both actual and intended claims, so a recorded promise remains visible
+   where it is acted on.
+4. **Invention check too literal.** A label made only of words from the capture ("Pay Stadtwerke
+   electricity bill") is grounded; a label with a word the capture never used is still flagged.
+5. **Empty decisions.** A proposal whose every item was recorded no longer waits in Decisions because
+   the model attached a warning.
+6. **Decisions showed `existing 6b162af7` and raw JSON values.** Established objects are named and
+   values are formatted.
+7. **Sign-in rate limit returned HTTP 500.** It now returns 429 with a retry hint.
+8. **"Read locally" shown for a network endpoint.** The composer and Foundation state where the text
+   is read, matching Settings.
+9. **Compose backups were a manual snippet.** `scripts/backup.sh --compose` and
+   `scripts/restore.sh <dir> --compose` give the same checksummed layout; the scripts no longer
+   `source` `.env` (JSON values such as `DATUM_AI_HEADERS` were mangled).
+10. Locale hint, empty-state heading level and inactive-tab contrast (axe).
+
+Restore drill (compose): populated stack (captures, a PDF attachment, model interpretations) backed
+up, destroyed with `down -v`, recreated empty, restored; every public table's row count and content
+hash and the artifact's SHA-256 matched, sign-in worked with the original password, search worked.
+Host mode: backup, restore into another database and artifact directory, cancellation on a wrong
+confirmation. Postgres restart under a running app recovered without intervention.
+
+## Review pass: correctness and operational hardening
+
+A further review of the 1.0 tree found and corrected:
+
+1. **Recorded intentions vanished from the views that act on them.** Task and commitment projections
+   read only `actual` claims, while a promise or plan is stored as `intended`. Both now read actual
+   and intended claims, and the target timeline does too.
+2. **Recovery could duplicate or strand work.** A lane could reclaim a job whose lease belonged to
+   its own still-running handler, and a job killed on its final attempt was requeued but permanently
+   unclaimable. Recovery now leaves this process's lease alone and fails a final attempt explicitly,
+   invoking the same domain failure handler.
+3. **Restore touched data before proving it could finish.** Checksums and both archive listings are
+   validated before the database is replaced; the artifact path check no longer races `grep -q` under
+   `pipefail`; unsafe artifact roots and a running host process are refused.
+4. **The login limit did not normalize IPv6 addresses.** The plugin's own key generator is used, so
+   one subscriber cannot rotate addresses inside its /64 to bypass the limit.
+5. **Grounded labels and references were too permissive.** A label can no longer be grounded by a
+   substring ("Mark" by "market"), and invented `assertedBy`, `context` or reference-value IDs are
+   diagnostics before integration instead of database errors after approval.
+6. **Warnings contradicted the decision state.** A model warning no longer marks a proposal as
+   requiring review while also allowing it to be approved; the warning remains on the proposal and
+   an approved capture links to it in the trail.
+7. **Preview and calendar rendering lied in edge cases.** Claims use the owner's locale and timezone
+   and resolve reference labels; date-only values no longer show the previous day west of UTC, and
+   month headings stay in UTC.
+8. **A transient session failure looked like a sign-out and never recovered by itself.** The shell
+   shows a distinct unreachable state, retries the session check, and the retry button reports
+   progress.
+9. **The initial bundle loaded every editor and graph before the first capture.** Heavy routes are
+   split and loaded on navigation.
+10. **Form semantics and copy.** Locale selects are associated with their labels; the composer and
+    Foundation report a loopback, network, unverified or offline endpoint without claiming more than
+    the server knows.
+
+Verification for this pass: strict typecheck, Biome, 150 unit/integration tests in 22 files, 24
+Playwright workflows including transient session recovery, the production build, and a host backup
+→ isolated restore drill with matching row counts.

@@ -200,20 +200,19 @@ scripts/restore.sh ~/backups/datum/datum-<UTC timestamp> \
   /tmp/datum-restore-artifacts
 ```
 
-**Docker Compose application:**
+**Docker Compose application** (run from the directory that holds `compose.yaml`; same backup
+layout, checksums and manifest):
 
 ```bash
-mkdir -p backups/$(date -u +%Y%m%dT%H%M%SZ)
-docker compose exec -T postgres pg_dump -U datum -d datum -Fc \
-  > backups/<timestamp>/datum.dump
-docker compose cp datum:/app/data/artifacts ./backups/<timestamp>/artifacts
+scripts/backup.sh --compose
+scripts/restore.sh ~/backups/datum/datum-<UTC timestamp> --compose
+# stops the app, restores the database and artifact volume, starts the app again
 ```
 
-Restore the database with `docker compose exec -T postgres pg_restore -U datum -d datum --clean
---if-exists < backups/<timestamp>/datum.dump` and copy the artifact tree back into the container or
-volume. Always rehearse a restore into an isolated instance. A backup that has never been restored is
-unproven; the host scripts and their checksum verification were exercised against an isolated
-database during development.
+Always rehearse a restore into an isolated instance. A backup that has never been restored is
+unproven. Both modes were rehearsed end to end: a populated stack (captures, an attachment, model
+interpretations) was backed up, destroyed together with its volumes, restored, and compared
+table by table and byte by byte.
 
 Portable export is separate from physical backup: **Settings → Export** (or the CLI) produces a
 versioned ZIP of canonical records, definitions, sources and evidence, and can replace the current
@@ -302,18 +301,20 @@ The repository was verified with:
 
 - strict TypeScript typecheck across all packages, apps and tests;
 - Biome lint/format;
-- 133 unit and PostgreSQL integration tests, including durable job retry/cancel/recovery, temporal
+- 150 unit and PostgreSQL integration tests, including durable job retry/cancel/recovery, temporal
   corrections, evidence lineage, aggregate multiplicity, finance arithmetic, merge/unmerge/split,
   relation revisions, deletion cascades, idempotency, archive tampering, embedding ranking, narrative
-  segmentation, contextual identity reuse, interrupted foundation reading and password rotation;
-- 23 Playwright workflows covering setup, fire-and-forget capture, attachments, contextual capture,
+  segmentation, contextual identity reuse, interrupted foundation reading, owner-intention projections,
+  whole-word label grounding and password rotation;
+- 24 Playwright workflows covering setup, fire-and-forget capture, attachments, contextual capture,
   inline clarification, automatic integration, interpretation failure and retry, automatic long-capture
   routing, a long narrative through Foundation, unified search and inspector, graph, timeline, manual
   entity/relation creation, payment recording, task completion, saved perspectives, vocabulary
-  create/revise, read-only conversation, token issuance, phone layout, accessible navigation,
-  serious/critical axe checks and sign-out;
+  create/revise, read-only conversation, token issuance, phone layout, accessible navigation, a
+  transient session failure, serious/critical axe checks and sign-out;
 - production Docker build and container startup, migration, first-run setup and static asset serving;
-- backup → restore into an isolated database and artifact directory, with checksum verification;
+- backup → restore into an isolated database and artifact directory, with checksum verification and
+  pre-restore archive validation;
 - CLI capture/search/query against the running API using a scoped token.
 
 ## Known limits
