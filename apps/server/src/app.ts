@@ -50,6 +50,7 @@ import { registerInsightRoutes } from './routes/insight'
 import { registerKnowledgeRoutes } from './routes/knowledge'
 import { registerOntologyRoutes } from './routes/ontology'
 import { registerReviewRoutes } from './routes/review'
+import { registerWritingRoutes } from './routes/writing'
 import { createOwnerAccount, createSession } from './service'
 import { afterWrite, loadServiceContext, type ServerServices } from './service-context'
 import { recoverInterruptedWork, registerJobHandlers } from './service-jobs'
@@ -515,6 +516,7 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   registerDataRoutes(app, services)
   registerInsightRoutes(app, services)
   registerCalendarRoutes(app, services)
+  registerWritingRoutes(app, services)
 
   await services.jobs.start()
   await services.jobs.cleanup()

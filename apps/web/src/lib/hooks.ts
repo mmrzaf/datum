@@ -12,6 +12,7 @@ import type {
   SettingsUpdate,
   SetupRequest,
   TimelineRequest,
+  WritingRequest,
 } from '@datum/contracts'
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { api, invalidateKnowledge, queryClient } from './api'
@@ -542,6 +543,12 @@ export function useCreateCalendarToken() {
   return useMutation({
     mutationFn: () => api.createCalendarToken(),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['tokens'] }),
+  })
+}
+
+export function useGenerateArticle() {
+  return useMutation({
+    mutationFn: (body: WritingRequest) => api.generateArticle(body),
   })
 }
 

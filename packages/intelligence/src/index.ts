@@ -30,8 +30,13 @@ export {
   findFoundationRunBySource,
   loadFoundationRun,
 } from './foundation-store'
+export {
+  FOUNDATION_SYNTHESIS_CHARACTER_LIMIT,
+  synthesizeRun,
+} from './foundation-synthesis'
 export * from './integrate'
 export * from './mentions'
 export * from './proposals'
 export * from './provider'
 export * from './split'
+export * from './writing'

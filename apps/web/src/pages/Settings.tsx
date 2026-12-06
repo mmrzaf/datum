@@ -5,14 +5,16 @@ import { DataSection } from '../components/settings/DataSection'
 import { GeneralSection } from '../components/settings/GeneralSection'
 import { ModelSection } from '../components/settings/ModelSection'
 import { SystemSection } from '../components/settings/SystemSection'
+import { WritingSection } from '../components/settings/WritingSection'
 import { PageHeader } from '../components/ui'
 import { cn } from '../lib/utils'
 
-type Section = 'general' | 'model' | 'access' | 'data' | 'system'
+type Section = 'general' | 'model' | 'writing' | 'access' | 'data' | 'system'
 
 const SECTIONS: Array<{ id: Section; label: string }> = [
   { id: 'general', label: 'General' },
   { id: 'model', label: 'Model and search' },
+  { id: 'writing', label: 'Writing' },
   { id: 'access', label: 'Access' },
   { id: 'data', label: 'Data' },
   { id: 'system', label: 'System' },
@@ -51,6 +53,8 @@ export function SettingsPage(): React.ReactElement {
             <GeneralSection />
           ) : section === 'model' ? (
             <ModelSection />
+          ) : section === 'writing' ? (
+            <WritingSection />
           ) : section === 'access' ? (
             <AccessSection />
           ) : section === 'data' ? (

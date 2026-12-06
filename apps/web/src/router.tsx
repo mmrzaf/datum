@@ -174,7 +174,9 @@ const settingsRoute = createRoute({
   path: 'settings',
   validateSearch: (search) =>
     z
-      .object({ section: z.enum(['general', 'model', 'access', 'data', 'system']).optional() })
+      .object({
+        section: z.enum(['general', 'model', 'writing', 'access', 'data', 'system']).optional(),
+      })
       .parse(search),
   component: SettingsPage,
 })
