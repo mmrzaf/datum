@@ -9,7 +9,7 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   DATUM_TIMEZONE: z.string().default('UTC'),
   DATUM_LOCALE: z.string().default('en'),
-  DATUM_CURRENCY: z.string().length(3).default('EUR'),
+  DATUM_CURRENCY: z.string().length(3).default('USD'),
   ARTIFACT_ROOT: z.string().default('./data/artifacts'),
   DATUM_AI_PROVIDER: z.enum(['none', 'openai']).default('none'),
   DATUM_AI_BASE_URL: z.url().default('http://127.0.0.1:11434/v1'),
@@ -28,7 +28,7 @@ const envSchema = z.object({
   COOKIE_SECURE: z.enum(['true', 'false']).optional(),
   TRUST_PROXY: z.string().optional(),
   AUTO_MIGRATE: z.enum(['true', 'false']).default('false'),
-  APP_VERSION: z.string().default('1.0.0'),
+  APP_VERSION: z.string().default('1.1.0'),
 })
 
 export interface AppConfig {

@@ -1,6 +1,6 @@
 {
   "name": "@datum/intelligence",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
@@ -11,6 +11,7 @@
   "dependencies": {
     "@datum/application": "workspace:*",
     "@datum/contracts": "workspace:*",
+    "@datum/graph": "workspace:*",
     "@datum/database": "workspace:*",
     "@datum/kernel": "workspace:*",
     "@datum/query": "workspace:*",

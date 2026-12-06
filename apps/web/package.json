@@ -1,11 +1,12 @@
 {
   "name": "@datum/web",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
   "dependencies": {
     "@datum/contracts": "workspace:*",
+    "@datum/graph": "workspace:*",
     "@datum/kernel": "workspace:*",
     "@datum/sdk": "workspace:*",
     "@fontsource-variable/inter": "5.3.0",
