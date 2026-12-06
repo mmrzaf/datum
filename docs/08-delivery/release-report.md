@@ -1,8 +1,39 @@
 # Release report
 
-**Current release:** Datum 1.1.0. The sections below the 1.1.0 summary describe 1.0.0 and are kept
-as the record of that release; surface names in them (Desk, Perspectives, Decisions) are the 1.0.0
-names.
+**Current release:** Datum 1.1.1. The sections below the 1.1.1 summary describe 1.1.0 and 1.0.0
+and are kept as the record of those releases; surface names in the 1.0.0 record (Desk, Perspectives,
+Decisions) are the 1.0.0 names.
+
+## 1.1.1
+
+**Whole-document Foundation reading.** The planner now treats a repeated Markdown heading level as
+the section boundary, so a segment no longer starts in the middle of one section and ends inside
+another. Every section receives the complete document map, a compact summary of every completed
+section, and identities already established anywhere in the run. After all sections, a review-only
+synthesis pass reads the complete narrative (within a bounded budget), the section summaries and the
+merged entity index, and proposes cross-section relations, identity links, chronology and
+contradictions. The synthesis is merged into the consolidated review with the same evidence checks
+and never auto-applies. Above the budget it is skipped with a visible note.
+
+**Review robustness.** A malformed optional suggested definition no longer rejects the whole
+segment; it is discarded with a warning. A value outside a property's allowed list is now a blocking
+review diagnostic instead of a run-fatal integration error.
+
+**Writing from knowledge.** Settings has a new Writing section. It builds one bounded owner dossier
+from accepted entities, relations, facts, recent sources and completed Foundation narratives, then
+asks the configured model for a Markdown article from a free-form prompt and optional title. The
+article can be copied, downloaded as `.md`, or preserved as an uninterpreted source. The same dossier
+is available to the internal conversation as `knowledge_dossier` and to the read-only MCP server as
+`datum_dossier`.
+
+**Interface.** The browser favicon now uses the same blue mark as the application header.
+
+| Check (1.1.1 working tree) | Result                                                               |
+| -------------------------- | -------------------------------------------------------------------- |
+| `pnpm verify`              | Passed: typecheck, Biome, tests, web/server/CLI build.               |
+| `pnpm test`                | **207 passed** in 31 files (unit and PostgreSQL integration).        |
+| Foundation live run        | 12/12 sections with correct headings; synthesis completed.           |
+| Writing live run           | Owner dossier and a 5,498-character Markdown article from real data. |
 
 ## 1.1.0
 

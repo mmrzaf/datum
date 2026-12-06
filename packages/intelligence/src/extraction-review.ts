@@ -403,6 +403,22 @@ export async function reviewExtraction(
             relationItem,
           )
         }
+        if (body.allowedValues?.length) {
+          const candidate =
+            property.value.kind === 'text'
+              ? property.value.value
+              : property.value.kind === 'integer' || property.value.kind === 'decimal'
+                ? property.value.value
+                : null
+          if (candidate !== null && !body.allowedValues.includes(candidate)) {
+            diagnostic(
+              diagnostics,
+              'INVALID_VALUE',
+              `${property.property} only accepts: ${body.allowedValues.join(', ')}`,
+              relationItem,
+            )
+          }
+        }
       }
       checkValue(property.value, property.property, relationItem)
     }
@@ -455,6 +471,22 @@ export async function reviewExtraction(
           `${claim.property} accepts ${body.valueKinds.join(', ')}, not ${kind}`,
           claimItem,
         )
+      }
+      if (body.allowedValues?.length) {
+        const candidate =
+          claim.value.kind === 'text'
+            ? claim.value.value
+            : claim.value.kind === 'integer' || claim.value.kind === 'decimal'
+              ? claim.value.value
+              : null
+        if (candidate !== null && !body.allowedValues.includes(candidate)) {
+          diagnostic(
+            diagnostics,
+            'INVALID_VALUE',
+            `${claim.property} only accepts: ${body.allowedValues.join(', ')}`,
+            claimItem,
+          )
+        }
       }
     }
     if (claim.evidence.length === 0) {

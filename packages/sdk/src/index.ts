@@ -31,6 +31,7 @@ import type {
   ObjectDetail,
   ObjectDossier,
   ObjectSummary,
+  OwnerDossier,
   ProposalDetail,
   ProposalSummary,
   ProposalUpdateRequest,
@@ -51,6 +52,8 @@ import type {
   TimelineRequest,
   TimelineResponse,
   TrailResponse,
+  WritingArticle,
+  WritingRequest,
 } from '@datum/contracts'
 
 export class DatumApiError extends Error {
@@ -249,6 +252,14 @@ export class DatumClient {
 
   reprocessFoundation(id: string): Promise<FoundationRunDetail> {
     return this.post<FoundationRunDetail>(`/api/foundations/${id}/reprocess`)
+  }
+
+  ownerDossier(): Promise<OwnerDossier> {
+    return this.get<OwnerDossier>('/api/writing/dossier')
+  }
+
+  generateArticle(body: WritingRequest): Promise<WritingArticle> {
+    return this.post<WritingArticle>('/api/writing/article', body)
   }
 
   interpretSource(sourceId: string): Promise<{ attemptId: string | null; status: string }> {

@@ -82,46 +82,60 @@ single document with bounded memory and explicit checkpoints.
 
 ### Reading strategy
 
-1. **Plan by structure, not fixed windows.** The source is split on headings and blank paragraphs,
-   then packed to a target size. A new section starts a new reading unit when enough context has
-   accumulated. Only an unusually long paragraph is split, at whitespace near a sentence-friendly
-   boundary. Segment offsets are Unicode code-point offsets, so evidence spans remain valid in the
-   complete source.
+1. **Plan by structure, not fixed windows.** A repeated Markdown heading level defines the document's
+   sections; every section starts a new reading unit. Within a section, paragraphs are packed to the
+   configured target size. Only an unusually long paragraph is split, at whitespace near a
+   sentence-friendly boundary. Segment offsets are Unicode code-point offsets, so evidence spans
+   remain valid in the complete source.
 2. **Orient once.** A document-level brief is generated from a bounded outline (title, section
    headings and sampled opening/closing lines), not the complete text. It records the overview,
    approximate eras, recurring names, themes and cautions. It is background, never a source of new
    facts.
 3. **Read bounded sections in order.** Each model call receives one section, the brief, the current
-   operational context, relevant ontology, identities mentioned in the section, a rolling summary of
-   the last few sections and unresolved references. The model does not re-read the whole narrative.
-4. **Resolve locally, reuse deliberately.** Candidate discovery uses exact label or alias and a
+   operational context, relevant ontology, identities mentioned in the section, a compact summary of
+   every completed section and unresolved references. The model does not re-read the whole narrative.
+4. **Read with the whole document in view.** Every section receives the full section map, a compact
+   summary of every completed section so far, and the identities already established anywhere in
+   the run. It also receives a bounded list of other known identities as context, not as permission
+   to extract without a local quote. This keeps a later reference from becoming a new person or
+   project merely because the earlier section is no longer in the immediate window.
+
+5. **Resolve locally, reuse deliberately.** Candidate discovery uses exact label or alias and a
    compatible type. That is not enough to establish identity. The reader must also supply a verbatim
    reference quote, and the deterministic linker requires corroborating context: a shared role,
    relationship, employer, place, alias, explicit reference or narrative continuity. A conflicting
    identifying association keeps the identities separate. The linker never searches the whole
    knowledge base by name, never accepts a model-supplied UUID outside the run or an earlier reading
    of the same source, and preserves ambiguity as separate provisional identities.
-5. **Validate and split.** Segment output uses the same extraction contract and deterministic review.
+6. **Validate and split.** Segment output uses the same extraction contract and deterministic review.
    Evidence quotes must be verbatim in that section; absolute spans are filled before storage. Safe
    owner-stated/observed actual positive material can commit; the remainder stays in a pending
    proposal.
-6. **Checkpoint.** Each completed section records its attempt, proposal, summary and status. A model
+7. **Checkpoint.** Each completed section records its attempt, proposal, summary and status. A model
    failure, cancellation or process restart does not discard earlier sections. The run is queued on
    the durable PostgreSQL job queue; a restart reclaims its lease and resumes automatically at the
    first unfinished section. The segment integration idempotency key and the run identity registry
    prevent duplicate entities and claims on retry.
-7. **Reconcile globally.** After reading, the run merges remaining review material into a small number
+8. **Reconcile globally.** After reading, the run merges remaining review material into a small number
    of readable proposals, removes exact duplicates, records duplicate claims/relations, groups
    possible same-name identities and reports conflicts. At most a few consolidated questions are
    persisted. An identity is never merged automatically by name.
+
+9. **Synthesize the whole document.** For a narrative within the whole-document budget, a second
+   review-only pass receives the complete text, the section map and summaries, and the merged entity
+   index. It looks specifically for relations, identities, chronology and contradictions that span
+   sections and that no single section reader could see. Its output is merged into the consolidated
+   review with the same evidence validation; it never auto-applies. Above the budget the pass is
+   skipped with a visible note, and the section readings remain complete. A malformed optional
+   suggested type or an out-of-range enum value becomes a review diagnostic, not a failed run.
 
    Ordinary capture and Foundation share the same source, proposal, clarification, integration and
    durable-execution lifecycle. A capture of roughly 30,000 characters or more is preserved first
    and then routed into this connected reader automatically; the interface says so and links to the
    reading. This is a processing-strategy choice, not a second ingestion system.
-8. **Re-read safely.** A new generation uses the same source, current ontology and model in
-   review-only mode. It compares against entities and claims already supported by that source and
-   does not overwrite accepted knowledge.
+10. **Re-read safely.** A new generation uses the same source, current ontology and model in
+    review-only mode. It compares against entities and claims already supported by that source and
+    does not overwrite accepted knowledge.
 
 ### Historical and epistemic discipline
 

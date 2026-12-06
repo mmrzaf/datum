@@ -14,6 +14,7 @@ import {
   structureBrief,
 } from './foundation-plan'
 import {
+  type FoundationDirectory,
   type FoundationDirectoryEntry,
   foundationSegmentSystemPrompt,
   foundationSegmentUserPrompt,
@@ -52,9 +53,19 @@ export async function ensureBrief(
   signal: AbortSignal,
 ): Promise<FoundationBriefView> {
   const existing = parseJson<FoundationBriefView>(run.brief)
-  if (existing?.overview) return existing
   const text = run.content_text ?? ''
   const plan = planFoundationSegments(text, settingsOf(run.settings))
+  const sections = plan.segments.map((segment) => ({
+    ordinal: segment.ordinal,
+    heading: segment.heading,
+    characters: segment.characters,
+  }))
+  if (existing?.overview) {
+    if (existing.sections?.length) return existing
+    const withSections = { ...existing, sections }
+    await saveBrief(context, run.id, withSections)
+    return withSections
+  }
   const prompt = foundationBriefPrompt(run.title, plan.outline)
   let brief: FoundationBriefView = structureBrief(run.title, plan)
   try {
@@ -81,6 +92,7 @@ export async function ensureBrief(
       themes: parsed.themes,
       cautions: parsed.cautions,
       source: 'model',
+      sections,
     }
   } catch (error) {
     if (signal.aborted) throw error
@@ -196,10 +208,18 @@ export async function loadDirectory(
   context: ServiceContext,
   runId: string,
   text: string,
-): Promise<FoundationDirectoryEntry[]> {
+): Promise<FoundationDirectory> {
   const rows = await context.db
     .selectFrom('ingestion_run_entities')
-    .select(['entity_id', 'label', 'aliases', 'type_keys'])
+    .select([
+      'entity_id',
+      'label',
+      'aliases',
+      'type_keys',
+      'first_segment_ordinal',
+      'last_segment_ordinal',
+      'mentions',
+    ])
     .where('run_id', '=', runId)
     .where(sql<boolean>`NOT EXISTS (
       SELECT 1 FROM identity_mappings m
@@ -210,24 +230,44 @@ export async function loadDirectory(
     .limit(600)
     .execute()
   const folded = foldLabel(text)
-  const selected: FoundationDirectoryEntry[] = []
+  const described: Array<{ entry: FoundationDirectoryEntry; mentioned: boolean }> = []
   for (const row of rows) {
     const labels = [row.label, ...row.aliases]
-    const mentioned = labels.some(
-      (label) => mentionCandidates(text, label) || folded.includes(foldLabel(label)),
-    )
-    if (!mentioned) continue
-    selected.push({
-      id: row.entity_id,
-      label: row.label,
-      aliases: row.aliases,
-      typeLabels: row.type_keys.map((key) => key.replace(/^core\./, '').replaceAll('_', ' ')),
-      description: null,
+    described.push({
+      entry: {
+        id: row.entity_id,
+        label: row.label,
+        aliases: row.aliases,
+        typeLabels: row.type_keys.map((key) => key.replace(/^core\./, '').replaceAll('_', ' ')),
+        description: null,
+        firstOrdinal: row.first_segment_ordinal,
+        lastOrdinal: row.last_segment_ordinal,
+        mentions: row.mentions,
+      },
+      mentioned: labels.some(
+        (label) => mentionCandidates(text, label) || folded.includes(foldLabel(label)),
+      ),
     })
-    if (selected.length >= 24) break
   }
-  return selected
+  return {
+    mentioned: described
+      .filter((item) => item.mentioned)
+      .map((item) => item.entry)
+      .slice(0, 24),
+    known: described
+      .filter((item) => !item.mentioned)
+      .sort(
+        (left, right) =>
+          (right.entry.mentions ?? 0) - (left.entry.mentions ?? 0) ||
+          (right.entry.lastOrdinal ?? 0) - (left.entry.lastOrdinal ?? 0),
+      )
+      .map((item) => item.entry)
+      .slice(0, 40),
+  }
 }
+
+const SUMMARY_CONTEXT_CHARACTERS = 8_000
+const SUMMARY_CONTEXT_SECTIONS = 80
 
 export async function loadPriorContext(
   context: ServiceContext,
@@ -245,12 +285,18 @@ export async function loadPriorContext(
       LEFT JOIN proposals p ON p.id = seg.proposal_id
      WHERE seg.run_id = ${runId} AND seg.ordinal < ${ordinal} AND seg.status = 'completed'
      ORDER BY seg.ordinal DESC
-     LIMIT 3
+     LIMIT ${SUMMARY_CONTEXT_SECTIONS}
   `.execute(context.db)
   const summaries: string[] = []
+  let used = 0
   const unresolved: string[] = []
   for (const row of rows.rows) {
-    if (row.summary) summaries.push(`${row.heading ? `${row.heading}: ` : ''}${row.summary}`)
+    if (row.summary) {
+      const line = `${row.heading ? `${row.heading}: ` : ''}${row.summary}`
+      if (used + line.length > SUMMARY_CONTEXT_CHARACTERS) break
+      summaries.push(line)
+      used += line.length
+    }
     const extraction = parseJson<ExtractionResult>(row.extraction)
     for (const mention of extraction?.unresolved ?? []) {
       unresolved.push(`${mention.mention} — ${mention.reason}`)
@@ -258,7 +304,7 @@ export async function loadPriorContext(
   }
   return {
     summaries: summaries.reverse(),
-    unresolved: [...new Set(unresolved)].slice(0, 10),
+    unresolved: [...new Set(unresolved)].slice(0, 20),
     lastHeading: rows.rows[0]?.heading ?? null,
   }
 }
@@ -659,7 +705,8 @@ export async function processSegment(
       heading: segment.heading,
       characterCount: segment.end_offset - segment.start_offset,
       brief,
-      directory,
+      directory: directory.mentioned,
+      knownIdentities: directory.known,
       prior,
       nextPreview,
       contextObjects: contextRows.rows,

@@ -1,4 +1,8 @@
-import { type ExtractionResult, extractionResultSchema } from '@datum/contracts'
+import {
+  type ExtractionResult,
+  extractionResultSchema,
+  suggestedDefinitionSchema,
+} from '@datum/contracts'
 import type { buildExtractionContext } from './context'
 
 export const PROMPT_VERSION = 'datum-extraction-v1'
@@ -49,7 +53,7 @@ export function extractionOutputShape(): string {
      "evidence": [{"quote": "..."}]}
   ],
   "unresolved": [{"mention": string, "reason": string, "candidateIds"?: ["uuid"]}],
-  "suggestedDefinitions": [{"key": string, "kind": "entity_type|relation_type|property",
+  "suggestedDefinitions": [{"key": "custom.study_group", "kind": "entity_type|relation_type|property",
      "label": string, "description": string, "parentKeys"?: [string],
      "valueKinds"?: [string],
      "roles"?: [{"key": lowerCamelCase, "label": string, "accepts"?: [typeKey]}],
@@ -60,7 +64,10 @@ export function extractionOutputShape(): string {
 }
 
 Ref = {"kind":"temp","id":"tempId"} | {"kind":"existing","id":"uuid"} | {"kind":"me"}
-DateValue = {"kind":"date","value":"YYYY"|"YYYY-MM"|"YYYY-MM-DD","precision":"year|month|day","approximate"?:boolean}`
+DateValue = {"kind":"date","value":"YYYY"|"YYYY-MM"|"YYYY-MM-DD","precision":"year|month|day","approximate"?:boolean}
+
+Every suggestedDefinitions key must be lowercase and namespaced with a dot, for example
+"core.person", "finance.obligation" or "custom.study_group". A bare key such as "person" is invalid.`
 }
 
 export function systemPrompt(context: Awaited<ReturnType<typeof buildExtractionContext>>): string {
@@ -120,6 +127,9 @@ CAPTURE RULES
 - Suggest a new definition ONLY when the information genuinely cannot be expressed with the
   catalog. Reuse existing definitions and aliases first. A suggestion is reviewed, never applied
   silently.
+- Every suggested definition key must be lowercase and namespaced with a dot, for example
+  "core.person", "finance.obligation" or "custom.study_group". A bare key such as "person" is
+  invalid.
 - Ask a clarification ONLY when a materially consequential interpretation is genuinely ambiguous
   and a short answer would change what can be safely recorded. Ask at most one question. Never ask
   about the ontology, types, definitions or how something should be stored: a missing type goes in
@@ -169,10 +179,89 @@ export function stripJsonFences(content: string): string {
   return trimmed
 }
 
+const DEFINITION_KEY_PATTERN = /^[a-z][a-z0-9]*(\.[a-z0-9][a-z0-9_-]*)+$/
+
+function normalizeDefinitionKey(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const key = value.trim().toLowerCase()
+  return DEFINITION_KEY_PATTERN.test(key) ? key : null
+}
+
+function normalizeDefinitionKeys(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const keys = value
+    .map((item) => normalizeDefinitionKey(item))
+    .filter((item): item is string => item !== null)
+  return keys.length ? [...new Set(keys)] : undefined
+}
+
+/**
+ * A suggested definition is optional review material. A malformed one must not
+ * reject the rest of a segment: the model may return a valid person, relation
+ * and claim extraction while getting one proposed type key wrong. Keep valid
+ * suggestions, drop invalid ones, and surface the discard as a warning.
+ */
+function repairSuggestedDefinitions(value: unknown, warnings: string[]): unknown[] {
+  if (!Array.isArray(value)) return []
+  const kept: unknown[] = []
+  let discarded = 0
+  for (const item of value) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      discarded += 1
+      continue
+    }
+    const candidate = { ...(item as Record<string, unknown>) }
+    const key = normalizeDefinitionKey(candidate.key)
+    if (!key) {
+      discarded += 1
+      continue
+    }
+    candidate.key = key
+    const parentKeys = normalizeDefinitionKeys(candidate.parentKeys)
+    if (parentKeys) candidate.parentKeys = parentKeys
+    else delete candidate.parentKeys
+    if (Array.isArray(candidate.roles)) {
+      candidate.roles = candidate.roles.map((role) => {
+        if (!role || typeof role !== 'object' || Array.isArray(role)) return role
+        const roleRecord = { ...(role as Record<string, unknown>) }
+        const accepts = normalizeDefinitionKeys(roleRecord.accepts)
+        if (accepts) roleRecord.accepts = accepts
+        else delete roleRecord.accepts
+        return roleRecord
+      })
+    }
+    const parsed = suggestedDefinitionSchema.safeParse(candidate)
+    if (!parsed.success) {
+      discarded += 1
+      continue
+    }
+    kept.push(parsed.data)
+  }
+  if (discarded) {
+    warnings.push(
+      `Discarded ${discarded} suggested definition${discarded === 1 ? '' : 's'} with an invalid key or shape; the rest of the extraction was kept.`,
+    )
+  }
+  return kept
+}
+
+function repairExtractionOutput(value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+  const record = { ...(value as Record<string, unknown>) }
+  const warnings = Array.isArray(record.warnings)
+    ? record.warnings.filter((warning): warning is string => typeof warning === 'string')
+    : []
+  if (Array.isArray(record.suggestedDefinitions)) {
+    record.suggestedDefinitions = repairSuggestedDefinitions(record.suggestedDefinitions, warnings)
+  }
+  record.warnings = warnings.slice(0, 60)
+  return record
+}
+
 export function parseExtraction(content: string): ExtractionResult {
   const cleaned = stripJsonFences(content)
   const parsed = JSON.parse(cleaned) as unknown
-  return extractionResultSchema.parse(parsed)
+  return extractionResultSchema.parse(repairExtractionOutput(parsed))
 }
 
 export function parseExtractionResult(content: string): ExtractionResult {

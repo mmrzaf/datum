@@ -19,10 +19,15 @@ The repository contains a tested implementation of the baseline below:
   deterministic evidence validation, safe-subset model integration, decisions, and
   a non-autonomous Ask conversation that reads with bounded tools and, for the owner only, saves notes and settles pending findings. Explicit background work runs on a leased PostgreSQL job
   queue with bounded retries and restart recovery.
-- Foundation personal bootstrap: one preserved long narrative, document brief, bounded resumable
-  section reading, contextual identity reuse within that narrative, whole-document reconciliation,
+- Foundation personal bootstrap: one preserved long narrative, document brief, whole-document map
+  and summaries in every section, bounded resumable section reading, contextual identity reuse
+  across the narrative, a review-only whole-document synthesis pass for cross-section relations,
   consolidated review and review-only re-reading. A long ordinary capture is routed into the same
   connected reader automatically.
+- Writing from knowledge: a Settings workspace that builds one bounded owner dossier from accepted
+  entities, relations, facts, sources and Foundation narratives, then asks the configured model for
+  a Markdown article. The article is not canonical unless saved as an uninterpreted source. The same
+  dossier is a read-only conversation and MCP tool.
 - Commands for entities, claims, relations, properties, payments, commitments, tasks, revisions,
   merge/unmerge/split, deletion and idempotent retries.
 - Semantic query compiler, search, graph traversal, timelines, finance/commitment summaries, saved

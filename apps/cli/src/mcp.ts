@@ -83,6 +83,17 @@ export async function runMcpServer(api: DatumClient): Promise<void> {
   )
 
   server.registerTool(
+    'datum_dossier',
+    {
+      title: 'Read the owner dossier',
+      description:
+        'Read the owner’s bounded whole-knowledge context: identity, people, organizations, projects, relations, accepted facts, recent sources and completed Foundation narratives. Use it for broad questions before many narrow queries. It is a bounded extract, not the complete database.',
+      inputSchema: {},
+    },
+    async () => text(await api.ownerDossier()),
+  )
+
+  server.registerTool(
     'datum_status',
     {
       title: 'Datum status',

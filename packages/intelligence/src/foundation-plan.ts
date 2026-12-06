@@ -67,6 +67,12 @@ function headingOf(text: string): boolean {
   )
 }
 
+function headingLevel(text: string): number | null {
+  const firstLine = text.trim().split(/\r?\n/, 1)[0]?.trim() ?? ''
+  const match = /^(#{1,6})\s+\S/.exec(firstLine)
+  return match?.[1] ? match[1].length : null
+}
+
 function headingLabel(text: string): string {
   return (
     text
@@ -136,10 +142,10 @@ function splitLongRange(
 }
 
 /**
- * Structural, sentence-safe segmentation. Boundaries follow headings and blank
- * paragraphs first, then size. This is not a fixed-size splitter: a new section
- * starts a new reading unit, and a short final paragraph is kept with its
- * section rather than becoming a context-free fragment.
+ * Structural, sentence-safe segmentation. A repeated Markdown heading level
+ * defines a section, and every section starts a new reading unit. Within a
+ * section, paragraphs are packed to the configured target and long paragraphs
+ * are split at whitespace. Documents without repeated headings split by size.
  */
 export function planFoundationSegments(
   text: string,
@@ -158,10 +164,23 @@ export function planFoundationSegments(
   const paragraphs = paragraphsOf(points)
   if (!paragraphs.length) throw segmentError('The narrative has no readable text')
 
+  const headingLevels = new Map<number, number>()
+  for (const paragraph of paragraphs) {
+    if (!paragraph.heading) continue
+    const level = headingLevel(points.slice(paragraph.start, paragraph.end).join(''))
+    if (level === null) continue
+    headingLevels.set(level, (headingLevels.get(level) ?? 0) + 1)
+  }
+  const sectionLevel =
+    [...headingLevels.entries()]
+      .filter(([, count]) => count > 1)
+      .sort(([left], [right]) => left - right)[0]?.[0] ?? null
+
   const segments: FoundationSegmentPlan[] = []
   let pending: Paragraph[] = []
   let pendingLength = 0
-  let currentHeading: string | null = null
+  let sectionHeading: string | null = null
+  let hasSection = false
 
   const flush = () => {
     if (!pending.length) return
@@ -171,32 +190,27 @@ export function planFoundationSegments(
     const start = first.start
     const end = last.end
     const body = points.slice(start, end).join('')
-    const heading = currentHeading
     segments.push({
       ordinal: segments.length + 1,
       start,
       end,
-      heading,
+      heading: sectionHeading,
       characters: end - start,
       contentHash: hash(body),
     })
     pending = []
     pendingLength = 0
-    currentHeading = null
-  }
-
-  const add = (paragraph: Paragraph) => {
-    pending.push(paragraph)
-    pendingLength += paragraph.end - paragraph.start
-    if (paragraph.end - paragraph.start > target * 0.8) flush()
   }
 
   for (const paragraph of paragraphs) {
     const length = paragraph.end - paragraph.start
-    if (paragraph.heading) {
-      const label = headingLabel(points.slice(paragraph.start, paragraph.end).join(''))
-      if (pendingLength >= Math.min(target * 0.6, 2_800)) flush()
-      if (!currentHeading) currentHeading = label
+    const level = paragraph.heading
+      ? headingLevel(points.slice(paragraph.start, paragraph.end).join(''))
+      : null
+    if (sectionLevel !== null && level === sectionLevel) {
+      if (hasSection) flush()
+      sectionHeading = headingLabel(points.slice(paragraph.start, paragraph.end).join(''))
+      hasSection = true
     }
     if (length > target) {
       flush()
@@ -207,15 +221,9 @@ export function planFoundationSegments(
       }
       continue
     }
-    if (
-      pending.length > 0 &&
-      pendingLength + length > target &&
-      pendingLength >= Math.min(target * 0.45, 2_400)
-    ) {
-      flush()
-    }
-    add(paragraph)
-    if (pendingLength >= target) flush()
+    if (pendingLength > 0 && pendingLength + length > target) flush()
+    pending.push(paragraph)
+    pendingLength += length
   }
   flush()
 
@@ -307,6 +315,7 @@ export interface FoundationBriefView {
   themes: string[]
   cautions: string[]
   source: 'model' | 'structure'
+  sections: Array<{ ordinal: number; heading: string | null; characters: number }>
 }
 
 export function structureBrief(
@@ -335,6 +344,11 @@ export function structureBrief(
           ]
         : [],
     source: 'structure',
+    sections: plan.segments.map((segment) => ({
+      ordinal: segment.ordinal,
+      heading: segment.heading,
+      characters: segment.characters,
+    })),
   }
 }
 
@@ -366,6 +380,34 @@ ${title}
 BOUNDED OUTLINE
 ${outline}`,
   }
+}
+
+function claimIdentityKey(claim: ExtractedClaim): string {
+  return canonicalJson({
+    subject: claim.subject,
+    property: claim.property,
+    value: claim.value,
+    basis: claim.basis,
+    modality: claim.modality,
+    polarity: claim.polarity,
+    validity: claim.validity ?? null,
+    assertedBy: claim.assertedBy ?? null,
+    context: claim.context ?? null,
+  })
+}
+
+function relationIdentityKey(relation: ExtractedRelation): string {
+  return canonicalJson({
+    type: relation.type,
+    roles: relation.roles,
+    properties: relation.properties,
+    basis: relation.basis,
+    modality: relation.modality,
+    polarity: relation.polarity,
+    validity: relation.validity ?? null,
+    assertedBy: relation.assertedBy ?? null,
+    context: relation.context ?? null,
+  })
 }
 
 export function mergeFoundationExtractions(
@@ -500,6 +542,121 @@ export function mergeFoundationExtractions(
       warnings: [...warnings],
     },
     duplicateEntities,
+    duplicateClaims,
+    duplicateRelations,
+  }
+}
+
+/**
+ * Fold a whole-document synthesis into the merged section reading. The synthesis
+ * may reference section temp IDs directly. Only genuinely new entities get a
+ * `syn_` prefix, so the consolidated proposal stays one coherent graph.
+ */
+export function mergeSynthesisIntoExtraction(
+  base: ExtractionResult,
+  synthesis: ExtractionResult,
+): { extraction: ExtractionResult; duplicateClaims: number; duplicateRelations: number } {
+  const entities = [...base.entities]
+  const byTempId = new Map(entities.map((entity) => [entity.tempId, entity]))
+  const remap = new Map<string, string>()
+  for (const entity of synthesis.entities) {
+    const existing = byTempId.get(entity.tempId)
+    if (existing) {
+      existing.aliases = [...new Set([...(existing.aliases ?? []), ...(entity.aliases ?? [])])]
+      existing.types = [...new Set([...existing.types, ...entity.types])]
+      if (!existing.description && entity.description) existing.description = entity.description
+      continue
+    }
+    let id = `syn_${entity.tempId}`
+    while (byTempId.has(id)) id = `syn_${id}`
+    const copy = { ...entity, tempId: id }
+    remap.set(entity.tempId, id)
+    entities.push(copy)
+    byTempId.set(id, copy)
+  }
+  const ref = (value: ExtractionRef): ExtractionRef =>
+    value.kind === 'temp' && remap.has(value.id)
+      ? { kind: 'temp', id: remap.get(value.id) as string }
+      : value
+  const mappedValue = (value: ExtractionValue): ExtractionValue =>
+    value.kind === 'tempReference' && remap.has(value.id)
+      ? { kind: 'tempReference', id: remap.get(value.id) as string }
+      : value
+
+  const relations = [...base.relations]
+  const relationKeys = new Set(relations.map(relationIdentityKey))
+  let duplicateRelations = 0
+  for (const relation of synthesis.relations) {
+    const mapped: ExtractedRelation = {
+      ...relation,
+      roles: Object.fromEntries(
+        Object.entries(relation.roles).map(([role, target]) => [
+          role,
+          'value' in target ? { value: mappedValue(target.value) } : ref(target),
+        ]),
+      ),
+      properties: relation.properties.map((property) => ({
+        ...property,
+        value: mappedValue(property.value),
+      })),
+      ...(relation.assertedBy ? { assertedBy: ref(relation.assertedBy) } : {}),
+      ...(relation.context ? { context: ref(relation.context) } : {}),
+    }
+    const key = relationIdentityKey(mapped)
+    if (relationKeys.has(key)) {
+      duplicateRelations += 1
+      continue
+    }
+    relationKeys.add(key)
+    relations.push(mapped)
+  }
+
+  const claims = [...base.claims]
+  const claimKeys = new Set(claims.map(claimIdentityKey))
+  let duplicateClaims = 0
+  for (const claim of synthesis.claims) {
+    const mapped: ExtractedClaim = {
+      ...claim,
+      subject: ref(claim.subject),
+      value: mappedValue(claim.value),
+      ...(claim.assertedBy ? { assertedBy: ref(claim.assertedBy) } : {}),
+      ...(claim.context ? { context: ref(claim.context) } : {}),
+    }
+    const key = claimIdentityKey(mapped)
+    if (claimKeys.has(key)) {
+      duplicateClaims += 1
+      continue
+    }
+    claimKeys.add(key)
+    claims.push(mapped)
+  }
+
+  const unresolved = [...base.unresolved]
+  for (const mention of synthesis.unresolved) {
+    if (
+      !unresolved.some(
+        (existing) => existing.mention === mention.mention && existing.reason === mention.reason,
+      )
+    ) {
+      unresolved.push(mention)
+    }
+  }
+  const suggested = new Map(base.suggestedDefinitions.map((item) => [item.key, item]))
+  for (const definition of synthesis.suggestedDefinitions) {
+    if (!suggested.has(definition.key)) suggested.set(definition.key, definition)
+  }
+
+  return {
+    extraction: {
+      summary: [base.summary, synthesis.summary].filter(Boolean).join(' ').slice(0, 2_000),
+      entities,
+      relations,
+      claims,
+      unresolved,
+      suggestedDefinitions: [...suggested.values()],
+      clarifications: [...base.clarifications, ...synthesis.clarifications].slice(0, 3),
+      warnings: [...new Set([...base.warnings, ...synthesis.warnings])].slice(0, 60),
+    },
     duplicateClaims,
     duplicateRelations,
   }

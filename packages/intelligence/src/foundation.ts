@@ -1,9 +1,10 @@
 import type { ServiceContext } from '@datum/application'
-import type { FoundationRunSummary } from '@datum/contracts'
+import type { ExtractionResult, FoundationRunSummary, FoundationSynthesis } from '@datum/contracts'
 import { sql } from 'kysely'
 import { consolidateRun, reconcileRun, refreshFoundationRunStats } from './foundation-consolidate'
 import { ensureBrief, processSegment } from './foundation-segment'
 import { errorCode, errorMessage, loadFoundationRun, type SegmentRecord } from './foundation-store'
+import { synthesizeRun } from './foundation-synthesis'
 import type { AiProvider } from './provider'
 
 export interface FoundationRunOutcome {
@@ -129,8 +130,23 @@ export async function runFoundation(
       .set({ stage: 'reconciling', updated_at: sql`now()` })
       .where('id', '=', run.id)
       .execute()
-    const duplicates = await consolidateRun(context, run)
-    await reconcileRun(context, run, duplicates)
+    let synthesis: ExtractionResult | null = null
+    let synthesisInfo: FoundationSynthesis | null = null
+    try {
+      const result = await synthesizeRun(context, run, options.provider, options.signal)
+      synthesis = result.extraction
+      synthesisInfo = result.info
+    } catch (error) {
+      if (options.signal.aborted || errorCode(error) === 'AI_CANCELLED') throw error
+      synthesisInfo = {
+        summary: `Whole-document synthesis failed: ${errorMessage(error).slice(0, 1_000)}`,
+        sections: 0,
+        characters: run.content_text?.length ?? 0,
+        truncated: false,
+      }
+    }
+    const duplicates = await consolidateRun(context, run, synthesis)
+    await reconcileRun(context, run, duplicates, synthesisInfo)
     await refreshFoundationRunStats(context, run.id)
     await context.db
       .updateTable('ingestion_runs')

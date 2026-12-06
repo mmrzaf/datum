@@ -350,6 +350,31 @@ describe('AI interpretation pipeline', () => {
     expect(review.requiresReview).toBe(true)
   })
 
+  it('treats a value outside a property allowed list as a blocking review item', async () => {
+    const { review } = await reviewExtraction(
+      world.context,
+      'My Persian is native.',
+      extraction({
+        entities: [{ tempId: 'persian', label: 'Persian', types: ['core.skill'], confidence: 0.9 }],
+        relations: [],
+        claims: [
+          {
+            subject: { kind: 'temp', id: 'persian' },
+            property: 'core.skill_level',
+            value: { kind: 'text', value: 'native' },
+            basis: 'stated',
+            modality: 'actual',
+            polarity: 'positive',
+            confidence: 0.9,
+            evidence: [{ quote: 'My Persian is native.', relation: 'supports' }],
+          },
+        ],
+      }),
+    )
+    expect(review.requiresReview).toBe(true)
+    expect(review.diagnostics.map((item) => item.code)).toContain('INVALID_VALUE')
+  })
+
   it('keeps a reported claim unverified until the owner reviews it', async () => {
     const revisionId = await sourceRevision()
     const result = await interpretSource(world.context, {

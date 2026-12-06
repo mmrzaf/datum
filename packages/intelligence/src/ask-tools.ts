@@ -1,4 +1,5 @@
 import {
+  buildOwnerDossier,
   getObjectDetail,
   resolveEntityCandidates,
   runSemanticQuery,
@@ -160,6 +161,19 @@ export const TOOLS: ToolDefinition[] = [
           query: QUERY_TOOL_SCHEMA,
         },
         required: ['query'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'knowledge_dossier',
+      description:
+        'Read the owner’s bounded whole-knowledge dossier: identity, people, organizations, projects, relations, accepted facts, recent sources and completed Foundation narratives. Use it for broad questions about the owner or their world before issuing many narrow searches. The dossier is a context extract, not the complete database; state its limits when using it.',
+      parameters: {
+        type: 'object',
+        properties: {},
         additionalProperties: false,
       },
     },
@@ -445,6 +459,14 @@ export async function executeTool(
           objectIds: [],
           summary: message,
         }
+      }
+    }
+    case 'knowledge_dossier': {
+      const dossier = await buildOwnerDossier(context)
+      return {
+        content: dossier.markdown,
+        objectIds: [],
+        summary: `${dossier.counts.entities} things, ${dossier.counts.relations} connections, ${dossier.counts.claims} facts, ${dossier.counts.sources} sources`,
       }
     }
     case 'knowledge_inspect': {
