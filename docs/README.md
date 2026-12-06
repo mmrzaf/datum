@@ -28,11 +28,14 @@ The repository contains a tested implementation of the baseline below:
 - Semantic query compiler, search, graph traversal, timelines, finance/commitment summaries, saved
   views, row-level assertion lineage and portable ZIP export/import. Lexical and semantic candidate
   discovery share the execution snapshot.
+- Deterministic Brief and resurfacing, a read-only ICS calendar feed, entity dossiers and a
+  revision/evidence provenance walk. These read existing canonical summaries and never widen the
+  write surface.
 - A read-only MCP server over the same SDK/HTTP capabilities, with no capture, proposal, ontology or
   deletion tools.
-- One canonical initial migration plus a one-time baseline tool for pre-squash databases; production
-  Docker packaging, source-only packaging, and host backup/restore scripts exercised against an
-  isolated database.
+- Canonical initial schema plus an append-only source-reading migration, and a one-time baseline tool
+  for pre-squash databases; production Docker packaging, source-only packaging, and host
+  backup/restore scripts exercised against an isolated database.
 
 The actual technology choices differ from some early proposals in this handbook: the web app is a
 static React SPA served by Fastify (not TanStack Start SSR), graph exploration uses d3-force (not

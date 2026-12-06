@@ -109,14 +109,14 @@ can be baselined the same way.
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm install --frozen-lockfile` | Passed; lockfile current.                                                                                                     |
 | `pnpm typecheck`                 | Passed.                                                                                                                       |
-| `pnpm lint`                      | Passed with zero errors and zero warnings across 224 files.                                                                   |
-| `pnpm test`                      | **150 passed** in 22 files (53 unit, 97 PostgreSQL integration).                                                              |
-| `pnpm test:e2e`                  | **24 passed** in Chromium, including long-capture routing, Foundation, session recovery, axe and focus-trap workflows.        |
+| `pnpm lint`                      | Passed with zero errors and zero warnings across 237 files.                                                                   |
+| `pnpm test`                      | **156 passed** in 23 files (53 unit, 103 PostgreSQL integration).                                                             |
+| `pnpm test:e2e`                  | **27 passed** in Chromium, including Brief, dossier, provenance, calendar, session recovery, axe and focus-trap workflows.    |
 | `pnpm build`                     | Web, server and CLI built with route-level code splitting; CLI bundle 1.4 MB.                                                 |
-| `pnpm verify`                    | Passed; typecheck, lint, 150 tests and build in one command.                                                                  |
+| `pnpm verify`                    | Passed; typecheck, lint, 156 tests and build in one command.                                                                  |
 | `pnpm audit --prod`              | No known vulnerabilities.                                                                                                     |
-| Fresh database                   | One `001_initial` migration; 73 definitions, 4 default views, 39 public tables and `datum_cosine` present.                    |
-| Existing database preservation   | Baselined; migration history reduced to `001_initial` while 1 user, 4 sources, 9 entities and 73 definitions remained.        |
+| Fresh database                   | `001_initial` and `002_source_last_opened`; 73 definitions, 4 default views, 39 public tables and `datum_cosine` present.     |
+| Existing database preservation   | Baselined; canonical migration history retained while users, sources, entities and definitions remained.                      |
 | Host production server           | `/healthz` 200, index 200, first-run setup 200.                                                                               |
 | Docker image                     | Built; fresh database; health 200, index 200, setup 200; 73 definitions and `jobs` present.                                   |
 | Docker Compose                   | PostgreSQL + app healthy; health 200, setup 200; volumes removed after verification.                                          |
@@ -272,3 +272,31 @@ A further review of the 1.0 tree found and corrected:
 Verification for this pass: strict typecheck, Biome, 150 unit/integration tests in 22 files, 24
 Playwright workflows including transient session recovery, the production build, and a host backup
 → isolated restore drill with matching row counts.
+
+## Creative pass: daily attention and provenance
+
+Five owner-facing surfaces were added without introducing a second source of truth:
+
+1. **Brief** (`/brief`). A deterministic daily or weekly reading assembled from the existing task,
+   commitment, finance, review, source and conflict summaries. It shows due and overdue work,
+   pending interpretations, conflicts, open questions, unclassified identities, recent captures and
+   a quiet "Worth revisiting" list. It never calls a model.
+2. **Resurfacing.** Sources unopened for a week, promises overdue for a week, questions open for two
+   weeks, and undecided proposals or unclassified identities older than a week surface in the Brief.
+   Opening a source records a local `last_opened_at`; it is not canonical knowledge, not exported and
+   not read by the query engine.
+3. **Entity dossiers.** An identity's tab collects open promises, open obligations, tasks linked
+   through `core.related_to`, recent captures that mention it, key connections and recent changes.
+   It reads existing summaries and adds no new canonical fields.
+4. **Provenance walk.** Every property claim offers **Why this?**: the current statement, every
+   assertion revision with qualifiers and recording time, the exact evidence attached to each
+   revision, and competing current claims. It is read-only and does not require a model.
+5. **Read-only calendar feed.** Settings rotates a calendar-only token and returns an ICS URL once.
+   The feed exposes open tasks, promises and obligations as all-day events with stable UIDs and
+   object links. The token cannot authenticate any normal API route; it is hashed at rest and can be
+   revoked or rotated like any other token.
+
+The source-reading migration is additive (`002_source_last_opened`), and the baseline tool preserves
+it. Verification: 156 unit/integration tests, 27 Playwright workflows, production build and a host
+backup → isolated restore drill. The calendar feed and brief were also exercised through HTTP and the
+browser; provenance and dossiers have integration and browser coverage.

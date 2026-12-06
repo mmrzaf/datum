@@ -39,6 +39,10 @@ and a PostgreSQL-backed durable job queue. No cloud service is required.
 - **Explore the record.** Full-text and trigram search, optional semantic embeddings, role-aware graph
   traversal, occurrence/validity/recorded/target timelines, saved views, finance and commitment
   summaries.
+- **Start with the day.** A deterministic Brief reads due work, waiting decisions, recent captures
+  and quiet items worth reopening. It can also be subscribed to as a read-only ICS calendar feed.
+  Entity dossiers gather open promises, money, related tasks and recent sources; any property claim
+  can be opened as a provenance walk through revisions, evidence and competing claims.
 - **Keep it yours.** Portable ZIP export/import, PostgreSQL and artifact backups, API tokens, a
   source-only packaging command, and no telemetry. A read-only MCP server exposes the same query
   capabilities without capture or write tools.
@@ -49,10 +53,13 @@ The interface is one application, not a dashboard of modules:
 
 - **Desk** (`/`) is a universal composer and the trail of original captures. Questions appear inline
   and never block saving.
+- **Brief** (`/brief`) is a deterministic daily or weekly reading of due work, open decisions,
+  recently captured material and quiet items worth reopening.
 - **Explore** (`/explore`) is one search over identities, captures, claims and vocabulary, with a
   contextual inspector beside the results.
-- **Object lenses** (`/objects/:id`) hold claims, connections, evidence, history and deliberate
-  actions; **Connections** (`/graph`) and **Time** (`/timeline`) are perspectives over the same record.
+- **Object lenses** (`/objects/:id`) hold claims, a dossier for identities, connections, evidence,
+  history and deliberate actions. **Why this?** opens the provenance of a claim; **Connections**
+  (`/graph`) and **Time** (`/timeline`) are perspectives over the same record.
 - **Foundation** (`/foundation`) is the optional personal bootstrap: one large narrative, preserved
   first, read in resumable bounded sections, with a whole-document brief, section ledger and
   consolidated questions. It is available again at any time and is not a mandatory onboarding form.
@@ -301,17 +308,18 @@ The repository was verified with:
 
 - strict TypeScript typecheck across all packages, apps and tests;
 - Biome lint/format;
-- 150 unit and PostgreSQL integration tests, including durable job retry/cancel/recovery, temporal
+- 156 unit and PostgreSQL integration tests, including durable job retry/cancel/recovery, temporal
   corrections, evidence lineage, aggregate multiplicity, finance arithmetic, merge/unmerge/split,
   relation revisions, deletion cascades, idempotency, archive tampering, embedding ranking, narrative
   segmentation, contextual identity reuse, interrupted foundation reading, owner-intention projections,
-  whole-word label grounding and password rotation;
-- 24 Playwright workflows covering setup, fire-and-forget capture, attachments, contextual capture,
+  whole-word label grounding, brief/resurfacing, calendar rendering, provenance and dossiers;
+- 27 Playwright workflows covering setup, fire-and-forget capture, attachments, contextual capture,
   inline clarification, automatic integration, interpretation failure and retry, automatic long-capture
   routing, a long narrative through Foundation, unified search and inspector, graph, timeline, manual
   entity/relation creation, payment recording, task completion, saved perspectives, vocabulary
-  create/revise, read-only conversation, token issuance, phone layout, accessible navigation, a
-  transient session failure, serious/critical axe checks and sign-out;
+  create/revise, read-only conversation, token issuance, the daily brief, a dossier and provenance
+  walk, a calendar feed link, phone layout, accessible navigation, a transient session failure,
+  serious/critical axe checks and sign-out;
 - production Docker build and container startup, migration, first-run setup and static asset serving;
 - backup → restore into an isolated database and artifact directory, with checksum verification and
   pre-restore archive validation;
@@ -339,6 +347,11 @@ The repository was verified with:
   revised through the SDK/API so every participant is preserved explicitly; the UI states this.
 - Saved views store a fixed semantic AST. Typed saved-view parameters and in-screen continuation are
   not exposed; API/SDK query cursors remain available.
+- The Brief and resurfacing list are deterministic heuristics over existing summaries, not an
+  importance model. Opening a source records local reading state only; it is not exported and does
+  not change canonical knowledge.
+- The calendar feed is read-only and has no attendee or write-back integration. Its URL is a
+  calendar-only credential and should be treated as a secret; rotate or revoke it in Settings.
 - The UI is tested in Chromium at desktop and responsive widths, with automated axe checks for
   serious/critical WCAG A/AA issues and keyboard focus handling. A full screen-reader certification
   and cross-browser matrix are not claimed.

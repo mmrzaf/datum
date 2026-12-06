@@ -23,20 +23,49 @@ again and understanding how it connects.
 | Surface                            | What it is                                                                                                                                      |
 | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Desk** (`/`)                     | Universal composer, the trail of durable captures, inline clarifications, open loops and the current decisions.                                 |
+| **Brief** (`/brief`)               | A deterministic daily or weekly reading of due work, open decisions, recent captures and quiet items worth reopening.                           |
 | **Explore** (`/explore`)           | One search over identities, captures, claims and vocabulary. A selected result opens in a contextual inspector without losing the search.       |
 | **Foundation** (`/foundation`)     | The optional personal bootstrap: one large narrative, its durable reading progress, whole-document brief, section ledger, questions and review. |
-| **Object lens** (`/objects/:id`)   | Deep inspection of an entity, relation, assertion, source or definition: claims, connections, evidence, history and actions.                    |
+| **Object lens** (`/objects/:id`)   | Deep inspection of an entity, relation, assertion, source or definition: claims, dossier, connections, evidence, history and actions.           |
 | **Perspectives** (`/views`)        | Saved semantic queries with table, graph or timeline presentations.                                                                             |
 | **Decisions** (`/review`)          | Only consequential ambiguity: interpretations, conflicts, unresolved identities, new vocabulary and open questions.                             |
 | **Vocabulary** (`/ontology`)       | Runtime definitions and revisions. Reached from Decisions, the command surface or a direct URL.                                                 |
 | **Connections** (`/graph?focus=…`) | A focused, role-aware neighborhood of the same record.                                                                                          |
 | **Time** (`/timeline`)             | Occurrence, validity, recording and target perspectives.                                                                                        |
-| **Settings** (`/settings`)         | Owner defaults, model configuration, password, tokens, export/import and maintenance.                                                           |
+| **Settings** (`/settings`)         | Owner defaults, model configuration, password, tokens, calendar feed, export/import and maintenance.                                            |
 
-The primary rail has six destinations: Desk, Explore, Foundation, Perspectives, Decisions and
-Settings. On narrow screens Foundation is labelled **History** and Perspectives **Views** so the
+The primary rail has seven destinations: Desk, Brief, Explore, Foundation, Perspectives, Decisions
+and Settings. On narrow screens Foundation is labelled **History** and Perspectives **Views** so the
 bottom rail stays readable. Domain types are not navigation. A person, project, obligation, idea and
 conversation are reached through the same search, trail, connections and object lens.
+
+## Brief and resurfacing
+
+The Brief is assembled deterministically from the same summaries as Desk and the object lens: open
+tasks, commitments and obligations due in the chosen window; pending interpretations, conflicts,
+unanswered questions and unclassified identities; captures from the last day or week; and a
+**Worth revisiting** list. It never calls a model.
+
+Resurfacing is deliberately quiet. A source appears when it has not been opened for a week; a promise
+appears after a week overdue; a question after two weeks; an undecided proposal or unclassified
+identity after a week. Opening a source records local reading state only; it does not change the
+source, its assertions or its export. The list is a prompt to look, not a workflow or a score.
+
+The calendar feed is a read-only subscription to the same due items. Settings creates a short,
+calendar-only credential and shows its URL once; the token appears under API tokens and can be
+revoked. It grants calendar access only, not general API read access. There is no write-back.
+
+## Provenance and dossiers
+
+Every property claim carries **Why this?**. It opens the assertion's current statement, each
+revision with its status, basis, modality, validity and recording time, the exact evidence attached
+to each revision, and any competing current claims. This is a reading surface: it never accepts,
+rejects or edits anything.
+
+An entity's **Dossier** tab collects the operational context without a model: open promises where the
+identity is a party, open obligations where it is debtor or creditor, tasks linked through
+`core.related_to`, recent captures that mention it, key connections and recent changes. The object's
+canonical claims, evidence and history remain in the other tabs.
 
 ## Capture lifecycle
 
