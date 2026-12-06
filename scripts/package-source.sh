@@ -11,8 +11,8 @@ cd "$root"
 files=(
 	README.md CONTRIBUTING.md SECURITY.md package.json pnpm-lock.yaml pnpm-workspace.yaml
 	tsconfig.base.json tsconfig.json biome.json vitest.config.ts playwright.config.ts
-	Dockerfile compose.yaml compose.dev.yaml .editorconfig .gitattributes .gitignore
-	.dockerignore .npmrc .githooks apps packages scripts tests docs
+	Dockerfile compose.yaml compose.dev.yaml compose.build.yaml .editorconfig .gitattributes .gitignore
+	.dockerignore .npmrc .githooks .github apps packages scripts tests docs
 )
 for path in "${files[@]}"; do
 	if [[ ! -e "$path" ]]; then

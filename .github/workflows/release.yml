@@ -1,0 +1,184 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  DATABASE_URL_TEST: postgres://datum:datum_dev_password@127.0.0.1:5432/datum_test
+  DATABASE_ADMIN_URL: postgres://datum:datum_dev_password@127.0.0.1:5432/postgres
+
+jobs:
+  release:
+    name: Publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: datum
+          POSTGRES_PASSWORD: datum_dev_password
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U datum -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate release version
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Tag $tag is not a release tag like v1.2.3"
+            exit 1
+          fi
+          version="${tag#v}"
+          package_version="$(node -p "require('./package.json').version")"
+          if [[ "$version" != "$package_version" ]]; then
+            echo "::error::Tag $tag does not match package.json version $package_version"
+            exit 1
+          fi
+          if [[ "$version" == *-* ]]; then
+            prerelease=true
+          else
+            prerelease=false
+          fi
+          {
+            echo "VERSION=$version"
+            echo "PRERELEASE=$prerelease"
+            echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}"
+          } >> "$GITHUB_ENV"
+
+      - name: Verify
+        run: pnpm verify
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: |
+            latest=false
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ !contains(github.ref_name, '-') }}
+            type=semver,pattern={{major}},enable=${{ !contains(github.ref_name, '-') }}
+            type=sha,prefix=sha-
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+          labels: |
+            org.opencontainers.image.title=Datum
+            org.opencontainers.image.description=Private, evidence-based personal information system
+            org.opencontainers.image.licenses=UNLICENSED
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APP_VERSION=${{ env.VERSION }}
+          cache-from: type=gha,scope=datum-image
+          cache-to: type=gha,mode=max,scope=datum-image
+          provenance: mode=max
+          sbom: true
+
+      - name: Archive image
+        run: |
+          set -euo pipefail
+          docker pull "$IMAGE:$VERSION"
+          docker save "$IMAGE:$VERSION" | gzip -9 > "datum-$VERSION-image.tar.gz"
+          gzip -t "datum-$VERSION-image.tar.gz"
+          sha256sum "datum-$VERSION-image.tar.gz" > "datum-$VERSION-image.tar.gz.sha256"
+          docker load --input "datum-$VERSION-image.tar.gz"
+          cp compose.yaml "datum-$VERSION-compose.yaml"
+          cp .env.example "datum-$VERSION.env.example"
+
+      - name: Generate release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          gh api -X POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+            -f tag_name="$GITHUB_REF_NAME" \
+            -f target_commitish="$GITHUB_SHA" \
+            --jq .body > release-notes.md
+          {
+            cat release-notes.md
+            printf '\n## Container image\n\n'
+            printf 'Image: %s:%s\n\n' "$IMAGE" "$VERSION"
+            printf 'Digest: %s\n\n' "$DIGEST"
+            printf 'The attached archive is the same image for offline installation:\n\n'
+            printf '    sha256sum -c datum-%s-image.tar.gz.sha256\n' "$VERSION"
+            printf '    docker load < datum-%s-image.tar.gz\n' "$VERSION"
+          } > release-notes-final.md
+
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          assets=(
+            "datum-$VERSION-image.tar.gz"
+            "datum-$VERSION-image.tar.gz.sha256"
+            "datum-$VERSION-compose.yaml"
+            "datum-$VERSION.env.example"
+          )
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --clobber
+            gh release edit "$GITHUB_REF_NAME" --notes-file release-notes-final.md
+          else
+            prerelease_args=()
+            if [ "$PRERELEASE" = "true" ]; then
+              prerelease_args+=(--prerelease)
+            fi
+            gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
+              --title "Datum $VERSION" \
+              --notes-file release-notes-final.md \
+              --verify-tag \
+              "${prerelease_args[@]}"
+          fi
