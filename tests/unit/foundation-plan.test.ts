@@ -58,6 +58,36 @@ describe('foundation segmentation', () => {
     expect(Array.from(text).slice(first.start, first.end).join('')).toContain('🙂')
   })
 
+  it('keeps top-level sections as boundaries and does not label a part by a subheading', () => {
+    const text = [
+      '# Personal notes',
+      'Opening metadata.',
+      '## 1. Early life',
+      'I grew up in a small city. '.repeat(70),
+      '### School',
+      'I attended a gifted school. '.repeat(70),
+      '## 2. Work',
+      'I worked at a company. '.repeat(70),
+      '### Projects',
+      'I built several projects. '.repeat(70),
+    ].join('\n\n')
+    const plan = planFoundationSegments(text, { segmentCharacters: 2_000 })
+
+    expect(plan.segments.some((segment) => segment.heading === '1. Early life')).toBe(true)
+    expect(plan.segments.some((segment) => segment.heading === '2. Work')).toBe(true)
+    expect(
+      plan.segments.every((segment) => !['School', 'Projects'].includes(segment.heading ?? '')),
+    ).toBe(true)
+
+    const work = plan.segments.find((segment) =>
+      text.slice(segment.start, segment.end).includes('## 2. Work'),
+    )
+    expect(work).toBeDefined()
+    if (work) {
+      expect(text.slice(work.start, work.end)).not.toContain('## 1. Early life')
+    }
+  })
+
   it('rejects a narrative that would need too many readings', () => {
     const text = 'A long life with many ordinary days. '.repeat(4_000)
     expect(() =>

@@ -1,4 +1,4 @@
-import { captureSource, getObjectDetail } from '@datum/application'
+import { buildOwnerDossier, captureSource, getObjectDetail } from '@datum/application'
 import type { ExtractionResult } from '@datum/contracts'
 import type { DatabaseHandle } from '@datum/database'
 import {
@@ -84,6 +84,10 @@ const SECTIONS = [
     heading: 'Orion',
     text: 'Orion is my current project. Orion is also the name of a band I listened to in my twenties.',
   },
+  {
+    heading: 'Mira and Atlas',
+    text: 'Mira helped me with Project Atlas.',
+  },
 ]
 
 function narrative(): string {
@@ -103,6 +107,7 @@ const QUOTES = {
   atlasPaused: 'Project Atlas is paused while the funding review is unresolved.',
   orionProject: 'Orion is my current project.',
   orionBand: 'Orion is also the name of a band I listened to in my twenties.',
+  miraAtlas: 'Mira helped me with Project Atlas.',
 }
 
 function extractionFor(text: string): ExtractionResult {
@@ -287,6 +292,24 @@ function fakeProvider(options: { failOn?: number } = {}): FakeProvider {
       const user =
         [...request.messages].reverse().find((message) => message.role === 'user')?.content ?? ''
       provider.prompts.push(user)
+      if (user.includes('cross-section JSON extraction object')) {
+        const synthesis = empty()
+        synthesis.summary = 'Connected Mira with Project Atlas across sections.'
+        synthesis.relations.push({
+          type: 'core.involvement',
+          roles: {
+            agent: { kind: 'temp', id: 's1_mira' },
+            subject: { kind: 'temp', id: 's7_atlas' },
+          },
+          properties: [],
+          basis: 'stated',
+          modality: 'actual',
+          polarity: 'positive',
+          confidence: 0.9,
+          evidence: [{ quote: QUOTES.miraAtlas, relation: 'supports' }],
+        })
+        return { content: JSON.stringify(synthesis), toolCalls: [] }
+      }
       if (user.includes('BOUNDED OUTLINE')) {
         return { content: BRIEF, toolCalls: [] }
       }
@@ -416,8 +439,15 @@ describe('foundation narrative ingestion', () => {
     const consolidated = JSON.stringify(proposals.rows)
     expect(consolidated).toContain('intended')
     expect(consolidated).toContain('reported')
+    expect(consolidated).toContain('core.involvement')
+    expect(consolidated).toContain('Mira helped me with Project Atlas')
 
+    expect(detail.reconciliation?.synthesis?.summary).toContain('Mira')
     expect(detail.reconciliation?.conflictCount ?? 0).toBeGreaterThan(0)
+
+    const dossier = await buildOwnerDossier(world.context)
+    expect(dossier.counts.entities).toBeGreaterThan(0)
+    expect(dossier.markdown).toContain('Mira')
     expect(detail.reconciliation?.identityCandidates.length ?? 0).toBeGreaterThan(0)
     expect(detail.clarifications.length).toBeGreaterThan(0)
 

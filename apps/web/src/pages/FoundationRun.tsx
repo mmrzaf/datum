@@ -258,6 +258,27 @@ export function ImportPage(): React.ReactElement {
             </section>
           ) : null}
 
+          {detail.reconciliation?.synthesis ? (
+            <section className="mt-10" aria-labelledby="synthesis-heading">
+              <div className="flex items-center gap-2 border-b border-line pb-2.5">
+                <Sparkles className="h-3.5 w-3.5 text-accent" />
+                <h2 id="synthesis-heading" className="section-title">
+                  Whole-document synthesis
+                </h2>
+              </div>
+              <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-soft">
+                {detail.reconciliation.synthesis.summary}
+              </p>
+              <p className="mt-2 text-xs text-muted">
+                {detail.reconciliation.synthesis.sections} sections ·{' '}
+                {detail.reconciliation.synthesis.characters.toLocaleString()} characters
+                {detail.reconciliation.synthesis.truncated
+                  ? ' · outside the whole-document budget'
+                  : ''}
+              </p>
+            </section>
+          ) : null}
+
           {openQuestions.length ? (
             <section className="mt-10" aria-labelledby="questions-heading">
               <div className="flex items-center justify-between border-b border-line pb-2.5">

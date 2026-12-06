@@ -64,6 +64,12 @@ export interface FoundationStats {
   timeRange: FoundationTimeRange | null
 }
 
+export interface FoundationBriefSection {
+  ordinal: number
+  heading: string | null
+  characters: number
+}
+
 export interface FoundationBrief {
   overview: string
   eras: Array<{ label: string; from: string | null; to: string | null; summary: string }>
@@ -71,6 +77,7 @@ export interface FoundationBrief {
   themes: string[]
   cautions: string[]
   source: 'model' | 'structure'
+  sections?: FoundationBriefSection[]
 }
 
 export interface FoundationSegmentView {
@@ -97,12 +104,20 @@ export interface FoundationIdentityCandidate {
   }>
 }
 
+export interface FoundationSynthesis {
+  summary: string
+  sections: number
+  characters: number
+  truncated: boolean
+}
+
 export interface FoundationReconciliation {
   identityCandidates: FoundationIdentityCandidate[]
   conflictCount: number
   duplicateClaims: number
   duplicateRelations: number
   notes: string[]
+  synthesis?: FoundationSynthesis | null
 }
 
 export interface FoundationRunSummary {

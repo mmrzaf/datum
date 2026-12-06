@@ -1,9 +1,18 @@
 import { findConflicts, type ServiceContext } from '@datum/application'
-import type { ExtractionResult, FoundationReconciliation, FoundationStats } from '@datum/contracts'
+import type {
+  ExtractionResult,
+  FoundationReconciliation,
+  FoundationStats,
+  FoundationSynthesis,
+} from '@datum/contracts'
 import { foldLabel } from '@datum/kernel'
 import { sql } from 'kysely'
 import { reviewExtraction } from './extraction-review'
-import { batchFoundationExtraction, mergeFoundationExtractions } from './foundation-plan'
+import {
+  batchFoundationExtraction,
+  mergeFoundationExtractions,
+  mergeSynthesisIntoExtraction,
+} from './foundation-plan'
 import { autoOf } from './foundation-segment'
 import { parseJson, type RunRecord } from './foundation-store'
 import { hasReviewableContent } from './split'
@@ -170,6 +179,7 @@ export async function refreshFoundationRunStats(
 export async function consolidateRun(
   context: ServiceContext,
   run: RunRecord,
+  synthesis?: ExtractionResult | null,
 ): Promise<{
   proposals: number
   duplicateEntities: number
@@ -200,7 +210,16 @@ export async function consolidateRun(
     return { proposals: 0, duplicateEntities: 0, duplicateClaims: 0, duplicateRelations: 0 }
   }
   const merged = mergeFoundationExtractions(inputs)
-  const batches = batchFoundationExtraction(merged.extraction)
+  let extraction = merged.extraction
+  let duplicateClaims = merged.duplicateClaims
+  let duplicateRelations = merged.duplicateRelations
+  if (synthesis) {
+    const synthesized = mergeSynthesisIntoExtraction(extraction, synthesis)
+    extraction = synthesized.extraction
+    duplicateClaims += synthesized.duplicateClaims
+    duplicateRelations += synthesized.duplicateRelations
+  }
+  const batches = batchFoundationExtraction(extraction)
   const sourceText = run.content_text ?? ''
   const prepared: Array<{
     extraction: ExtractionResult
@@ -238,8 +257,8 @@ export async function consolidateRun(
     return {
       proposals: 0,
       duplicateEntities: merged.duplicateEntities,
-      duplicateClaims: merged.duplicateClaims,
-      duplicateRelations: merged.duplicateRelations,
+      duplicateClaims,
+      duplicateRelations,
     }
   }
   await context.db.transaction().execute(async (tx) => {
@@ -253,7 +272,7 @@ export async function consolidateRun(
           extraction: JSON.stringify(batch.extraction),
           diagnostics: JSON.stringify(batch.diagnostics),
           review: JSON.stringify(batch.review),
-          note: `Consolidated from ${rows.rows.length} foundation reading segments${prepared.length > 1 ? ` · part ${index + 1} of ${prepared.length}` : ''}.`,
+          note: `Consolidated from ${rows.rows.length} foundation reading segments${synthesis ? ' and a whole-document synthesis' : ''}${prepared.length > 1 ? ` · part ${index + 1} of ${prepared.length}` : ''}.`,
           ingestion_run_id: run.id,
         })
         .execute()
@@ -274,8 +293,8 @@ export async function consolidateRun(
   return {
     proposals: prepared.length,
     duplicateEntities: merged.duplicateEntities,
-    duplicateClaims: merged.duplicateClaims,
-    duplicateRelations: merged.duplicateRelations,
+    duplicateClaims,
+    duplicateRelations,
   }
 }
 
@@ -283,6 +302,7 @@ export async function reconcileRun(
   context: ServiceContext,
   run: RunRecord,
   duplicates: { duplicateClaims: number; duplicateRelations: number },
+  synthesis?: FoundationSynthesis | null,
 ): Promise<FoundationReconciliation> {
   const entities = await context.db
     .selectFrom('ingestion_run_entities')
@@ -362,6 +382,7 @@ export async function reconcileRun(
     duplicateClaims: duplicates.duplicateClaims,
     duplicateRelations: duplicates.duplicateRelations,
     notes: [
+      ...(synthesis ? [`Whole-document synthesis: ${synthesis.summary.slice(0, 1_000)}`] : []),
       candidates.length
         ? `${candidates.length} possible identity overlap(s) were kept separate rather than merged by name.`
         : 'No duplicate names required a separate identity decision.',
@@ -369,6 +390,7 @@ export async function reconcileRun(
         ? `${conflicts.length} disagreement(s) are visible as conflicts rather than silently resolved.`
         : 'No accepted claims in this narrative conflict directly.',
     ],
+    synthesis: synthesis ?? null,
   }
   await context.db
     .updateTable('ingestion_runs')

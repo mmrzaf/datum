@@ -8,6 +8,14 @@ export interface FoundationDirectoryEntry {
   aliases: string[]
   typeLabels: string[]
   description: string | null
+  firstOrdinal?: number
+  lastOrdinal?: number
+  mentions?: number
+}
+
+export interface FoundationDirectory {
+  mentioned: FoundationDirectoryEntry[]
+  known: FoundationDirectoryEntry[]
 }
 
 export interface FoundationPriorContext {
@@ -24,6 +32,7 @@ export interface FoundationSegmentPromptInput {
   characterCount: number
   brief: FoundationBriefView
   directory: FoundationDirectoryEntry[]
+  knownIdentities: FoundationDirectoryEntry[]
   prior: FoundationPriorContext
   nextPreview: string | null
   contextObjects: Array<{ id: string; label: string; kind: string }>
@@ -57,10 +66,33 @@ function directoryText(directory: readonly FoundationDirectoryEntry[]): string {
     .join('\n')
 }
 
+function knownIdentitiesText(directory: readonly FoundationDirectoryEntry[]): string {
+  if (!directory.length) return 'No other identities have been established yet.'
+  return directory
+    .map((entry) => {
+      const seen =
+        entry.firstOrdinal && entry.lastOrdinal
+          ? ` | sections ${entry.firstOrdinal}${entry.lastOrdinal !== entry.firstOrdinal ? `-${entry.lastOrdinal}` : ''}`
+          : ''
+      return `- ${entry.label}${entry.aliases.length ? ` | also ${entry.aliases.join(', ')}` : ''} | types=${entry.typeLabels.join(', ') || 'unclassified'}${seen}`
+    })
+    .join('\n')
+}
+
+function documentMapText(sections: FoundationBriefView['sections'], current: number): string {
+  if (!sections?.length) return 'No section map is available.'
+  return sections
+    .map(
+      (section) =>
+        `${section.ordinal === current ? '→' : ' '} ${section.ordinal}. ${section.heading ?? 'Untitled'} (${section.characters.toLocaleString('en')} chars)`,
+    )
+    .join('\n')
+}
+
 function priorText(prior: FoundationPriorContext): string {
   const lines: string[] = []
   if (prior.summaries.length) {
-    lines.push('What came immediately before (context only; do not re-extract it):')
+    lines.push('Completed sections so far (compact summaries; context only, not evidence):')
     for (const summary of prior.summaries) lines.push(`- ${summary}`)
   }
   if (prior.unresolved.length) {
@@ -101,11 +133,19 @@ Owner entity: ${context.ownerId} (${context.ownerLabel})
 DOCUMENT BRIEF (background from the whole narrative; never invent beyond it)
 ${briefText(input.brief)}
 
+WHOLE-DOCUMENT MAP
+The narrative is read in these sections. The arrow is the current one. Use the map to know what
+belongs together; do not extract from a section you cannot see.
+${documentMapText(input.brief.sections, input.ordinal)}
+
 ESTABLISHED IDENTITIES MENTIONED IN THIS SEGMENT
 Use these UUIDs only when the segment clearly refers to that identity. Never invent an existing UUID.
 ${directoryText(input.directory)}
 
-EARLIER READING CONTEXT
+OTHER KNOWN IDENTITIES (context only; use only if this segment clearly refers to one)
+${knownIdentitiesText(input.knownIdentities)}
+
+READING SO FAR
 ${priorText(input.prior)}
 
 WHAT FOLLOWS (context only; it will be read as a separate section — never quote or extract from it)
