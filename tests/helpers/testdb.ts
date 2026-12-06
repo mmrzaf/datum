@@ -81,7 +81,7 @@ export async function resetWorldInPlace(
       db: handle.db,
       ownerEntityId: ownerId,
       actorId: ownerId,
-      timezone: 'Europe/Berlin',
+      timezone: 'UTC',
       locale: 'en',
       baseCurrency: 'EUR',
       autoIntegrate: options?.autoIntegrate ?? true,

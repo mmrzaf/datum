@@ -35,7 +35,7 @@ beforeAll(async () => {
     appOrigin: origin,
     host: '127.0.0.1',
     port: 3101,
-    timezone: 'Europe/Berlin',
+    timezone: 'UTC',
     locale: 'en',
     baseCurrency: 'EUR',
     artifactRoot,
@@ -83,7 +83,7 @@ describe('HTTP application boundary', () => {
       payload: JSON.stringify({
         displayName: 'Owner',
         password: 'correct-horse-battery-staple',
-        timezone: 'Europe/Berlin',
+        timezone: 'UTC',
         locale: 'en',
         baseCurrency: 'EUR',
       }),
@@ -99,7 +99,7 @@ describe('HTTP application boundary', () => {
       payload: JSON.stringify({
         displayName: 'Owner',
         password: 'correct-horse-battery-staple',
-        timezone: 'Europe/Berlin',
+        timezone: 'UTC',
         locale: 'en',
         baseCurrency: 'EUR',
       }),
