@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { queryClient } from '../../lib/api'
 import { composerDraftKey, readDraft, removeDraft, writeDraft } from '../../lib/drafts'
 import { queryKeys, useCapture, useSession, useStatus, useUploadArtifact } from '../../lib/hooks'
-import { cn, newIdempotencyKey } from '../../lib/utils'
+import { cn, modelStatus, newIdempotencyKey } from '../../lib/utils'
 import { Button, Spinner } from '../ui'
 
 export interface ComposerContext {
@@ -91,7 +91,7 @@ export const Composer = React.forwardRef<HTMLTextAreaElement, ComposerProps>(fun
     return () => clearTimeout(timer)
   }, [justSaved])
 
-  const aiAvailable = status.data?.ai.extractionAvailable ?? false
+  const model = modelStatus(status.data?.ai)
   const pending = capture.isPending || upload.isPending
   const canSubmit = !!text.trim() && !pending
 
@@ -290,8 +290,17 @@ export const Composer = React.forwardRef<HTMLTextAreaElement, ComposerProps>(fun
           <span className="hidden sm:inline">Attach</span>
         </button>
         <span className="hidden items-center gap-1.5 pl-1 text-[10.5px] text-faint sm:flex">
-          <span className={cn('h-1 w-1 rounded-full', aiAvailable ? 'bg-success' : 'bg-faint')} />
-          {aiAvailable ? 'Stored first · read locally' : 'Stored first · model off'}
+          <span
+            className={cn(
+              'h-1 w-1 rounded-full',
+              model.tone === 'success'
+                ? 'bg-success'
+                : model.tone === 'warning'
+                  ? 'bg-warning'
+                  : 'bg-faint',
+            )}
+          />
+          Stored first · {model.text}
         </span>
         {text.length > 1_500 ? (
           <span className="ml-2 font-mono text-[10px] text-faint">
@@ -303,7 +312,7 @@ export const Composer = React.forwardRef<HTMLTextAreaElement, ComposerProps>(fun
             <button
               type="button"
               onClick={ask}
-              disabled={!canSubmit || !aiAvailable}
+              disabled={!canSubmit || !model.ready}
               className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12px] text-muted transition-colors hover:bg-panel-sunken hover:text-ink disabled:pointer-events-none disabled:opacity-35"
             >
               <Sparkles className="h-3.5 w-3.5" />

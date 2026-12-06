@@ -30,6 +30,9 @@ export function TimelinePage(): React.ReactElement {
     ...(from ? { from } : {}),
     ...(to ? { to } : {}),
     ...(typeKey !== 'all' ? { typeKeys: [typeKey] } : {}),
+    // A target date is an intention, not an actual claim. Without this the
+    // target view hides exactly the promises and plans it exists to show.
+    ...(mode === 'target' ? { scope: { modality: ['actual', 'intended'] } } : {}),
     limit: 300,
   })
 
@@ -59,9 +62,11 @@ export function TimelinePage(): React.ReactElement {
     if (item.precision === 'instant') return formatDateTime(item.date)
     if (item.precision === 'year') return item.date.slice(0, 4)
     if (item.precision === 'month') {
-      return new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' }).format(
-        new Date(`${item.date.slice(0, 7)}-01T00:00:00Z`),
-      )
+      return new Intl.DateTimeFormat('en', {
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(new Date(`${item.date.slice(0, 7)}-01T00:00:00Z`))
     }
     return formatDate(item.date)
   }

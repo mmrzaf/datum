@@ -5,11 +5,28 @@ export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs))
 }
 
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
+const MONTH_ONLY = /^\d{4}-\d{2}$/
+const YEAR_ONLY = /^\d{4}$/
+
 export function formatDate(value: string | Date | null | undefined, locale = 'en'): string {
   if (!value) return 'unknown'
+  if (typeof value === 'string') {
+    // Partial dates name a calendar period, not an instant. Formatting them in
+    // the browser zone turns 2024-09-01 into August 31 west of UTC.
+    if (YEAR_ONLY.test(value)) return value
+    if (MONTH_ONLY.test(value)) {
+      return new Intl.DateTimeFormat(locale, {
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(new Date(`${value}-01T00:00:00Z`))
+    }
+  }
   const date = typeof value === 'string' ? new Date(value) : value
   if (Number.isNaN(date.getTime())) return String(value)
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(date)
+  const timeZone = typeof value === 'string' && DATE_ONLY.test(value) ? { timeZone: 'UTC' } : {}
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', ...timeZone }).format(date)
 }
 
 export function formatBytes(bytes: number): string {
@@ -141,4 +158,44 @@ export function today(): string {
 
 export function newIdempotencyKey(): string {
   return crypto.randomUUID()
+}
+
+export type ModelLocation = 'local' | 'network' | 'unknown'
+
+/**
+ * Says where captured text goes to be read, without claiming more than the
+ * server knows. A loopback endpoint may still forward data; a network endpoint
+ * may be personally operated. Only the classification is certain.
+ */
+export function readerPhrase(location: ModelLocation | undefined): string {
+  if (location === 'local') return 'read by a loopback endpoint'
+  if (location === 'network') return 'read by a network endpoint'
+  if (location === 'unknown') return 'read by an unverified endpoint'
+  return 'read by your model endpoint'
+}
+
+export interface ModelEndpointStatus {
+  configured: boolean
+  reachable: boolean | null
+  location: ModelLocation
+}
+
+export type ModelState = 'checking' | 'off' | 'offline' | 'ready'
+
+/** One honest status for the composer, Foundation and Settings-adjacent copy. */
+export function modelStatus(ai: ModelEndpointStatus | undefined): {
+  state: ModelState
+  tone: 'success' | 'warning' | 'muted'
+  text: string
+  ready: boolean
+} {
+  if (!ai) return { state: 'checking', tone: 'muted', text: 'checking model', ready: false }
+  if (!ai.configured) return { state: 'off', tone: 'muted', text: 'model off', ready: false }
+  if (ai.reachable === null) {
+    return { state: 'checking', tone: 'muted', text: 'checking model', ready: false }
+  }
+  if (ai.reachable === false) {
+    return { state: 'offline', tone: 'warning', text: 'model endpoint offline', ready: false }
+  }
+  return { state: 'ready', tone: 'success', text: readerPhrase(ai.location), ready: true }
 }

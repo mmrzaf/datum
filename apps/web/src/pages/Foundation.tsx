@@ -14,7 +14,7 @@ import {
   useStartFoundation,
   useStatus,
 } from '../lib/hooks'
-import { cn, newIdempotencyKey, relativeTime } from '../lib/utils'
+import { cn, modelStatus, newIdempotencyKey, relativeTime } from '../lib/utils'
 
 const MAX_CHARACTERS = 1_000_000
 
@@ -125,7 +125,7 @@ export function FoundationPage(): React.ReactElement {
     return () => clearTimeout(timer)
   }, [text, title])
 
-  const aiAvailable = status.data?.ai.extractionAvailable ?? false
+  const model = modelStatus(status.data?.ai)
   const characterCount = text.length
   const canSubmit = !!text.trim() && characterCount <= MAX_CHARACTERS && !start.isPending
 
@@ -261,11 +261,22 @@ export function FoundationPage(): React.ReactElement {
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-panel-sunken/45 px-4 py-3">
               <span className="flex items-center gap-2 text-[10.5px] text-faint">
                 <span
-                  className={cn('h-1 w-1 rounded-full', aiAvailable ? 'bg-success' : 'bg-warning')}
+                  className={cn(
+                    'h-1 w-1 rounded-full',
+                    model.tone === 'success'
+                      ? 'bg-success'
+                      : model.tone === 'warning'
+                        ? 'bg-warning'
+                        : 'bg-faint',
+                  )}
                 />
-                {aiAvailable
-                  ? 'Stored first · read locally in the background'
-                  : 'Stored now · reading waits until a model is configured'}
+                {model.state === 'ready'
+                  ? `Stored first · ${model.text} in the background`
+                  : model.state === 'offline'
+                    ? 'Stored now · the model endpoint is offline; reading waits'
+                    : model.state === 'checking'
+                      ? 'Stored now · checking the model endpoint'
+                      : 'Stored now · reading waits until a model is configured'}
               </span>
               <Button type="submit" variant="primary" disabled={!canSubmit}>
                 {start.isPending ? (
