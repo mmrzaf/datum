@@ -1,7 +1,7 @@
 import louvain from 'graphology-communities-louvain'
 import { connectedComponents } from 'graphology-components'
-import betweenness from 'graphology-metrics/centrality/betweenness'
-import pagerank from 'graphology-metrics/centrality/pagerank'
+import betweenness from 'graphology-metrics/centrality/betweenness.js'
+import pagerank from 'graphology-metrics/centrality/pagerank.js'
 import { isJoint, type Structure, type StructureGraph } from './structure'
 
 export interface Group {
