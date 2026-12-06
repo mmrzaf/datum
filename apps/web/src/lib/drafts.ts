@@ -1,7 +1,7 @@
 /**
- * Browser draft persistence is deliberately small and temporary: drafts are
- * scoped to this browser, expire after two weeks, and are erased on sign-out.
- * Once a capture is saved, its durable copy lives on the server.
+ * Browser draft persistence is deliberately small: drafts are scoped to this
+ * browser, expire after two weeks, and are erased on sign-out. Once a capture
+ * is saved, its durable copy lives on the server.
  */
 const MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000
 const DRAFT_PREFIX = 'datum-draft:'
@@ -13,23 +13,25 @@ interface StoredDraft {
   updatedAt: number
 }
 
-function parseDraft(raw: string | null): string {
-  if (!raw) return ''
+function isDraftKey(key: string): boolean {
+  return key.startsWith(DRAFT_PREFIX) || key === FOUNDATION_TEXT_KEY || key === FOUNDATION_TITLE_KEY
+}
+
+function parseDraft(raw: string | null): StoredDraft | null {
+  if (!raw) return null
   try {
     const value = JSON.parse(raw) as Partial<StoredDraft>
-    if (typeof value.text !== 'string') return ''
-    if (typeof value.updatedAt === 'number' && Date.now() - value.updatedAt > MAX_AGE_MS) {
-      return ''
-    }
-    return value.text
+    if (typeof value.text !== 'string' || typeof value.updatedAt !== 'number') return null
+    if (Date.now() - value.updatedAt > MAX_AGE_MS) return null
+    return { text: value.text, updatedAt: value.updatedAt }
   } catch {
-    return raw
+    return null
   }
 }
 
 export function readDraft(key: string): string {
-  const text = parseDraft(localStorage.getItem(key))
-  if (text) return text
+  const draft = parseDraft(localStorage.getItem(key))
+  if (draft) return draft.text
   localStorage.removeItem(key)
   return ''
 }
@@ -60,40 +62,16 @@ export const foundationDraftKeys = {
 } as const
 
 export function clearBrowserDrafts(): void {
-  const keys: string[] = []
-  for (let index = 0; index < localStorage.length; index += 1) {
+  for (let index = localStorage.length - 1; index >= 0; index -= 1) {
     const key = localStorage.key(index)
-    if (
-      key &&
-      (key.startsWith(DRAFT_PREFIX) || key === FOUNDATION_TEXT_KEY || key === FOUNDATION_TITLE_KEY)
-    ) {
-      keys.push(key)
-    }
+    if (key && isDraftKey(key)) localStorage.removeItem(key)
   }
-  for (const key of keys) localStorage.removeItem(key)
 }
 
 export function pruneExpiredDrafts(): void {
-  const stale: string[] = []
-  for (let index = 0; index < localStorage.length; index += 1) {
+  for (let index = localStorage.length - 1; index >= 0; index -= 1) {
     const key = localStorage.key(index)
-    if (!key) continue
-    if (
-      !key.startsWith(DRAFT_PREFIX) &&
-      key !== FOUNDATION_TEXT_KEY &&
-      key !== FOUNDATION_TITLE_KEY
-    )
-      continue
-    const raw = localStorage.getItem(key)
-    if (!raw) continue
-    try {
-      const value = JSON.parse(raw) as Partial<StoredDraft>
-      if (typeof value.updatedAt !== 'number' || Date.now() - value.updatedAt > MAX_AGE_MS) {
-        stale.push(key)
-      }
-    } catch {
-      // Legacy plain-text drafts are adopted by the next read.
-    }
+    if (!key || !isDraftKey(key)) continue
+    if (!parseDraft(localStorage.getItem(key))) localStorage.removeItem(key)
   }
-  for (const key of stale) localStorage.removeItem(key)
 }
