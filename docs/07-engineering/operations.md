@@ -107,9 +107,10 @@ migrations and the `pg_trgm` extension (trusted in standard PostgreSQL).
 - writes `SHA256SUMS`.
 
 Restore is destructive and requires typing `RESTORE`. `scripts/restore.sh <backup> [database-url]
-[artifact-root]` verifies checksums, rejects an artifact archive with absolute or parent-traversal
-paths, restores PostgreSQL with `--clean --if-exists`, and extracts the artifact archive into the
-target artifact directory (stripping the archived top-level directory).
+[artifact-root]` verifies checksums, validates both archives before changing anything, rejects an
+artifact archive with absolute or parent-traversal paths, refuses an unsafe artifact root or a
+still-running host process, restores PostgreSQL with `--clean --if-exists`, and extracts the artifact
+archive into the target artifact directory (stripping the archived top-level directory).
 
 ```bash
 scripts/backup.sh
@@ -122,21 +123,21 @@ scripts/restore.sh ~/backups/datum/datum-20261205T015956Z \
   /tmp/datum-restore-artifacts
 ```
 
-A restore rehearsal should verify row counts, login, one object with evidence, search after reindex,
-and a ledger/task query. The implementation was exercised this way against an isolated database.
+Stop the application before a host restore: it must not write while the database and artifacts are
+replaced. A restore rehearsal should verify row counts, login, one object with evidence, search after
+reindex, and a ledger/task query. The implementation was exercised this way against an isolated
+database.
 
-For compose, dump the database from the container and copy artifacts out of the running app:
+For compose, the same script and layout work against the running stack:
 
 ```bash
-STAMP=$(date -u +%Y%m%dT%H%M%SZ)
-mkdir -p "backups/$STAMP"
-docker compose exec -T postgres pg_dump -U datum -d datum -Fc > "backups/$STAMP/datum.dump"
-docker compose cp datum:/app/data/artifacts "backups/$STAMP/artifacts"
-sha256sum "backups/$STAMP/datum.dump" > "backups/$STAMP/SHA256SUMS"
+scripts/backup.sh --compose
+scripts/restore.sh ~/backups/datum/datum-20261205T015956Z --compose
 ```
 
-Restore with `pg_restore -U datum -d datum --clean --if-exists` through
-`docker compose exec -T postgres`, and copy the artifact tree back while the app is stopped.
+`--compose` dumps from the `postgres` service and archives `/app/data/artifacts` from the `datum`
+service. Restore stops the app, replaces the database through the `postgres` service, replaces the
+artifact volume's contents as the unprivileged `node` user and starts the app again.
 
 ### Retention and deletion
 
