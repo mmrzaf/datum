@@ -161,7 +161,7 @@ is already clear.
 
 Clarifications are stored immediately with the source and are deduplicated within a thread. They never
 block the capture, navigation or later captures. The owner can choose a candidate, answer in free
-text, dismiss the question, or return to it later from Decisions. An answer is stored as a new
+text, dismiss the question, or return to it later from the Inbox. An answer is stored as a new
 observation in the same thread, linked to the original source, and interpreted with that context.
 This preserves provenance and avoids rewriting the original.
 
@@ -185,8 +185,12 @@ modifications. Implemented integration policy:
 - While the safe subset is being applied, approval and rejection are rejected as temporarily
   conflicting, so a fast click cannot duplicate the automatic write.
 
-The owner can edit or reject proposals, remove unresolved mentions, create or dismiss suggested
-definitions, answer or dismiss questions, or leave the source unclassified. Reprocessing preserves
+The owner can edit or reject proposals, correct them in plain language (the proposal is revised in
+place and the correction counts as evidence), remove unresolved mentions, create or dismiss
+suggested definitions inline, answer or dismiss questions, or leave the source unclassified.
+Only structurally broken items block approval; unresolved mentions and suggested definitions are
+left out unless the owner acts on them. An answer to a question revises the proposal it was asked
+about; it never becomes a new capture or a new finding. Reprocessing preserves
 earlier interpretations; it does not overwrite canonical claims automatically.
 
 ## Failure and lifecycle

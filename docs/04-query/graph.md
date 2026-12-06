@@ -35,9 +35,20 @@ Graph traversal follows **positive** relation existence only. With `includeNegat
 `GRAPH_POSITIVE_ONLY` warning states that negative assertions remain available in object claims and
 query evidence but are not turned into graph facts.
 
-The implemented engine is a bounded per-level SQL traversal. Planned but unimplemented operations
-(such as arbitrary path enumeration, shortest-path explanations, pinning/hiding nodes and saved graph
-positions) are not exposed in the UI or described as available.
+The implemented engine is a bounded per-level SQL traversal. Not implemented: arbitrary path enumeration, hiding nodes and saved graph positions.
+
+## Analysis (`@datum/graph`)
+
+Everything the picture and the assistant say about structure comes from one package, built on
+graphology over the traversal result: importance (PageRank), bridges (betweenness), groups
+(Louvain), separate pieces and shortest routes. Two-party relations are lines (parallel ones merge
+into a stronger tie), many-way relations keep a joint, and the owner is set aside, because
+everything is connected to them. Ties carry two weights: _strength_ (relation count) for ranking and
+grouping, _length_ (a joint counts half) for routes and betweenness. Results are deterministic
+(sorted insertion, seeded Louvain). Routes go around the owner when they can; a route that exists
+only through the owner is flagged, since it explains little. These are structural measures, not
+claims about friendship or causality. The assistant reaches them through `knowledge_traverse`
+(overview) and `knowledge_path`.
 
 ## Graph result
 

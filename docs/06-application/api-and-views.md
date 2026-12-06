@@ -112,17 +112,17 @@ Saved views have no typed parameters or stored catalog binding in this release. 
 
 ## UI integration
 
-The Brief is a primary rail destination. The dossier and provenance dialog live inside the object
-lens; the calendar link lives in Settings. None of these projections introduce a second source of
+The brief endpoint feeds Home's coming-up list. The summary tab and provenance dialog live inside the object
+sheet and page; the calendar link lives in Settings. None of these projections introduce a second source of
 truth: they read canonical summaries and evidence.
 
-The primary surfaces are `/` (Desk), `/explore`, `/objects/:id`, `/views`, `/review`, `/graph`,
-`/timeline`, `/ontology` and `/settings`. `/search` redirects to `/explore` with the same search
-parameters so old links remain valid. The Explore inspector and the object lens both use the same
-object-detail contract. A capture can carry `threadId` and `contextObjectIds`; the trail exposes the
+The surfaces are `/` (Home), `/explore`, `/objects/:id`, `/inbox`, `/imports/:id`, `/views`,
+`/ontology` and `/settings`. Any page accepts `?o=<id>` to open the object sheet and `?ask=` to run
+an inline question on Home. The object sheet and the object page use the same object-detail
+contract. A capture can carry `threadId` and `contextObjectIds`; Home shows the
 resulting state without requiring a separate review workflow. A foundation run is a different,
 explicitly requested workflow: one source, many bounded section checkpoints and one consolidated
-review. Its proposals carry `ingestionRunId` so Decisions can link back to the narrative rather than
+review. Its proposals carry `ingestionRunId` so the Inbox can link back to the narrative rather than
 showing one card per section.
 
 Use TanStack Router for focused IDs and shareable local routes and TanStack Query for cache/invalidation. Projection tables are rendered by the web app from the query result contract. API responses and client caches follow the same authorization boundary. On change set commit invalidate affected objects/views based on returned dependency keys or conservative scope invalidation. Do not keep independent mutable copies of domain state in components. Separate ephemeral UI state (layout, filters, selection) from canonical records. Query result cursors, scope and catalog version remain tied to the request. Avoid shared CDN caching of personal records.

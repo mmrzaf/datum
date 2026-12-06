@@ -89,13 +89,13 @@ the host gateway so a host-run Ollama can be reached from the container.
 ### Releases and images
 
 Pushing a tag `vX.Y.Z` whose version matches `package.json` runs the release workflow. It publishes
-`ghcr.io/mmrzaf/datum:X.Y.Z` and, for stable releases, the `X.Y`, `X`, `sha-...` and `latest` tags,
+`ghcr.io/<owner>/datum:X.Y.Z` and, for stable releases, the `X.Y`, `X`, `sha-...` and `latest` tags,
 then creates a GitHub Release. The release also carries `datum-X.Y.Z-image.tar.gz`, its SHA-256
 checksum, the matching `compose.yaml` and `.env.example`. The archive is the same image saved with
 `docker save`; `docker load` restores the exact tag compose expects for an offline install.
 
 The GHCR package must be public for anonymous pulls. Verify
-`docker pull ghcr.io/mmrzaf/datum:X.Y.Z` on the deployment host before relying on it. `latest` is
+`docker pull ghcr.io/<owner>/datum:X.Y.Z` on the deployment host before relying on it. `latest` is
 published for convenience but is never a deployment version; `DATUM_VERSION` is explicit on purpose.
 
 ### Upgrade

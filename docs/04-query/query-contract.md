@@ -2,9 +2,9 @@
 
 **Status: implemented v1.** The authoritative schemas are in
 `packages/contracts/src/query.ts` and `packages/contracts/src/epistemic.ts`; the compiler is
-`packages/query/src/compiler.ts`. `GET /api/query/schema` and the `knowledge_query` AI tool derive
-their JSON Schema from the same Zod contract. Examples in this document are executable shapes, not a
-separate pseudo-language.
+`packages/query/src/compiler.ts` (with `compile-expression.ts` and `sql-fragments.ts`).
+`GET /api/query/schema` and the `knowledge_query` AI tool derive their JSON Schema from the same
+Zod contract. Examples in this document are executable shapes, not a separate pseudo-language.
 
 ## Execution model
 

@@ -37,15 +37,15 @@ release. Unchecked items are not claimed as passed.
 
 ## Query, graph and retrieval acceptance
 
-| Criterion                                                                                | Status                  | Evidence                                                                                                    |
-| ---------------------------------------------------------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------- |
-| One query contract for UI, SDK and Ask                                                   | Passed                  | Shared AST/schema; server, SDK and Ask use the same query service.                                          |
-| Exact selection, joins, filters, subtype inclusion, temporal/epistemic scope, pagination | Passed                  | Query integration tests, distinct binding sets, aggregate multiplicity and cursor fixes.                    |
-| Exact outstanding obligations with incompleteness/currency handling                      | Passed                  | Finance integration tests, including multi-currency and unknown principal.                                  |
-| Lexical/semantic discovery plus exact filtering                                          | Passed                  | FTS/trigram search tests, embedding ranking and shared-snapshot candidate lookup.                           |
-| Bounded role-aware traversal with cycle safety and no invented pairwise edges            | Passed                  | Graph integration test asserts relation hubs, bounds and edge/node consistency.                             |
-| Graph, table, timeline and object views over the same records                            | Passed                  | E2E graph/timeline/object plus saved views.                                                                 |
-| Ask discovers catalog, queries and explains with evidence; no writes/arbitrary SQL       | Implemented and bounded | Read-only tool loop; real-model extraction is evaluated separately, answer quality remains model-dependent. |
+| Criterion                                                                                | Status                  | Evidence                                                                                                                                            |
+| ---------------------------------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| One query contract for UI, SDK and Ask                                                   | Passed                  | Shared AST/schema; server, SDK and Ask use the same query service.                                                                                  |
+| Exact selection, joins, filters, subtype inclusion, temporal/epistemic scope, pagination | Passed                  | Query integration tests, distinct binding sets, aggregate multiplicity and cursor fixes.                                                            |
+| Exact outstanding obligations with incompleteness/currency handling                      | Passed                  | Finance integration tests, including multi-currency and unknown principal.                                                                          |
+| Lexical/semantic discovery plus exact filtering                                          | Passed                  | FTS/trigram search tests, embedding ranking and shared-snapshot candidate lookup.                                                                   |
+| Bounded role-aware traversal with cycle safety and no invented pairwise edges            | Passed                  | Graph integration test asserts relation hubs, bounds and edge/node consistency.                                                                     |
+| Graph, table, timeline and object views over the same records                            | Passed                  | E2E graph/timeline/object plus saved views.                                                                                                         |
+| Ask discovers catalog, queries and explains with evidence; no arbitrary SQL              | Implemented and bounded | Bounded tool loop; writes only through the validated note/finding path for write-scoped sessions (ADR-047); answer quality remains model-dependent. |
 
 ## Reliability and engineering acceptance
 
