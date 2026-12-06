@@ -490,6 +490,27 @@ const relationTypes: DefinitionSeed[] = [
     aliases: ['friend'],
   }),
   defineRelationType({
+    key: 'core.partnership',
+    label: 'Partnership',
+    description:
+      'A romantic or intimate relationship between two people, such as a partner, girlfriend or boyfriend. It does not imply cohabitation, exclusivity or any legal status unless stated; marriage kinship belongs in core.family.',
+    roles: {
+      person: { label: 'Person', accepts: ['core.person'], cardinality: 'one' },
+      partner: { label: 'Partner', accepts: ['core.person'], cardinality: 'one' },
+    },
+    properties: { 'core.description': { optional: true } },
+    symmetric: true,
+    temporal: true,
+    aliases: [
+      'partner',
+      'girlfriend',
+      'boyfriend',
+      'dating',
+      'romantic relationship',
+      'intimate relationship',
+    ],
+  }),
+  defineRelationType({
     key: 'core.education',
     label: 'Education',
     description:
@@ -870,6 +891,7 @@ export const CORE_KEYS = {
   knows: 'core.knows',
   family: 'core.family',
   friendship: 'core.friendship',
+  partnership: 'core.partnership',
   education: 'core.education',
   residence: 'core.residence',
   employment: 'core.employment',

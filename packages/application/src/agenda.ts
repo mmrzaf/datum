@@ -73,8 +73,8 @@ export async function agendaItems(
     items.push({
       kind: 'obligation',
       id: row.obligationId,
-      label: row.obligationLabel,
-      detail: `Obligation · ${amount}`,
+      label: `${row.debtor.label} owes ${row.creditor.label}`,
+      detail: amount,
       dueDate: row.dueDate,
       overdue: row.dueDate < today,
     })

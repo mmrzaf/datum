@@ -143,7 +143,7 @@ describe('brief, resurfacing, calendar, provenance and dossier', () => {
 
   it('shows revisions, evidence and competing claims for one assertion', async () => {
     const captured = await captureSource(world.context, {
-      text: 'Acme is based in Berlin and has a small team.',
+      text: 'Acme is based in Oslo and has a small team.',
       sourceKind: 'capture',
       interpret: false,
       idempotencyKey: 'insight-provenance-source',
@@ -156,7 +156,7 @@ describe('brief, resurfacing, calendar, provenance and dossier', () => {
           kind: 'recordProperty',
           subjectId: acme,
           propertyKey: 'core.description',
-          value: { kind: 'text', value: 'Based in Berlin' },
+          value: { kind: 'text', value: 'Based in Oslo' },
           basis: 'stated',
           status: 'accepted',
           modality: 'actual',
@@ -164,7 +164,7 @@ describe('brief, resurfacing, calendar, provenance and dossier', () => {
           evidence: [
             {
               sourceRevisionId: captured.sourceRevisionId,
-              excerpt: 'Acme is based in Berlin',
+              excerpt: 'Acme is based in Oslo',
             },
           ],
         },
@@ -202,7 +202,7 @@ describe('brief, resurfacing, calendar, provenance and dossier', () => {
     const provenance = await provenanceForAssertion(world.context, assertionId)
     expect(provenance).not.toBeNull()
     expect(provenance?.revisions).toHaveLength(1)
-    expect(provenance?.revisions[0]?.evidence[0]?.excerpt).toBe('Acme is based in Berlin')
+    expect(provenance?.revisions[0]?.evidence[0]?.excerpt).toBe('Acme is based in Oslo')
     expect(provenance?.revisions[0]?.evidence[0]?.sourceTitle).toBeTruthy()
     expect(provenance?.conflicts).toHaveLength(1)
     expect(provenance?.conflicts[0]?.display).toBe('Based in Munich')
