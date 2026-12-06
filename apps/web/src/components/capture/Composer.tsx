@@ -1,10 +1,9 @@
-import type { CaptureResponse } from '@datum/contracts'
-import { ArrowUp, Check, Paperclip, Sparkles, X } from 'lucide-react'
+import { type CaptureResponse, LONG_TEXT_CHARACTERS } from '@datum/contracts'
+import { Paperclip, Sparkles, X } from 'lucide-react'
 import * as React from 'react'
 import { toast } from 'sonner'
-import { queryClient } from '../../lib/api'
 import { composerDraftKey, readDraft, removeDraft, writeDraft } from '../../lib/drafts'
-import { queryKeys, useCapture, useSession, useStatus, useUploadArtifact } from '../../lib/hooks'
+import { useCapture, useSession, useStatus, useUploadArtifact } from '../../lib/hooks'
 import { cn, modelStatus, newIdempotencyKey } from '../../lib/utils'
 import { Button, Spinner } from '../ui'
 
@@ -19,11 +18,19 @@ interface ComposerProps {
   initialText?: string
   autoFocus?: boolean
   compact?: boolean
-  submitLabel?: string
   onSaved?: (response: CaptureResponse, text: string) => void
   onAsk?: (text: string) => void
   onCancel?: () => void
+  onTextChange?: (text: string) => void
   className?: string
+}
+
+const TEXT_FILE = /\.(txt|md|markdown|csv|json)$/i
+const MAX_ATTACHMENTS = 5
+
+function looksLikeQuestion(text: string): boolean {
+  const trimmed = text.trim()
+  return trimmed.length < 400 && trimmed.endsWith('?')
 }
 
 export const Composer = React.forwardRef<HTMLTextAreaElement, ComposerProps>(function Composer(
@@ -33,10 +40,10 @@ export const Composer = React.forwardRef<HTMLTextAreaElement, ComposerProps>(fun
     initialText = '',
     autoFocus,
     compact,
-    submitLabel,
     onSaved,
     onAsk,
     onCancel,
+    onTextChange,
     className,
   },
   forwardedRef,
@@ -49,10 +56,11 @@ export const Composer = React.forwardRef<HTMLTextAreaElement, ComposerProps>(fun
   const [text, setText] = React.useState(
     () => initialText || readDraft(composerDraftKey(contextObject?.id, initialThreadId)),
   )
+  const [title, setTitle] = React.useState<string | undefined>()
   const [attachments, setAttachments] = React.useState<
     Array<{ id: string; filename: string; size: number }>
   >([])
-  const [justSaved, setJustSaved] = React.useState<CaptureResponse | null>(null)
+  const [dragging, setDragging] = React.useState(false)
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null)
   const fileRef = React.useRef<HTMLInputElement>(null)
   const idempotency = React.useRef<{ signature: string; key: string } | null>(null)
@@ -70,6 +78,10 @@ export const Composer = React.forwardRef<HTMLTextAreaElement, ComposerProps>(fun
   }, [initialText])
 
   React.useEffect(() => {
+    onTextChange?.(text)
+  }, [text, onTextChange])
+
+  React.useEffect(() => {
     const timer = setTimeout(() => {
       writeDraft(composerDraftKey(contextObject?.id, threadId), text)
     }, 250)
@@ -81,87 +93,100 @@ export const Composer = React.forwardRef<HTMLTextAreaElement, ComposerProps>(fun
     const element = textareaRef.current
     if (!element) return
     element.style.height = 'auto'
-    const max = compact ? 260 : 440
+    const max = compact ? 280 : 460
     element.style.height = `${Math.min(element.scrollHeight, max)}px`
   }, [text, compact])
 
-  React.useEffect(() => {
-    if (!justSaved) return
-    const timer = setTimeout(() => setJustSaved(null), 4_000)
-    return () => clearTimeout(timer)
-  }, [justSaved])
-
   const model = modelStatus(status.data?.ai)
   const pending = capture.isPending || upload.isPending
-  const canSubmit = !!text.trim() && !pending
+  const hasContent = !!text.trim()
+  const asksFirst = !!onAsk && model.ready && looksLikeQuestion(text)
+  const long = text.length >= LONG_TEXT_CHARACTERS
 
-  const submit = React.useCallback(
-    (event?: React.FormEvent) => {
-      event?.preventDefault()
-      const trimmed = text.trim()
-      if (!trimmed || pending) return
-      const signature = JSON.stringify({
-        text: trimmed,
-        attachments: attachments.map((attachment) => attachment.id),
-        context: contextObject?.id ?? null,
-        thread: threadId,
-      })
-      const idempotencyKey =
-        idempotency.current?.signature === signature ? idempotency.current.key : newIdempotencyKey()
-      idempotency.current = { signature, key: idempotencyKey }
-      setJustSaved(null)
-      capture.mutate(
-        {
-          idempotencyKey,
-          body: {
-            text: trimmed,
-            sourceKind: 'capture',
-            interpret: true,
-            clientTimezone:
-              session.data?.user?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
-            ...(attachments.length ? { attachmentIds: attachments.map((item) => item.id) } : {}),
-            ...(contextObject ? { contextObjectIds: [contextObject.id] } : {}),
-            ...(threadId ? { threadId } : {}),
-          },
+  const submit = React.useCallback(() => {
+    const trimmed = text.trim()
+    if (!trimmed || pending) return
+    const signature = JSON.stringify({
+      text: trimmed,
+      attachments: attachments.map((attachment) => attachment.id),
+      context: contextObject?.id ?? null,
+      thread: threadId,
+    })
+    const idempotencyKey =
+      idempotency.current?.signature === signature ? idempotency.current.key : newIdempotencyKey()
+    idempotency.current = { signature, key: idempotencyKey }
+    capture.mutate(
+      {
+        idempotencyKey,
+        body: {
+          text: trimmed,
+          sourceKind: 'capture',
+          interpret: true,
+          ...(title ? { title } : {}),
+          clientTimezone:
+            session.data?.user?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+          ...(attachments.length ? { attachmentIds: attachments.map((item) => item.id) } : {}),
+          ...(contextObject ? { contextObjectIds: [contextObject.id] } : {}),
+          ...(threadId ? { threadId } : {}),
         },
-        {
-          onSuccess: (response) => {
-            idempotency.current = null
-            removeDraft(composerDraftKey(contextObject?.id, threadId))
-            setText('')
-            setAttachments([])
-            setThreadId(null)
-            setJustSaved(response)
-            void queryClient.invalidateQueries({ queryKey: queryKeys.trail })
-            void queryClient.invalidateQueries({ queryKey: queryKeys.sources })
-            onSaved?.(response, trimmed)
-            textareaRef.current?.focus()
-          },
-          onError: (error) => {
-            toast.error('The original was not saved', {
-              description: error.message,
-              duration: 8_000,
+      },
+      {
+        onSuccess: (response) => {
+          idempotency.current = null
+          removeDraft(composerDraftKey(contextObject?.id, threadId))
+          setText('')
+          setTitle(undefined)
+          setAttachments([])
+          setThreadId(null)
+          onSaved?.(response, trimmed)
+          textareaRef.current?.focus()
+        },
+        onError: (error) => {
+          toast.error('Not saved', { description: error.message, duration: 8_000 })
+        },
+      },
+    )
+  }, [
+    attachments,
+    capture,
+    contextObject,
+    onSaved,
+    pending,
+    session.data?.user?.timezone,
+    text,
+    threadId,
+    title,
+  ])
+
+  const ask = () => {
+    if (!hasContent || pending || !onAsk) return
+    onAsk(text.trim())
+  }
+
+  const addFiles = async (incoming: File[]) => {
+    for (const file of incoming) {
+      if (TEXT_FILE.test(file.name) || file.type.startsWith('text/')) {
+        try {
+          const content = await file.text()
+          if (content.length > 1_000_000) {
+            toast.error('That file is too long', {
+              description: 'Text files up to 1,000,000 characters can be saved in one go.',
             })
-          },
-        },
-      )
-    },
-    [
-      attachments,
-      capture,
-      contextObject,
-      onSaved,
-      pending,
-      session.data?.user?.timezone,
-      text,
-      threadId,
-    ],
-  )
-
-  const onFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const files = [...(event.target.files ?? [])].slice(0, 5 - attachments.length)
-    event.target.value = ''
-    for (const file of files) {
+            continue
+          }
+          setText((current) => (current.trim() ? `${current.trimEnd()}\n\n${content}` : content))
+          if (!title) setTitle(file.name.replace(/\.[^.]+$/, ''))
+        } catch (error) {
+          toast.error('That file could not be read', {
+            description: error instanceof Error ? error.message : String(error),
+          })
+        }
+        continue
+      }
+      if (attachments.length >= MAX_ATTACHMENTS) {
+        toast.error(`You can attach up to ${MAX_ATTACHMENTS} files`)
+        break
+      }
       try {
         const uploaded = await upload.mutateAsync(file)
         setAttachments((current) => [
@@ -176,47 +201,71 @@ export const Composer = React.forwardRef<HTMLTextAreaElement, ComposerProps>(fun
     }
   }
 
-  const ask = () => {
-    if (!canSubmit || !onAsk) return
-    onAsk(text.trim())
-  }
+  const askButton = (
+    <Button
+      type="button"
+      size="sm"
+      variant={asksFirst ? 'primary' : 'ghost'}
+      onClick={ask}
+      disabled={!hasContent || pending || !model.ready}
+      title={model.ready ? undefined : model.text}
+    >
+      <Sparkles className="h-3.5 w-3.5" />
+      Ask
+    </Button>
+  )
 
   return (
     <form
-      onSubmit={submit}
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (asksFirst) ask()
+        else submit()
+      }}
+      onDragOver={(event) => {
+        if (event.dataTransfer.types.includes('Files')) {
+          event.preventDefault()
+          setDragging(true)
+        }
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(event) => {
+        if (!event.dataTransfer.files.length) return
+        event.preventDefault()
+        setDragging(false)
+        void addFiles([...event.dataTransfer.files])
+      }}
       className={cn(
-        'group/composer relative border border-line bg-panel-raised transition-colors focus-within:border-line-strong',
-        compact ? 'rounded-lg' : 'rounded-xl',
+        'leaf relative shadow-sm transition-shadow focus-within:border-line-strong focus-within:shadow-md',
+        dragging && 'border-accent ring-2 ring-accent/20',
         className,
       )}
     >
       {contextObject ? (
-        <div className="flex items-center gap-2 border-b border-line px-4 py-2 text-[11px] text-muted">
-          <Sparkles className="h-3 w-3 text-brass" />
-          <span>Adding to</span>
+        <div className="flex items-center gap-2 border-b border-line px-4 py-2.5 text-sm text-muted">
+          <span>About</span>
           <span className="font-medium text-ink">{contextObject.label}</span>
           {onCancel ? (
             <button
               type="button"
               onClick={onCancel}
-              className="ml-auto rounded p-0.5 text-faint hover:text-ink"
-              aria-label="Stop adding to this object"
+              className="ml-auto rounded p-1 text-faint hover:text-ink"
+              aria-label="Remove context"
             >
-              <X className="h-3 w-3" />
+              <X className="h-3.5 w-3.5" />
             </button>
           ) : null}
         </div>
       ) : null}
       {threadId && !contextObject ? (
-        <div className="flex items-center gap-2 border-b border-line px-4 py-2 text-[11px] text-muted">
-          <span className="h-1 w-1 rounded-full bg-brass" />
-          <span>Continuing this thought</span>
+        <div className="flex items-center gap-2 border-b border-line px-4 py-2.5 text-sm text-muted">
+          <span>Adding to an earlier note</span>
           <button
             type="button"
             onClick={() => setThreadId(null)}
-            className="ml-auto text-[11px] text-faint hover:text-ink"
+            className="ml-auto text-sm text-accent hover:underline"
           >
-            End thread
+            Start a new note
           </button>
         </div>
       ) : null}
@@ -231,31 +280,45 @@ export const Composer = React.forwardRef<HTMLTextAreaElement, ComposerProps>(fun
         onKeyDown={(event) => {
           if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
             event.preventDefault()
-            submit()
+            if (asksFirst) ask()
+            else submit()
           }
         }}
-        // biome-ignore lint/a11y/noAutofocus: the capture instrument is the primary action
+        // biome-ignore lint/a11y/noAutofocus: writing is the primary action on this surface
         autoFocus={autoFocus}
         rows={compact ? 3 : 4}
-        aria-label={contextObject ? `Add information to ${contextObject.label}` : 'Capture'}
+        aria-label={contextObject ? `Note about ${contextObject.label}` : 'Write or ask anything'}
         placeholder={
           contextObject
             ? `What should Datum know about ${contextObject.label}?`
-            : 'Tell Datum anything. A sentence, a tangle of thoughts, a correction, a question for later.'
+            : 'Write anything, or ask a question…'
         }
         className={cn(
-          'block w-full resize-none border-0 bg-transparent px-4 pt-4 text-ink outline-none placeholder:text-faint sm:px-5',
+          'block w-full resize-none border-0 bg-transparent px-5 pt-4 text-ink outline-none placeholder:text-faint',
           compact
-            ? 'min-h-[92px] text-[14px] leading-[1.65]'
-            : 'min-h-[132px] text-[16px] leading-[1.7] sm:text-[16.5px]',
+            ? 'min-h-[96px] text-base leading-relaxed'
+            : 'min-h-[128px] text-lg leading-[1.6]',
         )}
       />
-      {attachments.length ? (
-        <div className="flex flex-wrap gap-1.5 px-4 pb-2 sm:px-5">
+      {title || attachments.length ? (
+        <div className="flex flex-wrap gap-1.5 px-5 pb-2">
+          {title ? (
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-panel-sunken px-2 py-1 text-xs text-ink-soft">
+              {title}
+              <button
+                type="button"
+                onClick={() => setTitle(undefined)}
+                className="text-faint hover:text-danger"
+                aria-label="Remove title"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          ) : null}
           {attachments.map((file) => (
             <span
               key={file.id}
-              className="inline-flex items-center gap-1.5 rounded border border-line bg-panel-sunken px-2 py-1 text-[11px] text-ink-soft"
+              className="inline-flex items-center gap-1.5 rounded-md bg-panel-sunken px-2 py-1 text-xs text-ink-soft"
             >
               <Paperclip className="h-3 w-3 text-faint" />
               <span className="max-w-44 truncate">{file.filename}</span>
@@ -273,94 +336,58 @@ export const Composer = React.forwardRef<HTMLTextAreaElement, ComposerProps>(fun
           ))}
         </div>
       ) : null}
-      <div className="flex flex-wrap items-center gap-1 border-t border-line px-2.5 py-2">
-        <input ref={fileRef} type="file" multiple className="hidden" onChange={onFile} />
-        <button
+      <div className="flex items-center gap-1 px-3 pb-3 pt-1">
+        <input
+          ref={fileRef}
+          type="file"
+          multiple
+          className="hidden"
+          onChange={(event) => {
+            const files = [...(event.target.files ?? [])]
+            event.target.value = ''
+            void addFiles(files)
+          }}
+        />
+        <Button
           type="button"
+          size="sm"
+          variant="ghost"
           onClick={() => fileRef.current?.click()}
-          disabled={upload.isPending || attachments.length >= 5}
+          disabled={upload.isPending}
           aria-label="Attach a file"
-          className="inline-flex h-7 items-center gap-1.5 rounded px-2 text-[11.5px] text-muted transition-colors hover:bg-panel-sunken hover:text-ink disabled:opacity-40"
+          className="text-muted"
         >
           {upload.isPending ? (
-            <Spinner className="h-3 w-3" />
+            <Spinner className="h-3.5 w-3.5" />
           ) : (
-            <Paperclip className="h-3.5 w-3.5" />
+            <Paperclip className="h-4 w-4" />
           )}
           <span className="hidden sm:inline">Attach</span>
-        </button>
-        <span className="hidden items-center gap-1.5 pl-1 text-[10.5px] text-faint sm:flex">
-          <span
-            className={cn(
-              'h-1 w-1 rounded-full',
-              model.tone === 'success'
-                ? 'bg-success'
-                : model.tone === 'warning'
-                  ? 'bg-warning'
-                  : 'bg-faint',
-            )}
-          />
-          Stored first · {model.text}
-        </span>
-        {text.length > 1_500 ? (
-          <span className="ml-2 font-mono text-[10px] text-faint">
-            {text.length.toLocaleString()}
-          </span>
-        ) : null}
-        <div className="ml-auto flex items-center gap-1">
-          {onAsk ? (
-            <button
-              type="button"
-              onClick={ask}
-              disabled={!canSubmit || !model.ready}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12px] text-muted transition-colors hover:bg-panel-sunken hover:text-ink disabled:pointer-events-none disabled:opacity-35"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              Ask
-            </button>
+        </Button>
+        <p className="ml-1 hidden min-w-0 truncate text-xs text-muted md:block">
+          {long
+            ? 'Long text is saved whole, then read in sections.'
+            : hasContent
+              ? `${asksFirst ? 'Ask' : 'Save'}: Ctrl or ⌘ + Enter`
+              : 'Drop a text file here to import it.'}
+        </p>
+        <div className="ml-auto flex items-center gap-1.5">
+          {onAsk && !asksFirst ? askButton : null}
+          {asksFirst ? (
+            <Button type="button" size="sm" variant="ghost" onClick={submit} disabled={pending}>
+              Save
+            </Button>
           ) : null}
-          <Button
-            type="submit"
-            variant="primary"
-            size="sm"
-            disabled={!canSubmit}
-            className="rounded-md"
-          >
-            {capture.isPending ? (
-              <Spinner className="border-accent-ink/40 border-t-accent-ink" />
-            ) : null}
-            {submitLabel ?? 'Save'}
-            {!capture.isPending && !compact ? <ArrowUp className="h-3.5 w-3.5" /> : null}
-          </Button>
+          {asksFirst ? askButton : null}
+          {!asksFirst ? (
+            <Button type="submit" variant="primary" size="sm" disabled={!hasContent || pending}>
+              {capture.isPending ? (
+                <Spinner className="h-3.5 w-3.5 border-accent-ink/40 border-t-accent-ink" />
+              ) : null}
+              Save
+            </Button>
+          ) : null}
         </div>
-      </div>
-      <div className="flex min-h-5 items-center justify-between gap-3 px-4 pb-1.5 text-[10px] text-faint">
-        <span>
-          {justSaved
-            ? justSaved.interpretation === 'foundation'
-              ? 'Saved. Reading as one connected narrative.'
-              : justSaved.interpretation === 'queued'
-                ? 'Saved. Reading in the background.'
-                : justSaved.interpretation === 'disabled'
-                  ? (justSaved.notice ?? 'Saved. Interpretation is off.')
-                  : 'Saved.'
-            : text.trim()
-              ? '⌘ ↵ to save'
-              : 'Draft kept on this device.'}
-        </span>
-        {justSaved?.foundationRunId ? (
-          <a
-            href={`/foundation/${justSaved.foundationRunId}`}
-            className="text-brass underline-offset-2 hover:underline"
-          >
-            View reading
-          </a>
-        ) : null}
-        {justSaved ? (
-          <span className="inline-flex items-center gap-1 text-success">
-            <Check className="h-3 w-3" /> Durable
-          </span>
-        ) : null}
       </div>
     </form>
   )
