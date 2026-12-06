@@ -524,6 +524,19 @@ test('captures comfortably from a phone-sized screen', async ({ page }) => {
   await expect(page.getByText('A note written on a phone.').first()).toBeVisible()
 })
 
+test('keeps a failed session check separate from sign-out and recovers', async ({ page }) => {
+  test.setTimeout(30_000)
+  await ensureSignedIn(page)
+  await page.route('**/api/session', (route) => route.abort())
+  await page.reload()
+  await expect(page.getByRole('heading', { name: "Datum can't be reached" })).toBeVisible({
+    timeout: 15_000,
+  })
+  await page.unroute('**/api/session')
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('heading', { name: /Darius/ })).toBeVisible({ timeout: 15_000 })
+})
+
 test('has no serious accessibility violations on the main surfaces', async ({ page }) => {
   await ensureSignedIn(page)
   for (const path of ['/', '/explore', '/foundation', '/views', '/review', '/settings']) {

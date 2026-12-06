@@ -17,7 +17,7 @@ import { pruneExpiredDrafts } from '../../lib/drafts'
 import { useClarifications, useReview, useSession, useStatus } from '../../lib/hooks'
 import { cn, initials } from '../../lib/utils'
 import { QuickCapture } from '../capture/QuickCapture'
-import { Spinner } from '../ui'
+import { Button, Spinner } from '../ui'
 import { CommandPalette } from './CommandPalette'
 
 const NAV = [
@@ -270,16 +270,35 @@ export function AppShell({ children }: { children?: React.ReactNode }): React.Re
   }, [mobileOpen])
 
   React.useEffect(() => {
-    if (session.isLoading) return
+    if (session.isLoading || (session.isError && !session.data)) return
     if (!session.data?.authenticated) {
       void navigate({ to: session.data?.needsSetup ? '/setup' : '/login', replace: true })
     }
-  }, [session.data, session.isLoading, navigate])
+  }, [session.data, session.isLoading, session.isError, navigate])
 
   if (session.isLoading) {
     return (
       <div className="flex h-full items-center justify-center bg-canvas">
         <Spinner className="h-5 w-5" />
+      </div>
+    )
+  }
+
+  if (session.isError && !session.data) {
+    return (
+      <div className="flex h-full min-h-screen flex-col items-center justify-center gap-3 bg-canvas px-6 text-center">
+        <h1 className="display text-[22px] text-ink">Datum can't be reached</h1>
+        <p className="max-w-sm text-[13px] text-muted">
+          Your session is untouched. The server may be restarting or busy; this is not a sign-out.
+        </p>
+        <Button
+          variant="secondary"
+          onClick={() => void session.refetch()}
+          disabled={session.isFetching}
+        >
+          {session.isFetching ? <Spinner className="h-3.5 w-3.5" /> : null}
+          {session.isFetching ? 'Trying…' : 'Try again'}
+        </Button>
       </div>
     )
   }

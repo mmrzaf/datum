@@ -46,6 +46,9 @@ export function useSession() {
     queryKey: queryKeys.session,
     queryFn: () => api.session(),
     staleTime: 30_000,
+    // A restart or a dropped connection must not leave the shell on its error
+    // screen until the owner reloads by hand.
+    refetchInterval: (query) => (query.state.status === 'error' ? 10_000 : false),
   })
 }
 
