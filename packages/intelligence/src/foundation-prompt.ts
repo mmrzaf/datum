@@ -1,5 +1,5 @@
 import type { ExtractionContext } from './context'
-import { extractionOutputShape, extractionValueGuide } from './extraction'
+import { extractionOutputShape, extractionValueGuide } from './extraction-prompt'
 import type { FoundationBriefView } from './foundation-plan'
 
 export interface FoundationDirectoryEntry {
