@@ -21,6 +21,7 @@ Fastify HTTP routes are thin adapters around application services. The React SPA
 | Graph             | bounded role-aware traversal with scope, limits and truncation                                                   |
 | Ontology          | discover, describe, propose, approve, map and revise definitions                                                 |
 | Saved views       | create/edit/delete saved query/config, run through the shared query service                                      |
+| Writing           | build one bounded owner dossier, generate a Markdown article from a prompt, optionally save it as a source       |
 | Data management   | export, import dry-run, deletion preview/commit, operational status, job list/retry/cancel                       |
 
 Define runtime request/response schemas in `contracts`, not route-specific duplicate DTOs. Use discriminated outcomes for expected errors. Server sets actor/owner, time, permissions and correlation IDs. Mutations include idempotency key and expected revisions where needed. Queries carry budgets and stable scope. Streaming AI output uses an explicit event contract (text delta, tool progress, structured result, review required, completion, safe error) with cancellation. No model-specific protocol in public core contracts.
@@ -66,6 +67,21 @@ identities after seven. These are prompts to look, not canonical states.
 Provenance returns the current statement, every assertion revision with its qualifiers, the evidence
 attached to each revision and any competing current property claims. The dossier is scoped to one
 object and only reads existing canonical records.
+
+### Writing endpoints
+
+| Method and path             | Purpose                                                            |
+| --------------------------- | ------------------------------------------------------------------ |
+| `GET /api/writing/dossier`  | Bounded whole-knowledge context built from accepted canonical data |
+| `POST /api/writing/article` | Generate a Markdown article from a prompt and the owner dossier    |
+
+The dossier is one readable context document: identity, people, organizations, projects, places,
+relations, accepted facts, recent source titles, and completed Foundation briefs and section
+summaries. It is bounded and may truncate; it is never written back as knowledge. The article route
+uses the configured model and requires a write-scoped session or token. The generated Markdown is not
+canonical knowledge; `save: true` preserves it as an uninterpreted document source. The same dossier
+is available to the internal conversation as `knowledge_dossier` and to the read-only MCP server as
+`datum_dossier`.
 
 ### Calendar feed
 

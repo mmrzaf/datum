@@ -39,7 +39,7 @@ the top bar keeps the logo, search, inbox and account, and a bottom tab bar offe
 | **Imports** (`/imports/:id`)     | Progress and results of a long text being read.                                                     |
 | **Saved views** (`/views`)       | Saved type-scoped lists that can be shown as table, graph or timeline.                              |
 | **Types** (`/ontology`)          | The kinds of things, connections and details Datum knows, with their versions.                      |
-| **Settings** (`/settings`)       | General, Model and search, Access, Data, System. Diagnostics live only under System.                |
+| **Settings** (`/settings`)       | General, Model and search, Writing, Access, Data, System. Diagnostics live only under System.       |
 
 The overlay state is in the URL (`?o=` for the sheet, `?ask=` for an inline question on Home), so
 every view can be shared, reloaded and reached with the back button.

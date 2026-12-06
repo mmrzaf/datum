@@ -22,10 +22,11 @@ and a PostgreSQL-backed durable job queue. No cloud service is required.
   is stored as a later observation in the same thread, and an unanswered question never blocks
   capture, navigation or later information.
 - **Bring a life's context in.** Foundation accepts one long, unstructured narrative — a biography,
-  journals, notes or research — and preserves the complete original before reading it. It orients
-  itself to the whole document, reads bounded sections in order with earlier identities and
-  conclusions, and reconciles names, chronology and disagreement across the narrative. A long
-  ordinary capture is routed into the same reader automatically.
+  journals, notes or research — and preserves the complete original before reading it. It gives
+  every section the whole document map, the summaries of completed sections and identities already
+  established elsewhere, then runs a review-only whole-document synthesis for relations that span
+  sections. It reconciles names, chronology and disagreement across the narrative. A long ordinary
+  capture is routed into the same reader automatically.
 - **Model meaning, not just text.** Create entities and role-based relations directly, or let a model
   propose them. A runtime ontology of entity types, relation types and properties
   with stable keys and immutable revisions. Relations have named roles, so n-ary facts are real
@@ -43,6 +44,10 @@ and a PostgreSQL-backed durable job queue. No cloud service is required.
   and quiet items worth reopening. It can also be subscribed to as a read-only ICS calendar feed.
   Entity dossiers gather open promises, money, related tasks and recent sources; any property claim
   can be opened as a provenance walk through revisions, evidence and competing claims.
+- **Write from what Datum knows.** Settings builds one bounded owner dossier from accepted entities,
+  relations, facts, sources and Foundation narratives, then asks the configured model for a Markdown
+  article from your prompt. The article is not canonical knowledge; saving it keeps an uninterpreted
+  source. The same dossier is a read-only conversation and MCP context tool.
 - **Keep it yours.** Portable ZIP export/import, PostgreSQL and artifact backups, API tokens, a
   source-only packaging command, and no telemetry. A read-only MCP server exposes the same query
   capabilities without capture or write tools.
@@ -62,7 +67,7 @@ One application with no sidebar:
   types and questions.
 - Long texts are read in resumable sections (`/imports/:id`); saving one needs no special step.
 - **Saved views**, **Types** and **System status** live in the account menu; **Settings** holds
-  owner defaults, model, tokens, export/import and diagnostics.
+  owner defaults, model, writing, tokens, export/import and diagnostics.
 
 A model is optional. When configured, capture is still stored first; safe, owner-stated material can
 be recorded automatically, the remainder waits for judgment, and a concise question can be left for
@@ -112,7 +117,7 @@ app to loopback only. Tagged releases are published to `ghcr.io/<owner>/datum`.
 ```bash
 cp .env.example .env
 # Required changes in .env:
-#   DATUM_VERSION=1.1.0
+#   DATUM_VERSION=1.1.1
 #   POSTGRES_PASSWORD=<long, URL-safe password>
 #   APP_ORIGIN=https://datum.example.org   (or http://127.0.0.1:3000 for local use)
 #   COOKIE_SECURE=true                     (when served over TLS)
@@ -132,8 +137,8 @@ For an offline installation, download the image archive and checksum from the ma
 release, verify the archive, load it, then start compose:
 
 ```bash
-sha256sum -c datum-1.1.0-image.tar.gz.sha256
-docker load < datum-1.1.0-image.tar.gz
+sha256sum -c datum-1.1.1-image.tar.gz.sha256
+docker load < datum-1.1.1-image.tar.gz
 docker compose up -d
 ```
 
