@@ -248,10 +248,21 @@ function StateLine({ entry }: { entry: TrailEntry }): React.ReactElement {
   if (entry.state === 'understood') {
     const phrase =
       applied || countPhrase(proposal?.claimCount ?? 0, proposal?.relationCount ?? 0, 0)
+    const notes = proposal?.warningCount ?? 0
     return (
-      <span className="inline-flex items-center gap-1.5 text-muted">
+      <span className="inline-flex flex-wrap items-center gap-1.5 text-muted">
         <Check className="h-3.5 w-3.5 text-success" />
         {phrase ? `${phrase} recorded.` : 'Understood. The original remains the record.'}
+        {notes > 0 && proposal ? (
+          <Link
+            to="/review"
+            search={{ proposal: proposal.id }}
+            className="inline-flex items-center gap-0.5 text-brass hover:underline"
+          >
+            {notes} model {notes === 1 ? 'note' : 'notes'}
+            <ArrowUpRight className="h-3 w-3" />
+          </Link>
+        ) : null}
       </span>
     )
   }

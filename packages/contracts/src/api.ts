@@ -154,6 +154,7 @@ export interface TrailEntry {
     unresolvedCount: number
     requiresReview: boolean
     reviewReasons: string[]
+    warningCount: number
     autoApplied: { entities: number; relations: number; claims: number } | null
   } | null
   clarifications: ClarificationView[]

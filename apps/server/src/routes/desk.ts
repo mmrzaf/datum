@@ -137,6 +137,7 @@ export function registerDeskRoutes(app: FastifyInstance, services: ServerService
         relations?: unknown[]
         claims?: unknown[]
         unresolved?: unknown[]
+        warnings?: unknown[]
       } | null
       const review = parseJson(row.review) as {
         requiresReview?: boolean
@@ -158,6 +159,7 @@ export function registerDeskRoutes(app: FastifyInstance, services: ServerService
             unresolvedCount: extraction?.unresolved?.length ?? 0,
             requiresReview: review?.requiresReview ?? row.proposal_status === 'pending',
             reviewReasons: Array.isArray(review?.reasons) ? review?.reasons : [],
+            warningCount: Array.isArray(extraction?.warnings) ? extraction.warnings.length : 0,
             autoApplied: auto
               ? {
                   entities: Number(auto.entities ?? 0),
