@@ -80,22 +80,22 @@ export const EXTRACTION_CORPUS: ExtractionCorpusCase[] = [
   },
   {
     name: 'hypothetical move',
-    source: 'I might move to Berlin next year if the project succeeds.',
+    source: 'I might move to Oslo next year if the project succeeds.',
     extraction: {
       ...base,
-      summary: 'A possible move to Berlin.',
-      entities: [{ tempId: 'berlin', label: 'Berlin', types: ['core.place'], confidence: 0.8 }],
+      summary: 'A possible move to Oslo.',
+      entities: [{ tempId: 'oslo', label: 'Oslo', types: ['core.place'], confidence: 0.8 }],
       relations: [],
       claims: [
         {
           subject: { kind: 'me' },
           property: 'core.note',
-          value: { kind: 'text', value: 'move to Berlin' },
+          value: { kind: 'text', value: 'move to Oslo' },
           basis: 'stated',
           modality: 'hypothetical',
           polarity: 'positive',
           confidence: 0.8,
-          evidence: [{ quote: 'might move to Berlin', relation: 'supports' }],
+          evidence: [{ quote: 'might move to Oslo', relation: 'supports' }],
         },
       ],
     },

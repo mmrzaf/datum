@@ -1,4 +1,5 @@
 export * from './compiler'
+export { decodeCursor, encodeCursor } from './cursor'
 export * from './graph'
 export * from './scope'
 export * from './search'

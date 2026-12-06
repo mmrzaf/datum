@@ -309,10 +309,10 @@ await new Promise<void>((resolve) => fake.listen(3210, '127.0.0.1', resolve))
 const config: AppConfig = {
   nodeEnv: 'test',
   databaseUrl: baseUrl,
-  appOrigin: 'http://localhost:5173',
+  appOrigin: `http://localhost:${process.env.E2E_WEB_PORT ?? 5173}`,
   host: '127.0.0.1',
-  port: 3001,
-  timezone: 'Europe/Berlin',
+  port: Number(process.env.E2E_API_PORT ?? 3001),
+  timezone: 'UTC',
   locale: 'en',
   baseCurrency: 'EUR',
   artifactRoot: '/tmp/datum-e2e-artifacts',
@@ -341,4 +341,4 @@ const config: AppConfig = {
 }
 const { app } = await buildApp(config)
 await app.listen({ host: config.host, port: config.port })
-app.log.warn('E2E API listening on 3001')
+app.log.warn(`E2E API listening on ${config.port}`)

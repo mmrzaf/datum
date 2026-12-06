@@ -19,7 +19,7 @@ function Section({
   return (
     <section>
       <div className="flex items-baseline justify-between gap-2 border-b border-line pb-2">
-        <h3 className="eyebrow">{title}</h3>
+        <h3 className="section-title">{title}</h3>
         {action}
       </div>
       <div className="mt-2">{children}</div>
@@ -49,7 +49,7 @@ export function DossierPanel({
       <div className="surface">
         <EmptyState
           icon={<FileText className="h-6 w-6" />}
-          title="The dossier could not be read"
+          title="Couldn’t load this"
           description={dossier.error?.message ?? 'Try again in a moment.'}
         />
       </div>
@@ -61,17 +61,17 @@ export function DossierPanel({
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
       <div className="space-y-7">
-        <p className="text-[12.5px] leading-relaxed text-muted">
+        <p className="text-sm leading-relaxed text-muted">
           {open
             ? `${open} open item${open === 1 ? '' : 's'} connect to this identity.`
             : 'No open promises, money or related tasks touch this identity.'}
         </p>
 
         <Section
-          title="Open promises"
+          title="Promises"
           action={
             data.commitments.length ? (
-              <span className="font-mono text-[10px] text-faint">{data.commitments.length}</span>
+              <span className="font-mono text-xs text-faint">{data.commitments.length}</span>
             ) : null
           }
         >
@@ -86,10 +86,10 @@ export function DossierPanel({
                 >
                   <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-faint" />
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[12.5px] text-ink-soft group-hover:text-ink">
+                    <span className="block text-sm text-ink-soft group-hover:text-ink">
                       {commitment.action ?? commitment.label}
                     </span>
-                    <span className="mt-0.5 block text-[10.5px] text-faint">
+                    <span className="mt-0.5 block text-xs text-faint">
                       {commitment.committer.id === objectId
                         ? `You promised ${commitment.beneficiary.label}`
                         : `Promised by ${commitment.committer.label}`}
@@ -102,7 +102,7 @@ export function DossierPanel({
               ))}
             </div>
           ) : (
-            <p className="text-[12px] text-faint">No open promises.</p>
+            <p className="text-sm text-faint">No open promises.</p>
           )}
         </Section>
 
@@ -118,10 +118,10 @@ export function DossierPanel({
                 >
                   <Banknote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-faint" />
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[12.5px] text-ink-soft group-hover:text-ink">
+                    <span className="block text-sm text-ink-soft group-hover:text-ink">
                       {obligation.obligationLabel}
                     </span>
-                    <span className="mt-0.5 block text-[10.5px] text-faint">
+                    <span className="mt-0.5 block text-xs text-faint">
                       {obligation.balance !== null
                         ? `${obligation.balance} ${obligation.currency} remaining`
                         : obligation.principal !== null
@@ -135,11 +135,11 @@ export function DossierPanel({
               ))}
             </div>
           ) : (
-            <p className="text-[12px] text-faint">No open obligations.</p>
+            <p className="text-sm text-faint">No open payments.</p>
           )}
         </Section>
 
-        <Section title="Related tasks">
+        <Section title="Tasks">
           {data.tasks.length ? (
             <div className="divide-y divide-line">
               {data.tasks.map((task) => (
@@ -151,10 +151,10 @@ export function DossierPanel({
                 >
                   <ListTodo className="mt-0.5 h-3.5 w-3.5 shrink-0 text-faint" />
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[12.5px] text-ink-soft group-hover:text-ink">
+                    <span className="block text-sm text-ink-soft group-hover:text-ink">
                       {task.action ?? task.label}
                     </span>
-                    <span className="mt-0.5 block text-[10.5px] text-faint">
+                    <span className="mt-0.5 block text-xs text-faint">
                       {task.dueDate ? `due ${formatDate(task.dueDate)}` : 'no deadline'}
                       {task.overdue ? ' · overdue' : ''}
                     </span>
@@ -164,11 +164,11 @@ export function DossierPanel({
               ))}
             </div>
           ) : (
-            <p className="text-[12px] text-faint">No related tasks.</p>
+            <p className="text-sm text-faint">No related tasks.</p>
           )}
         </Section>
 
-        <Section title="Recent sources">
+        <Section title="Mentioned in">
           {data.recentSources.length ? (
             <div className="divide-y divide-line">
               {data.recentSources.map((source) => (
@@ -179,37 +179,35 @@ export function DossierPanel({
                   className="group block py-2.5"
                 >
                   <span className="flex items-baseline justify-between gap-3">
-                    <span className="text-[12.5px] text-ink-soft group-hover:text-brass">
+                    <span className="text-sm text-ink-soft group-hover:text-accent">
                       {source.title}
                     </span>
-                    <span className="shrink-0 text-[10px] text-faint">
+                    <span className="shrink-0 text-xs text-faint">
                       {formatDate(source.createdAt)}
                     </span>
                   </span>
                   {source.excerpt ? (
-                    <span className="mt-0.5 line-clamp-2 block text-[11px] text-muted">
-                      {source.excerpt}
-                    </span>
+                    <span className="mt-0.5 line-clamp-2 text-xs text-muted">{source.excerpt}</span>
                   ) : null}
                 </Link>
               ))}
             </div>
           ) : (
-            <p className="text-[12px] text-faint">No captures mention this identity yet.</p>
+            <p className="text-sm text-faint">Not mentioned in any note yet.</p>
           )}
         </Section>
       </div>
 
       <aside className="space-y-6">
         <div className="surface p-4">
-          <div className="eyebrow">At a glance</div>
-          <dl className="mt-2 space-y-1.5 text-[11.5px]">
+          <div className="section-title">Summary</div>
+          <dl className="mt-2 space-y-1.5 text-xs">
             <div className="flex justify-between">
               <dt className="text-muted">Promises</dt>
               <dd className="font-mono text-ink-soft">{data.commitments.length}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-muted">Obligations</dt>
+              <dt className="text-muted">Payments</dt>
               <dd className="font-mono text-ink-soft">{data.obligations.length}</dd>
             </div>
             <div className="flex justify-between">
@@ -217,7 +215,7 @@ export function DossierPanel({
               <dd className="font-mono text-ink-soft">{data.tasks.length}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-muted">Evidence sources</dt>
+              <dt className="text-muted">Sources</dt>
               <dd className="font-mono text-ink-soft">{data.recentSources.length}</dd>
             </div>
           </dl>
@@ -225,8 +223,12 @@ export function DossierPanel({
 
         <div className="surface p-4">
           <div className="flex items-center justify-between gap-2">
-            <div className="eyebrow">Connections</div>
-            <Link to="/graph" className="text-[10.5px] text-brass hover:underline">
+            <div className="section-title">Connections</div>
+            <Link
+              to="/explore"
+              search={{ view: 'graph' }}
+              className="text-xs text-accent hover:underline"
+            >
               Graph <ArrowUpRight className="inline h-3 w-3" />
             </Link>
           </div>
@@ -237,20 +239,18 @@ export function DossierPanel({
                 relation={relation}
               />
             ))}
-            {!relations.length ? (
-              <p className="text-[11.5px] text-faint">No role-based connections yet.</p>
-            ) : null}
+            {!relations.length ? <p className="text-xs text-faint">No connections yet.</p> : null}
           </div>
         </div>
 
         <div className="surface p-4">
-          <div className="eyebrow">Recent changes</div>
+          <div className="section-title">Recent changes</div>
           {history.length ? (
             <div className="mt-2 space-y-2">
               {history.slice(0, 6).map((entry) => (
                 <div key={`${entry.changesetId}-${entry.kind}-${entry.seq}`}>
-                  <div className="text-[11.5px] text-ink-soft">{entry.summary}</div>
-                  <div className="flex items-center gap-1.5 text-[10px] text-faint">
+                  <div className="text-xs text-ink-soft">{entry.summary}</div>
+                  <div className="flex items-center gap-1.5 text-xs text-faint">
                     <CalendarClock className="h-2.5 w-2.5" />
                     {formatDateTime(entry.at)}
                   </div>
@@ -258,7 +258,7 @@ export function DossierPanel({
               ))}
             </div>
           ) : (
-            <p className="mt-2 text-[11.5px] text-faint">No recorded changes.</p>
+            <p className="mt-2 text-xs text-faint">No changes yet.</p>
           )}
         </div>
       </aside>

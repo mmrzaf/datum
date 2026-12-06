@@ -1,9 +1,39 @@
 # Release report
 
-**Release:** Datum 1.0.0  
-**Date:** 2026-12-05  
-**Repository:** `/home/darius/dev/datum`  
-**Repository state:** Git repository, `develop` branch.
+**Current release:** Datum 1.1.0. The sections below the 1.1.0 summary describe 1.0.0 and are kept
+as the record of that release; surface names in them (Desk, Perspectives, Decisions) are the 1.0.0
+names.
+
+## 1.1.0
+
+No schema or export-format change since 1.0.0: `packages/database` and `apps/server/src/archive.ts`
+are identical to the `v1.0.0` tag, so a 1.0.0 database and archive work unchanged.
+
+**Interface.** Home is one writing box with the conversation inline; Explore shows the same results as
+list, graph or timeline; the Inbox holds only decisions; an object opens as a side sheet over any
+page. On a phone a bottom bar offers Home, Write and Explore. The graph has a redesigned toolbar, a
+name margin so labels are never clipped, and a side panel as tall as the canvas. The owner appears as
+"You" everywhere. See [Interaction design](../06-application/ux.md).
+
+**Graph and conversation.** `@datum/graph` (graphology) defines what a graph response means and
+computes importance, groups and shortest paths for both the graph view and the assistant
+(ADR-046). The conversation can save notes and settle pending findings for the owner (ADR-047).
+
+**Fixes.** A note whose only result was a question for the owner was dropped instead of kept as an
+open question; it is now stored. The code was reorganised into smaller modules with the public
+package exports unchanged; one lazy route broke in the process and `lazyPage` now checks export
+names at compile time.
+
+| Check (1.1.0 working tree)    | Result                                                               |
+| ----------------------------- | -------------------------------------------------------------------- |
+| `pnpm typecheck`, `pnpm lint` | Passed (315 files, no fixes needed).                                 |
+| `pnpm test`                   | **201 passed** in 29 files (unit and PostgreSQL integration).        |
+| `pnpm test:e2e`               | **27 passed** in Chromium.                                           |
+| `pnpm build`                  | Web, server and CLI built.                                           |
+| `pnpm audit --prod`           | No known vulnerabilities.                                            |
+| Browser sweep                 | Every page at three widths: no console errors, no sideways overflow. |
+
+# 1.0.0 record
 
 ## What shipped
 
@@ -276,7 +306,7 @@ Playwright workflows including transient session recovery, the production build,
 
 Five owner-facing surfaces were added without introducing a second source of truth:
 
-1. **Brief** (`/brief`). A deterministic daily or weekly reading assembled from the existing task,
+1. **Brief** (the _Today_ section of Home, from `/api/brief`). A deterministic daily or weekly reading assembled from the existing task,
    commitment, finance, review, source and conflict summaries. It shows due and overdue work,
    pending interpretations, conflicts, open questions, unclassified identities, recent captures and
    a quiet "Worth revisiting" list. It never calls a model.

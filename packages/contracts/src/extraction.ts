@@ -94,6 +94,17 @@ export const suggestedDefinitionSchema = z.object({
   description: z.string().max(5_000),
   parentKeys: z.array(definitionKeySchema).max(10).optional(),
   valueKinds: z.array(z.string()).max(10).optional(),
+  /** For a relation type: who or what takes part, so it can be added without hand-writing roles. */
+  roles: z
+    .array(
+      z.object({
+        key: z.string().regex(/^[a-z][a-zA-Z0-9_]*$/),
+        label: z.string().trim().min(1).max(120),
+        accepts: z.array(definitionKeySchema).max(20).optional(),
+      }),
+    )
+    .max(8)
+    .optional(),
   rationale: z.string().max(2_000).optional(),
 })
 export type SuggestedDefinition = z.infer<typeof suggestedDefinitionSchema>
@@ -172,4 +183,53 @@ export interface ProposalPreview {
   warnings: string[]
   suggestedDefinitions: SuggestedDefinition[]
   review: ExtractionReview
+}
+
+type SuggestedRole = NonNullable<SuggestedDefinition['roles']>[number]
+
+const humanizeKey = (key: string): string =>
+  key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (letter) => letter.toUpperCase())
+
+/** Roles the model gave, or else the ones the proposal's own connection already uses. */
+export function suggestedRoles(
+  suggestion: SuggestedDefinition,
+  extraction?: ExtractionResult,
+): SuggestedRole[] {
+  if (suggestion.roles?.length) return suggestion.roles
+  const used = extraction?.relations.find((relation) => relation.type === suggestion.key)
+  return used ? Object.keys(used.roles).map((key) => ({ key, label: humanizeKey(key) })) : []
+}
+
+/** True when a suggestion can be created without asking who plays which role. */
+export function canCreateSuggestion(
+  suggestion: SuggestedDefinition,
+  extraction?: ExtractionResult,
+): boolean {
+  return suggestion.kind !== 'relation_type' || suggestedRoles(suggestion, extraction).length > 0
+}
+
+/** The definition body to create for a suggested type. One implementation for UI and agent. */
+export function suggestedDefinitionBody(
+  suggestion: SuggestedDefinition,
+  extraction?: ExtractionResult,
+): unknown {
+  if (suggestion.kind === 'property') {
+    return { valueKinds: suggestion.valueKinds ?? ['text'], cardinality: 'one' }
+  }
+  if (suggestion.kind === 'relation_type') {
+    return {
+      parents: suggestion.parentKeys ?? [],
+      roles: Object.fromEntries(
+        suggestedRoles(suggestion, extraction).map((role) => [
+          role.key,
+          {
+            label: role.label,
+            cardinality: 'one',
+            ...(role.accepts?.length ? { accepts: role.accepts } : {}),
+          },
+        ]),
+      ),
+    }
+  }
+  return { parents: suggestion.parentKeys ?? [], abstract: false }
 }

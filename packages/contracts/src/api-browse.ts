@@ -1,0 +1,185 @@
+import { z } from 'zod'
+import type { ObjectSummary } from './api-object'
+import { queryScopeSchema } from './epistemic'
+import type { DefinitionKind } from './ontology'
+import { type QueryResult, semanticQuerySchema } from './query'
+
+export interface BrowseType {
+  key: string
+  id: string
+  label: string
+  description: string
+  kind: DefinitionKind
+  count: number
+}
+
+export interface BrowseResponse {
+  types: BrowseType[]
+  uncategorizedEntities: number
+  totals: {
+    entities: number
+    relations: number
+    definitions: number
+    sources: number
+    assertions: number
+  }
+}
+
+export const queryRequestSchema = z.object({
+  query: semanticQuerySchema,
+})
+
+export type QueryRequest = z.infer<typeof queryRequestSchema>
+
+export type QueryResponse = QueryResult
+
+export const searchRequestSchema = z.object({
+  query: z.string().min(1).max(500),
+  mode: z.enum(['lexical', 'semantic', 'hybrid']).default('hybrid'),
+  types: z.array(z.string()).max(30).optional(),
+  kinds: z
+    .array(z.enum(['entity', 'source', 'definition']))
+    .max(3)
+    .optional(),
+  limit: z.number().int().min(1).max(100).default(30),
+})
+
+export type SearchRequest = z.input<typeof searchRequestSchema>
+
+export interface SearchHit {
+  id: string
+  kind: 'entity' | 'source' | 'definition'
+  label: string
+  subtitle: string
+  typeKeys: string[]
+  snippet: string
+  score: number
+  matchedFields: string[]
+  sourceId?: string
+  semantic: boolean
+}
+
+export interface SearchResponse {
+  hits: SearchHit[]
+  metadata: {
+    mode: string
+    semanticUsed: boolean
+    candidates: number
+    truncated: boolean
+    indexFreshness: 'current' | 'stale' | 'unavailable'
+    executionMs: number
+  }
+  warnings: Array<{ code: string; message: string }>
+}
+
+export const graphRequestSchema = z.object({
+  from: z.array(z.uuid()).min(1).max(50),
+  depth: z.number().int().min(1).max(5).default(1),
+  relationTypes: z.array(z.string()).max(40).optional(),
+  scope: queryScopeSchema.optional(),
+  limits: z
+    .object({
+      nodes: z.number().int().min(1).max(300).default(120),
+      relations: z.number().int().min(1).max(500).default(240),
+    })
+    .optional(),
+})
+
+export type GraphRequest = z.input<typeof graphRequestSchema>
+
+export interface GraphNode {
+  id: string
+  kind: 'entity' | 'relation' | 'assertion' | 'definition' | 'source' | 'proposition'
+  label: string
+  typeKeys: string[]
+  typeLabels: string[]
+  relationTypeKey?: string
+  isFocus: boolean
+  degree: number
+}
+
+export interface GraphEdge {
+  id: string
+  from: string
+  to: string
+  relationId: string
+  roleKey: string
+  roleLabel: string
+}
+
+export interface GraphResponse {
+  nodes: GraphNode[]
+  edges: GraphEdge[]
+  focus: string[]
+  truncated: boolean
+  truncationReason?: string
+  limits: { nodes: number; relations: number }
+  depth: number
+  scope: {
+    validFrom: string
+    validTo: string
+    knownAtSeq: number
+    knownAt: string
+    current: boolean
+    assertions: string
+    includeRetracted: boolean
+    modality: string[] | 'any'
+    includeUnknownValidity: boolean
+    includeNegative: boolean
+  }
+  incompleteRelations: Array<{ relationId: string; missingRoles: string[] }>
+  warnings: Array<{ code: string; message: string }>
+}
+
+export const timelineScopeSchema = queryScopeSchema.pick({
+  knownAt: true,
+  assertions: true,
+  includeRetracted: true,
+  modality: true,
+  includeUnknownValidity: true,
+  includeNegative: true,
+})
+
+export const timelineRequestSchema = z.object({
+  mode: z.enum(['occurrence', 'validity', 'recorded', 'target']).default('occurrence'),
+  from: z.string().optional(),
+  to: z.string().optional(),
+  typeKeys: z.array(z.string()).max(40).optional(),
+  objectIds: z.array(z.uuid()).max(500).optional(),
+  limit: z.number().int().min(1).max(500).default(100),
+  scope: timelineScopeSchema.optional(),
+})
+
+export type TimelineRequest = z.input<typeof timelineRequestSchema>
+
+export interface TimelineItem {
+  id: string
+  object: ObjectSummary
+  date: string
+  endDate?: string
+  precision: string
+  approximate: boolean
+  mode: string
+  title: string
+  detail?: string
+  basis?: string
+  status?: string
+}
+
+export interface TimelineResponse {
+  items: TimelineItem[]
+  truncated: boolean
+  mode: string
+  range: { from: string; to: string }
+  scope: {
+    knownAtSeq: number
+    knownAt: string
+    current: boolean
+    assertions: string
+    includeRetracted: boolean
+    modality: string[] | 'any'
+    includeUnknownValidity: boolean
+    includeNegative: boolean
+  }
+  warnings: Array<{ code: string; message: string }>
+}

@@ -19,9 +19,26 @@ All tools call the same authorized application services used by HTTP and the SDK
 | `knowledge_inspect`  | One object, claims, relations, evidence and history summary    | Read   |
 | `knowledge_traverse` | Bounded role-aware graph traversal                             | Read   |
 
-There is no `knowledge_explain` and no proposal tool in this release. The model explains using the
-object IDs and evidence returned by these tools. It has no write, approval, deletion, shell, raw SQL,
-filesystem, arbitrary HTTP or payment tool. Background extraction is a separate application path, not a
+There is no `knowledge_explain`. The model explains using the object IDs and evidence returned by
+these tools. It has no deletion, shell, raw SQL, filesystem, arbitrary HTTP or payment tool.
+
+A session with the `write` scope (the owner's browser session or a write token) also offers these
+tools. They call the same application services as the review screens, so validation, evidence and
+the safe-subset rules are unchanged:
+
+| Tool              | Purpose                                                          | Access |
+| ----------------- | ---------------------------------------------------------------- | ------ |
+| `remember`        | Save what the owner just said as a note and read it              | Write  |
+| `open_items`      | List pending findings and open questions                         | Read   |
+| `fix`             | Correct a pending finding from the owner's instruction           | Write  |
+| `add_type`        | Create a type a pending finding suggested                        | Write  |
+| `accept`          | Add a pending finding when the owner said to or clearly meant it | Write  |
+| `discard`         | Throw a pending finding away; the original note is kept          | Write  |
+| `answer_question` | Answer an open question, which corrects the finding it came from | Write  |
+
+A read-only session is offered none of the write tools. `accept`, `discard` and `add_type` are refused in a turn that has already read notes with a `knowledge_*` tool. See ADR-047 for the decision and its limits.
+
+Background extraction is a separate application path, not a
 conversational tool; it may persist at most three contextual questions, but it cannot act on their
 answers and never blocks the capture. Foundation long-narrative reading is also a separate,
 owner-initiated application path: no conversational tool can start, cancel, resume or approve a run,

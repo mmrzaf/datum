@@ -26,6 +26,7 @@
     "paths": {
       "@datum/contracts": ["./packages/contracts/src/index.ts"],
       "@datum/kernel": ["./packages/kernel/src/index.ts"],
+      "@datum/graph": ["./packages/graph/src/index.ts"],
       "@datum/ontology": ["./packages/ontology/src/index.ts"],
       "@datum/database": ["./packages/database/src/index.ts"],
       "@datum/query": ["./packages/query/src/index.ts"],

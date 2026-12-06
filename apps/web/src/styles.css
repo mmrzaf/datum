@@ -1,68 +1,73 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
-@import "@fontsource-variable/newsreader";
 @import "@fontsource-variable/jetbrains-mono";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --canvas: #f4f0e6;
-  --panel: #faf7f0;
-  --panel-raised: #fdfbf6;
-  --panel-sunken: #eae4d7;
-  --ink: #1c1a16;
-  --ink-soft: #38342d;
-  --muted: #6f685c;
-  --faint: #6c655a;
-  --line: #d9d2c3;
-  --line-strong: #c3b9a7;
-  --accent: #1d493c;
-  --accent-hover: #15382e;
-  --accent-soft: #dfe8e1;
-  --accent-ink: #fbf9f3;
-  --brass: #7d5a2a;
-  --brass-soft: #f0e3ce;
-  --danger: #943b32;
-  --danger-soft: #f6e2df;
-  --success: #2f6b4f;
-  --success-soft: #dcebe2;
-  --warning: #7d5a1a;
-  --warning-soft: #f5ead1;
-  --info: #3f5f78;
-  --info-soft: #e1eaf0;
-  --shadow-sm: 0 1px 1px rgb(29 27 23 / 0.025);
-  --shadow-md: 0 16px 40px -28px rgb(29 27 23 / 0.35), 0 2px 6px rgb(29 27 23 / 0.03);
-  --shadow-lg: 0 32px 80px -40px rgb(29 27 23 / 0.42);
+  --canvas: #f6f6f7;
+  --panel: #ffffff;
+  --panel-raised: #ffffff;
+  --panel-sunken: #efeff1;
+  --ink: #15161a;
+  --ink-soft: #2f3138;
+  --muted: #565963;
+  --faint: #6b6e78;
+  --line: #e3e3e7;
+  --line-strong: #c9cad1;
+  --accent: #3050d8;
+  --accent-hover: #2440b8;
+  --accent-soft: #e9edfd;
+  --accent-ink: #ffffff;
+  --danger: #b3261e;
+  --danger-soft: #fce8e6;
+  --success: #1b7a43;
+  --success-soft: #e0f3e8;
+  --warning: #8a5a00;
+  --warning-soft: #fdf0d2;
+  --info: #1f5f9a;
+  --info-soft: #e1eefa;
+  --viz-1: #3050d8;
+  --viz-2: #0f8b7a;
+  --viz-3: #8b46d8;
+  --viz-4: #d97706;
+  --graph-edge: #b0b3bf;
+  --shadow-sm: 0 1px 2px rgb(20 22 30 / 0.06);
+  --shadow-md: 0 8px 24px -8px rgb(20 22 30 / 0.16), 0 1px 3px rgb(20 22 30 / 0.06);
+  --shadow-lg: 0 24px 64px -16px rgb(20 22 30 / 0.28);
 }
 
 .dark {
-  --canvas: #111310;
-  --panel: #181a16;
-  --panel-raised: #1e211c;
-  --panel-sunken: #0d0f0c;
-  --ink: #eee9dd;
-  --ink-soft: #d6d0c3;
-  --muted: #a39b8d;
-  --faint: #948d81;
-  --line: #30332c;
-  --line-strong: #474a40;
-  --accent: #8fbfa4;
-  --accent-hover: #a7cfb7;
-  --accent-soft: #223a2e;
-  --accent-ink: #10150f;
-  --brass: #d0ab6b;
-  --brass-soft: #362d1d;
-  --danger: #e08a7f;
-  --danger-soft: #3a211e;
-  --success: #8fc9a6;
-  --success-soft: #1e3328;
-  --warning: #d6b06b;
-  --warning-soft: #352b18;
-  --info: #9fc2d8;
-  --info-soft: #1e2c35;
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
-  --shadow-md: 0 14px 34px -20px rgb(0 0 0 / 0.8), 0 2px 6px rgb(0 0 0 / 0.3);
-  --shadow-lg: 0 30px 80px -35px rgb(0 0 0 / 0.9);
+  --canvas: #101113;
+  --panel: #17181b;
+  --panel-raised: #1c1d21;
+  --panel-sunken: #0c0d0f;
+  --ink: #f2f2f4;
+  --ink-soft: #d8d9de;
+  --muted: #a5a7b0;
+  --faint: #91939c;
+  --line: #2a2b31;
+  --line-strong: #43454d;
+  --accent: #8ea3ff;
+  --accent-hover: #a9b9ff;
+  --accent-soft: #1e2542;
+  --accent-ink: #0d1020;
+  --danger: #f2877f;
+  --danger-soft: #3a1f1d;
+  --success: #6fd49a;
+  --success-soft: #16301f;
+  --warning: #e8b850;
+  --warning-soft: #33290f;
+  --info: #8bbfee;
+  --info-soft: #172a3b;
+  --viz-1: #8ea3ff;
+  --viz-2: #4fd1bd;
+  --viz-3: #c39bff;
+  --viz-4: #f2b24d;
+  --graph-edge: #6a6e7d;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-md: 0 8px 24px -8px rgb(0 0 0 / 0.6), 0 1px 3px rgb(0 0 0 / 0.4);
+  --shadow-lg: 0 24px 64px -16px rgb(0 0 0 / 0.8);
 }
 
 @theme inline {
@@ -80,8 +85,6 @@
   --color-accent-hover: var(--accent-hover);
   --color-accent-soft: var(--accent-soft);
   --color-accent-ink: var(--accent-ink);
-  --color-brass: var(--brass);
-  --color-brass-soft: var(--brass-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-success: var(--success);
@@ -91,12 +94,25 @@
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Newsreader Variable", ui-serif, Georgia, serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
-  --radius-sm: 3px;
-  --radius-md: 5px;
-  --radius-lg: 8px;
-  --radius-xl: 12px;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.3;
+  --text-sm: 0.9rem;
+  --text-sm--line-height: 1.45;
+  --text-base: 0.975rem;
+  --text-base--line-height: 1.6;
+  --text-lg: 1.1rem;
+  --text-lg--line-height: 1.45;
+  --text-xl: 1.3rem;
+  --text-xl--line-height: 1.3;
+  --text-2xl: 1.6rem;
+  --text-2xl--line-height: 1.2;
+  --text-3xl: 2rem;
+  --text-3xl--line-height: 1.15;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
   --shadow-sm: var(--shadow-sm);
   --shadow-md: var(--shadow-md);
   --shadow-lg: var(--shadow-lg);
@@ -107,7 +123,7 @@
     border-color: var(--line);
   }
   html {
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    font-feature-settings: "cv11", "ss03";
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
   }
@@ -115,11 +131,11 @@
     background: var(--canvas);
     color: var(--ink);
     font-family: var(--font-sans);
-    font-size: 14px;
-    line-height: 1.55;
+    font-size: 15px;
+    line-height: 1.6;
   }
   ::selection {
-    background: var(--brass-soft);
+    background: var(--accent-soft);
     color: var(--ink);
   }
   h1,
@@ -127,7 +143,8 @@
   h3,
   h4 {
     color: var(--ink);
-    letter-spacing: -0.015em;
+    font-weight: 600;
+    letter-spacing: -0.012em;
   }
   input,
   textarea,
@@ -143,7 +160,7 @@
     text-decoration: none;
   }
   :focus-visible {
-    outline: 2px solid var(--brass);
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
   ::-webkit-scrollbar {
@@ -161,40 +178,36 @@
 }
 
 @layer components {
-  .display {
-    font-family: var(--font-display);
-    font-weight: 480;
-    letter-spacing: -0.02em;
-  }
-  .eyebrow {
-    font-size: 10.5px;
-    font-weight: 600;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--muted);
-  }
   .surface {
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
   }
-  .surface-flat {
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
+  /* A single row of controls that scrolls sideways on a narrow screen instead of wrapping. */
+  .rail {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .rail::-webkit-scrollbar {
+    display: none;
   }
   .leaf {
     background: var(--panel-raised);
     border: 1px solid var(--line);
     border-radius: var(--radius-xl);
   }
-  .hairline {
-    border-color: var(--line);
+  .section-title {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--ink-soft);
   }
   .prose-datum {
     color: var(--ink-soft);
-    font-size: 14px;
-    line-height: 1.68;
+    font-size: 0.975rem;
+    line-height: 1.7;
   }
   .prose-datum p {
     margin: 0.65em 0;
@@ -202,18 +215,17 @@
   .prose-datum h1,
   .prose-datum h2,
   .prose-datum h3 {
-    font-family: var(--font-display);
     margin: 1.2em 0 0.5em;
     line-height: 1.25;
   }
   .prose-datum h1 {
-    font-size: 1.35rem;
+    font-size: 1.3rem;
   }
   .prose-datum h2 {
-    font-size: 1.2rem;
+    font-size: 1.15rem;
   }
   .prose-datum h3 {
-    font-size: 1.05rem;
+    font-size: 1.02rem;
   }
   .prose-datum ul,
   .prose-datum ol {
@@ -230,7 +242,7 @@
     list-style: decimal;
   }
   .prose-datum blockquote {
-    border-left: 2px solid var(--brass);
+    border-left: 3px solid var(--line-strong);
     padding-left: 0.9em;
     color: var(--muted);
     margin: 0.8em 0;
@@ -249,7 +261,7 @@
     overflow-x: auto;
   }
   .prose-datum a {
-    color: var(--brass);
+    color: var(--accent);
     text-decoration: underline;
     text-underline-offset: 3px;
   }
@@ -266,16 +278,16 @@
     text-align: left;
   }
   .prose-datum mark {
-    background: var(--brass-soft);
+    background: var(--warning-soft);
     color: var(--ink);
     padding: 0 0.15em;
     border-radius: 2px;
   }
   .fade-in {
-    animation: fade-in 180ms ease-out both;
+    animation: fade-in 160ms ease-out both;
   }
   .rise-in {
-    animation: rise-in 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation: rise-in 200ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
   }
   .shimmer {
     background: linear-gradient(
@@ -300,11 +312,21 @@
 @keyframes rise-in {
   from {
     opacity: 0;
-    transform: translateY(5px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
   }
 }
 @keyframes shimmer {

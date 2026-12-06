@@ -5,8 +5,8 @@ import type { FastifyInstance } from 'fastify'
 import { sql } from 'kysely'
 import { authenticateCalendarToken, hashToken } from '../auth'
 import { requireWrite } from '../http'
-import type { ServerServices } from '../service'
-import { loadServiceContext } from '../service'
+import type { ServerServices } from '../service-context'
+import { loadServiceContext } from '../service-context'
 
 export function registerCalendarRoutes(app: FastifyInstance, services: ServerServices): void {
   // Calendar clients cannot send an owner session or custom headers, so the

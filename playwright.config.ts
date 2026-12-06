@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
+const webPort = Number(process.env.E2E_WEB_PORT ?? 5173)
+const apiPort = Number(process.env.E2E_API_PORT ?? 3001)
+
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: false,
@@ -8,7 +11,7 @@ export default defineConfig({
   workers: 1,
   reporter: [['list']],
   use: {
-    baseURL: 'http://localhost:5173',
+    baseURL: `http://localhost:${webPort}`,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     viewport: { width: 1440, height: 1000 },
@@ -17,16 +20,17 @@ export default defineConfig({
   webServer: [
     {
       command: 'pnpm exec tsx scripts/e2e-api.ts',
-      url: 'http://127.0.0.1:3001/healthz',
+      url: `http://127.0.0.1:${apiPort}/healthz`,
+      env: { E2E_API_PORT: String(apiPort), E2E_WEB_PORT: String(webPort) },
       reuseExistingServer: false,
       timeout: 120_000,
     },
     {
-      command: 'pnpm exec vite --config apps/web/vite.config.ts',
-      url: 'http://localhost:5173',
+      command: `pnpm exec vite --config apps/web/vite.config.ts --port ${webPort}`,
+      url: `http://localhost:${webPort}`,
       reuseExistingServer: false,
       timeout: 120_000,
-      env: { VITE_API_TARGET: 'http://127.0.0.1:3001' },
+      env: { VITE_API_TARGET: `http://127.0.0.1:${apiPort}` },
     },
   ],
 })

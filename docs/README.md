@@ -17,7 +17,7 @@ The repository contains a tested implementation of the baseline below:
   ontology; runtime definitions with immutable revisions.
 - Durable and threaded capture with attachments and object context, portable clarifications,
   deterministic evidence validation, safe-subset model integration, decisions, and
-  non-autonomous read-only Ask tools. Explicit background work runs on a leased PostgreSQL job
+  a non-autonomous Ask conversation that reads with bounded tools and, for the owner only, saves notes and settles pending findings. Explicit background work runs on a leased PostgreSQL job
   queue with bounded retries and restart recovery.
 - Foundation personal bootstrap: one preserved long narrative, document brief, bounded resumable
   section reading, contextual identity reuse within that narrative, whole-document reconciliation,
@@ -57,7 +57,7 @@ The decision register records the final choices. Known limits are listed in the 
 | Delivery     | [Release report](08-delivery/release-report.md), [Acceptance](08-delivery/acceptance.md), [Roadmap](08-delivery/roadmap.md)                                                                                                                                                                                                                                  | See what shipped, how it was verified and what remains.                      |
 | Contributing | [Contributing guide](../CONTRIBUTING.md), [Security policy](../SECURITY.md)                                                                                                                                                                                                                                                                                  | Set up, verify and submit changes safely.                                    |
 | Decisions    | [Decision register](09-decisions/decisions.md), [Open questions](09-decisions/open-questions.md)                                                                                                                                                                                                                                                             | Keep track of commitments, proposals and unresolved details.                 |
-| Reference    | [Worked scenarios](appendices/scenarios.md), [Glossary](appendices/glossary.md), [Prior art and reading](appendices/references.md), [Original discussion](history/original-discussion.txt)                                                                                                                                                                   | Concrete examples, vocabulary, historical context.                           |
+| Reference    | [Worked scenarios](appendices/scenarios.md), [Glossary](appendices/glossary.md), [Prior art and reading](appendices/references.md)                                                                                                                                                                                                                           | Concrete examples, vocabulary, historical context.                           |
 
 ## Reading order
 

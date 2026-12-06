@@ -1,6 +1,6 @@
 {
   "name": "datum",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
@@ -34,6 +34,7 @@
     "db:reset": "docker compose -f compose.dev.yaml down -v && docker compose -f compose.dev.yaml up -d --wait",
     "build:cli": "pnpm --filter @datum/cli run build",
     "package:source": "bash scripts/package-source.sh",
+    "demo": "tsx scripts/demo.ts",
     "eval:model": "tsx scripts/evaluate-model.ts",
     "audit": "pnpm audit --prod",
     "verify": "pnpm typecheck && pnpm lint && pnpm test && pnpm build",
@@ -45,6 +46,7 @@
     "@datum/application": "workspace:*",
     "@datum/contracts": "workspace:*",
     "@datum/database": "workspace:*",
+    "@datum/graph": "workspace:*",
     "@datum/intelligence": "workspace:*",
     "@datum/kernel": "workspace:*",
     "@datum/ontology": "workspace:*",

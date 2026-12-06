@@ -8,8 +8,9 @@ import { sql } from 'kysely'
 import { z } from 'zod'
 import { applyImport, exportArchive, previewImport } from '../archive'
 import { parseQuery, requireAuth, requireWrite } from '../http'
-import type { ServerServices } from '../service'
-import { afterWrite, cancelDurableJob, loadServiceContext, retryDurableJob } from '../service'
+import type { ServerServices } from '../service-context'
+import { afterWrite, loadServiceContext } from '../service-context'
+import { cancelDurableJob, retryDurableJob } from '../service-jobs'
 
 let probeCache: { at: number; reachable: boolean } = { at: 0, reachable: false }
 let storageProbe: { at: number; writable: boolean } = { at: 0, writable: false }

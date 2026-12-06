@@ -13,9 +13,12 @@ import {
 import { loadCatalog } from '@datum/database'
 import { formatValue } from '@datum/kernel'
 import { sql } from 'kysely'
-import { reviewExtraction } from './extraction'
-import { prepareFoundationProposal, refreshFoundationRunStats } from './foundation'
+import { reviseExtraction } from './extraction'
+import { reviewExtraction } from './extraction-review'
+import { refreshFoundationRunStats } from './foundation-consolidate'
+import { prepareFoundationProposal } from './foundation-identity'
 import { integrateExtraction } from './integrate'
+import type { AiProvider } from './provider'
 
 interface ProposalRow {
   id: string
@@ -63,6 +66,18 @@ async function sourceTextFor(context: ServiceContext, sourceRevisionId: string):
     SELECT content_text FROM source_revisions WHERE id = ${sourceRevisionId}
   `.execute(context.db)
   return rows.rows[0]?.content_text ?? ''
+}
+
+function correctionsOf(row: ProposalRow): string[] {
+  const review = parseJson(row.review) as { corrections?: string[] } | null
+  return review?.corrections ?? []
+}
+
+/** What a quote may be checked against: the original text plus the owner's corrections. */
+async function evidenceTextFor(context: ServiceContext, row: ProposalRow): Promise<string> {
+  const source = await sourceTextFor(context, row.source_revision_id)
+  const corrections = correctionsOf(row)
+  return corrections.length ? `${source}\n\n${corrections.join('\n')}` : source
 }
 
 function reviewOf(row: ProposalRow): { requiresReview: boolean; reasons: string[] } {
@@ -271,7 +286,7 @@ export async function updateProposal(
   const extraction = extractionResultSchema.parse(input.extraction)
   const { review } = await reviewExtraction(
     context,
-    await sourceTextFor(context, row.source_revision_id),
+    await evidenceTextFor(context, row),
     extraction,
   )
   // Keep the first model output once the owner changes the proposal.
@@ -285,6 +300,7 @@ export async function updateProposal(
       review: JSON.stringify({
         requiresReview: review.requiresReview,
         reasons: review.reasons,
+        ...(correctionsOf(row).length ? { corrections: correctionsOf(row) } : {}),
       }),
       ...(input.note ? { note: input.note } : {}),
     })
@@ -296,6 +312,129 @@ export async function updateProposal(
     Object.assign(error, { code: 'CONFLICT' })
     throw error
   }
+  const proposal = await getProposal(context, proposalId)
+  if (!proposal) {
+    const error = new Error('Proposal not found')
+    Object.assign(error, { code: 'NOT_FOUND' })
+    throw error
+  }
+  return proposal
+}
+
+const looseKey = (value: string): string =>
+  value
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+
+/** A suggestion the owner has since created is done, and so is the mention that asked for it. */
+async function withoutCreatedSuggestions(
+  context: ServiceContext,
+  extraction: ExtractionResult,
+): Promise<ExtractionResult> {
+  if (!extraction.suggestedDefinitions.length) return extraction
+  const catalog = await loadCatalog(context.db)
+  const created = extraction.suggestedDefinitions.filter((item) => catalog.byKey.has(item.key))
+  if (!created.length) return extraction
+  const labels = created.map((item) => looseKey(item.label))
+  return {
+    ...extraction,
+    suggestedDefinitions: extraction.suggestedDefinitions.filter(
+      (item) => !catalog.byKey.has(item.key),
+    ),
+    unresolved: extraction.unresolved.filter((item) => {
+      const mention = looseKey(item.mention)
+      return !labels.some((label) => mention.includes(label) || label.includes(mention))
+    }),
+  }
+}
+
+/** Re-checks every open proposal against the current catalog, e.g. after a type is created. */
+export async function revalidatePendingProposals(context: ServiceContext): Promise<void> {
+  const rows = (await loadProposals(context)).filter((row) => row.status === 'pending')
+  for (const row of rows) {
+    if (isAutoApplying(row)) continue
+    const before = extractionResultSchema.parse(parseJson(row.extraction))
+    const extraction = await withoutCreatedSuggestions(context, before)
+    const { review } = await reviewExtraction(
+      context,
+      await evidenceTextFor(context, row),
+      extraction,
+    )
+    await context.db
+      .updateTable('proposals')
+      .set({
+        extraction: JSON.stringify(extraction),
+        diagnostics: JSON.stringify(review.diagnostics),
+        review: JSON.stringify({
+          requiresReview: review.requiresReview,
+          reasons: review.reasons,
+          ...(correctionsOf(row).length ? { corrections: correctionsOf(row) } : {}),
+        }),
+      })
+      .where('id', '=', row.id)
+      .where('status', '=', 'pending')
+      .execute()
+  }
+}
+
+/**
+ * Applies the owner's plain-language correction to a pending proposal in place. The original
+ * source is untouched, no new capture or finding is created, and no questions come back.
+ */
+export async function reviseProposal(
+  context: ServiceContext,
+  provider: AiProvider,
+  proposalId: string,
+  instruction: string,
+  options: { signal?: AbortSignal } = {},
+): Promise<ProposalDetail> {
+  const row = (await loadProposals(context, proposalId))[0]
+  if (!row) {
+    const error = new Error('Proposal not found')
+    Object.assign(error, { code: 'NOT_FOUND' })
+    throw error
+  }
+  if (row.status !== 'pending' || isAutoApplying(row)) {
+    const error = new Error(`Proposal is already ${row.status}`)
+    Object.assign(error, { code: 'CONFLICT' })
+    throw error
+  }
+  const corrections = [...correctionsOf(row), instruction]
+  const sourceText = await sourceTextFor(context, row.source_revision_id)
+  const revised = await reviseExtraction(context, provider, {
+    sourceText: correctionsOf(row).length
+      ? `${sourceText}\n\n${correctionsOf(row).join('\n')}`
+      : sourceText,
+    current: extractionResultSchema.parse(parseJson(row.extraction)),
+    instruction,
+    problems: diagnosticsOf(row)
+      .filter((item) => isBlockingDiagnostic(item.code))
+      .map((item) => `${item.code}: ${item.message}${item.item ? ` (${item.item})` : ''}`),
+    ...(options.signal ? { signal: options.signal } : {}),
+  })
+  const extraction = await withoutCreatedSuggestions(context, revised)
+  const { review } = await reviewExtraction(
+    context,
+    `${sourceText}\n\n${corrections.join('\n')}`,
+    extraction,
+  )
+  const original = parseJson(row.original_extraction ?? row.extraction)
+  await context.db
+    .updateTable('proposals')
+    .set({
+      extraction: JSON.stringify(extraction),
+      original_extraction: JSON.stringify(original),
+      diagnostics: JSON.stringify(review.diagnostics),
+      review: JSON.stringify({
+        requiresReview: review.requiresReview,
+        reasons: review.reasons,
+        corrections,
+      }),
+    })
+    .where('id', '=', proposalId)
+    .where('status', '=', 'pending')
+    .execute()
   const proposal = await getProposal(context, proposalId)
   if (!proposal) {
     const error = new Error('Proposal not found')
@@ -330,7 +469,10 @@ export async function approveProposal(
     Object.assign(error, { code: 'CONFLICT' })
     throw error
   }
-  const extraction = extractionResultSchema.parse(parseJson(row.extraction))
+  const extraction = await withoutCreatedSuggestions(
+    context,
+    extractionResultSchema.parse(parseJson(row.extraction)),
+  )
   const prepared = row.ingestion_run_id
     ? await prepareFoundationProposal(context, extraction, {
         runId: row.ingestion_run_id,
@@ -339,11 +481,7 @@ export async function approveProposal(
     : extraction
   // Revalidate against the current catalog and source, so a correction that
   // fixed an issue (or a newly created definition) is reflected immediately.
-  const { review } = await reviewExtraction(
-    context,
-    await sourceTextFor(context, row.source_revision_id),
-    prepared,
-  )
+  const { review } = await reviewExtraction(context, await evidenceTextFor(context, row), prepared)
   await context.db
     .updateTable('proposals')
     .set({
@@ -352,6 +490,7 @@ export async function approveProposal(
       review: JSON.stringify({
         requiresReview: review.requiresReview,
         reasons: review.reasons,
+        ...(correctionsOf(row).length ? { corrections: correctionsOf(row) } : {}),
       }),
     })
     .where('id', '=', proposalId)
@@ -359,16 +498,6 @@ export async function approveProposal(
   if (prepared.entities.length + prepared.relations.length + prepared.claims.length === 0) {
     const error = new Error('The proposal has no records to integrate; reject it instead')
     Object.assign(error, { code: 'CONFLICT' })
-    throw error
-  }
-  if (prepared.unresolved.length > 0) {
-    const error = new Error('Resolve or remove the unresolved mentions before approving')
-    Object.assign(error, { code: 'CONFLICT', details: prepared.unresolved })
-    throw error
-  }
-  if (prepared.suggestedDefinitions.length > 0) {
-    const error = new Error('Create or dismiss the suggested definitions before approving')
-    Object.assign(error, { code: 'CONFLICT', details: prepared.suggestedDefinitions })
     throw error
   }
   const blocking = review.diagnostics.filter((diagnostic) => isBlockingDiagnostic(diagnostic.code))

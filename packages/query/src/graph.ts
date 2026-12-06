@@ -5,6 +5,7 @@ import type { Kysely } from 'kysely'
 import { sql } from 'kysely'
 import { type ResolvedScope, resolveScope } from './scope'
 import { withReadSnapshot } from './snapshot'
+import { idList } from './sql-fragments'
 import { queryScopeCtes } from './visibility'
 
 export interface GraphContext {
@@ -13,13 +14,6 @@ export interface GraphContext {
   timezone: string
   locale: string
   baseCurrency: string
-}
-
-function idList(ids: readonly string[]): ReturnType<typeof sql.join> {
-  return sql.join(
-    ids.map((id) => sql`${id}::uuid`),
-    sql`, `,
-  )
 }
 
 interface RelationInfo {
@@ -132,7 +126,18 @@ async function traverseGraphInSnapshot(
     }>`
       ${queryScopeCtes(scope)}
       SELECT r.id AS relation_id, rr.id AS revision_id, d.key AS type_key,
-             dr.label AS type_label, dr.body
+             dr.label AS type_label, dr.body,
+             -- How well connected the people and things involved are, so that when the
+             -- limits cut a graph short it keeps its hubs instead of whatever came first.
+             (SELECT COALESCE(SUM(links.n), 0)
+                FROM relation_participants own
+                CROSS JOIN LATERAL (
+                  SELECT count(*) AS n FROM relation_participants other
+                    JOIN visible_relation_revisions seen
+                      ON seen.relation_revision_id = other.relation_revision_id
+                   WHERE other.object_id = own.object_id
+                ) links
+               WHERE own.relation_revision_id = rr.id) AS weight
         FROM relations r
         JOIN visible_relation_revisions vrr ON vrr.relation_id = r.id
         JOIN relation_revisions rr ON rr.id = vrr.relation_revision_id
@@ -143,7 +148,7 @@ async function traverseGraphInSnapshot(
          ${relationFilter}
          ${excluded}
        GROUP BY r.id, rr.id, d.key, dr.label, dr.body
-       ORDER BY d.key ASC, r.id ASC
+       ORDER BY weight DESC, d.key ASC, r.id ASC
        LIMIT ${remainingRelations + 1}
     `.execute(db)
 

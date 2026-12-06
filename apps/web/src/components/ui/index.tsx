@@ -9,7 +9,7 @@ import { Check, ChevronDown, X } from 'lucide-react'
 import * as React from 'react'
 import { cn } from '../../lib/utils'
 
-type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'outline' | 'danger' | 'brass' | 'subtle'
+type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'outline' | 'danger' | 'subtle'
 type ButtonSize = 'sm' | 'md' | 'lg' | 'icon'
 
 const buttonVariants: Record<ButtonVariant, string> = {
@@ -19,15 +19,14 @@ const buttonVariants: Record<ButtonVariant, string> = {
   ghost: 'text-ink-soft hover:bg-panel-sunken hover:text-ink',
   outline: 'border border-line-strong bg-transparent text-ink hover:bg-panel-sunken',
   danger: 'bg-danger text-white shadow-sm hover:opacity-90',
-  brass: 'bg-brass text-[#1a1712] shadow-sm hover:opacity-90',
   subtle: 'bg-panel-sunken text-ink-soft hover:bg-line/70',
 }
 
 const buttonSizes: Record<ButtonSize, string> = {
-  sm: 'h-8 px-3 text-[13px] gap-1.5',
-  md: 'h-9 px-3.5 text-[13.5px] gap-2',
-  lg: 'h-11 px-5 text-[14px] gap-2',
-  icon: 'h-9 w-9',
+  sm: 'h-8 px-3 text-sm gap-1.5',
+  md: 'h-10 px-4 text-sm gap-2',
+  lg: 'h-12 px-5 text-base gap-2',
+  icon: 'h-10 w-10',
 }
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -59,7 +58,7 @@ export const Input = React.forwardRef<
   <input
     ref={ref}
     className={cn(
-      'h-9 w-full rounded-md border border-line bg-panel-raised px-3 text-[13.5px] text-ink placeholder:text-faint transition-colors focus:border-brass focus:outline-none focus:ring-2 focus:ring-brass/15 disabled:opacity-50',
+      'h-10 w-full rounded-md border border-line bg-panel-raised px-3 text-sm text-ink placeholder:text-faint transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20 disabled:opacity-50',
       className,
     )}
     {...props}
@@ -74,7 +73,7 @@ export const Textarea = React.forwardRef<
   <textarea
     ref={ref}
     className={cn(
-      'w-full resize-none rounded-md border border-line bg-panel-raised px-3.5 py-3 text-[14px] leading-relaxed text-ink placeholder:text-faint transition-colors focus:border-brass focus:outline-none focus:ring-2 focus:ring-brass/15 disabled:opacity-50',
+      'w-full resize-none rounded-md border border-line bg-panel-raised px-3.5 py-3 text-base leading-relaxed text-ink placeholder:text-faint transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20 disabled:opacity-50',
       className,
     )}
     {...props}
@@ -89,33 +88,21 @@ export function Label({
 }: React.LabelHTMLAttributes<HTMLLabelElement>): React.ReactElement {
   return (
     // biome-ignore lint/a11y/noLabelWithoutControl: generic label; callers pass htmlFor or wrap a control
-    <label
-      className={cn('mb-1.5 block text-[12.5px] font-medium text-ink-soft', className)}
-      {...props}
-    >
+    <label className={cn('mb-1.5 block text-sm font-medium text-ink-soft', className)} {...props}>
       {children}
     </label>
   )
 }
 
 export function FieldHint({ children }: { children: React.ReactNode }): React.ReactElement {
-  return <p className="mt-1.5 text-[11.5px] leading-relaxed text-muted">{children}</p>
+  return <p className="mt-1.5 text-xs leading-relaxed text-muted">{children}</p>
 }
 
-type BadgeTone =
-  | 'neutral'
-  | 'accent'
-  | 'brass'
-  | 'danger'
-  | 'success'
-  | 'warning'
-  | 'info'
-  | 'outline'
+type BadgeTone = 'neutral' | 'accent' | 'danger' | 'success' | 'warning' | 'info' | 'outline'
 
 const badgeTones: Record<BadgeTone, string> = {
   neutral: 'border-line bg-panel-sunken text-ink-soft',
   accent: 'border-accent/20 bg-accent-soft text-accent',
-  brass: 'border-brass/25 bg-brass-soft text-brass',
   danger: 'border-danger/20 bg-danger-soft text-danger',
   success: 'border-success/20 bg-success-soft text-success',
   warning: 'border-warning/20 bg-warning-soft text-warning',
@@ -135,7 +122,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-medium leading-4 tracking-[0.01em]',
+        'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium leading-4 ',
         badgeTones[tone],
         className,
       )}
@@ -163,7 +150,7 @@ export function Separator({ className }: { className?: string }): React.ReactEle
 
 export function Kbd({ children }: { children: React.ReactNode }): React.ReactElement {
   return (
-    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-line bg-panel-sunken px-1.5 font-mono text-[10px] text-muted">
+    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-line bg-panel-sunken px-1.5 font-mono text-xs text-muted">
       {children}
     </kbd>
   )
@@ -175,7 +162,7 @@ export function Spinner({ className }: { className?: string }): React.ReactEleme
       role="status"
       aria-label="Loading"
       className={cn(
-        'inline-block h-4 w-4 animate-spin rounded-full border-2 border-line border-t-brass',
+        'inline-block h-4 w-4 animate-spin rounded-full border-2 border-line border-t-accent',
         className,
       )}
     />
@@ -204,9 +191,9 @@ export function EmptyState({
       className={cn('flex flex-col items-center justify-center px-6 py-14 text-center', className)}
     >
       {icon ? <div className="mb-3 text-faint">{icon}</div> : null}
-      <h2 className="display text-[19px] text-ink">{title}</h2>
+      <h2 className="text-lg font-semibold text-ink">{title}</h2>
       {description ? (
-        <p className="mt-1.5 max-w-sm text-[13px] leading-relaxed text-muted">{description}</p>
+        <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-muted">{description}</p>
       ) : null}
       {action ? <div className="mt-5">{action}</div> : null}
     </div>
@@ -214,14 +201,12 @@ export function EmptyState({
 }
 
 export function PageHeader({
-  eyebrow,
   title,
   description,
   actions,
   back,
   className,
 }: {
-  eyebrow?: string
   title: React.ReactNode
   description?: React.ReactNode
   actions?: React.ReactNode
@@ -233,10 +218,9 @@ export function PageHeader({
       {back ? <div className="mb-3">{back}</div> : null}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          {eyebrow ? <div className="eyebrow mb-2">{eyebrow}</div> : null}
-          <h1 className="display text-[30px] leading-[1.12] text-ink sm:text-[34px]">{title}</h1>
+          <h1 className="text-2xl font-semibold text-ink">{title}</h1>
           {description ? (
-            <p className="mt-2 max-w-2xl text-[13.5px] leading-relaxed text-muted">{description}</p>
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">{description}</p>
           ) : null}
         </div>
         {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
@@ -270,11 +254,9 @@ export function DialogContent({
         )}
       >
         <div className="mb-4 pr-8">
-          <DialogPrimitive.Title className="display text-[21px] text-ink">
-            {title}
-          </DialogPrimitive.Title>
+          <DialogPrimitive.Title className="text-xl text-ink">{title}</DialogPrimitive.Title>
           {description ? (
-            <DialogPrimitive.Description className="mt-1 text-[12.5px] leading-relaxed text-muted">
+            <DialogPrimitive.Description className="mt-1 text-sm leading-relaxed text-muted">
               {description}
             </DialogPrimitive.Description>
           ) : null}
@@ -335,7 +317,7 @@ export function DropdownItem({
       disabled={disabled}
       onSelect={onSelect}
       className={cn(
-        'flex cursor-pointer select-none items-center gap-2 rounded-md px-2.5 py-2 text-[13px] outline-none transition-colors data-[highlighted]:bg-panel-sunken',
+        'flex cursor-pointer select-none items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none transition-colors data-[highlighted]:bg-panel-sunken',
         danger ? 'text-danger' : 'text-ink-soft',
         disabled && 'opacity-40',
       )}
@@ -358,9 +340,25 @@ export function TabsList({
   children: React.ReactNode
   className?: string
 }): React.ReactElement {
+  const list = React.useRef<HTMLDivElement>(null)
+  // On a narrow screen the row scrolls, so keep the chosen tab inside it.
+  React.useEffect(() => {
+    const element = list.current
+    const active = element?.querySelector<HTMLElement>('[data-state="active"]')
+    if (!element || !active) return
+    const left = active.offsetLeft - element.offsetLeft
+    if (left < element.scrollLeft) element.scrollLeft = left - 16
+    else if (left + active.offsetWidth > element.scrollLeft + element.clientWidth) {
+      element.scrollLeft = left + active.offsetWidth - element.clientWidth + 16
+    }
+  })
   return (
     <TabsPrimitive.List
-      className={cn('flex flex-wrap items-center gap-5 border-b border-line', className)}
+      ref={list}
+      className={cn(
+        '-mx-4 flex items-center gap-5 overflow-x-auto border-b border-line px-4 sm:mx-0 sm:px-0 [&>*]:shrink-0',
+        className,
+      )}
     >
       {children}
     </TabsPrimitive.List>
@@ -377,7 +375,7 @@ export function TabsTrigger({
   return (
     <TabsPrimitive.Trigger
       value={value}
-      className="-mb-px border-b-2 border-transparent pb-2.5 text-[13px] font-medium text-muted transition-colors hover:text-ink data-[state=active]:border-brass data-[state=active]:text-ink"
+      className="-mx-1 -mb-px rounded-sm px-1 focus-visible:outline-offset-[-2px] whitespace-nowrap border-b-2 border-transparent pt-2 pb-2.5 text-sm font-medium text-muted transition-colors hover:text-ink data-[state=active]:border-accent data-[state=active]:text-ink"
     >
       {children}
     </TabsPrimitive.Trigger>
@@ -409,7 +407,7 @@ export function TooltipContent({ children }: { children: React.ReactNode }): Rea
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Content
         sideOffset={6}
-        className="z-50 max-w-xs rounded-md bg-ink px-2.5 py-1.5 text-[11.5px] leading-snug text-canvas shadow-md"
+        className="z-50 max-w-xs rounded-md bg-ink px-2.5 py-1.5 text-xs leading-snug text-canvas shadow-md"
       >
         {children}
         <TooltipPrimitive.Arrow className="fill-ink" />
@@ -437,7 +435,7 @@ export function SelectTrigger({
       id={id}
       aria-label={ariaLabel}
       className={cn(
-        'flex h-9 w-full items-center justify-between gap-2 rounded-md border border-line bg-panel-raised px-3 text-[13.5px] text-ink transition-colors hover:border-line-strong focus:border-brass focus:outline-none focus:ring-2 focus:ring-brass/15 data-[placeholder]:text-faint',
+        'flex h-9 w-full items-center justify-between gap-2 rounded-md border border-line bg-panel-raised px-3 text-sm text-ink transition-colors hover:border-line-strong focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20 data-[placeholder]:text-faint',
         className,
       )}
     >
@@ -473,11 +471,11 @@ export function SelectItem({
   return (
     <SelectPrimitive.Item
       value={value}
-      className="relative flex cursor-pointer select-none items-center rounded-md py-2 pl-7 pr-2 text-[13px] text-ink-soft outline-none data-[highlighted]:bg-panel-sunken data-[state=checked]:text-ink"
+      className="relative flex cursor-pointer select-none items-center rounded-md py-2 pl-7 pr-2 text-sm text-ink-soft outline-none data-[highlighted]:bg-panel-sunken data-[state=checked]:text-ink"
     >
       <span className="absolute left-2 flex h-4 w-4 items-center justify-center">
         <SelectPrimitive.ItemIndicator>
-          <Check className="h-3.5 w-3.5 text-brass" />
+          <Check className="h-3.5 w-3.5 text-accent" />
         </SelectPrimitive.ItemIndicator>
       </span>
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
@@ -517,10 +515,7 @@ export function Checkbox({
 }): React.ReactElement {
   const id = React.useId()
   return (
-    <label
-      htmlFor={id}
-      className="flex cursor-pointer items-start gap-2.5 text-[13px] text-ink-soft"
-    >
+    <label htmlFor={id} className="flex cursor-pointer items-start gap-2.5 text-sm text-ink-soft">
       <CheckboxPrimitive.Root
         id={id}
         checked={checked}
@@ -550,7 +545,10 @@ export function Segmented<T extends string>({
   return (
     <div
       role="tablist"
-      className={cn('inline-flex rounded-md border border-line bg-panel-sunken p-0.5', className)}
+      className={cn(
+        'inline-flex shrink-0 rounded-md border border-line bg-panel-sunken p-0.5',
+        className,
+      )}
     >
       {options.map((option) => (
         <button
@@ -560,7 +558,7 @@ export function Segmented<T extends string>({
           aria-selected={value === option.value}
           onClick={() => onChange(option.value)}
           className={cn(
-            'rounded-[5px] px-2.5 py-1 text-[12px] font-medium transition-colors',
+            'whitespace-nowrap rounded-[5px] px-2.5 py-1 text-sm font-medium transition-colors',
             value === option.value
               ? 'bg-panel-raised text-ink shadow-sm'
               : 'text-ink-soft hover:text-ink',

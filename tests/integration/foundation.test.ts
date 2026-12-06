@@ -261,7 +261,7 @@ function extractionFor(text: string): ExtractionResult {
 }
 
 const BRIEF = JSON.stringify({
-  overview: 'A life narrative moving from Tehran to Berlin, with work, family and projects.',
+  overview: 'A life narrative moving from Porto to Oslo, with work, family and projects.',
   eras: [
     { label: 'Later working life', from: '2012', to: '2021', summary: 'Work and obligations.' },
   ],

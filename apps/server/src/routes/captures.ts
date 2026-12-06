@@ -9,6 +9,7 @@ import {
   captureRequestSchema,
   DatumError,
   type InterpretationAttemptSummary,
+  proposalReviseRequestSchema,
   proposalUpdateRequestSchema,
 } from '@datum/contracts'
 import {
@@ -16,13 +17,15 @@ import {
   getProposal,
   listProposals,
   rejectProposal,
+  reviseProposal,
   updateProposal,
 } from '@datum/intelligence'
 import type { FastifyInstance } from 'fastify'
 import { sql } from 'kysely'
 import { idempotencyKey, parseBody, requireAuth, requireScope, requireWrite } from '../http'
-import type { ServerServices } from '../service'
-import { afterWrite, loadServiceContext, queueInterpretation } from '../service'
+import { queueInterpretation } from '../service'
+import type { ServerServices } from '../service-context'
+import { afterWrite, loadServiceContext } from '../service-context'
 
 export function registerCaptureRoutes(app: FastifyInstance, services: ServerServices): void {
   app.post('/api/captures', async (request) => {
@@ -167,6 +170,15 @@ export function registerCaptureRoutes(app: FastifyInstance, services: ServerServ
     const params = request.params as { id: string }
     const body = parseBody(proposalUpdateRequestSchema, request)
     return updateProposal(context, params.id, body)
+  })
+
+  app.post('/api/proposals/:id/revise', async (request) => {
+    const auth = requireWrite(request)
+    const context = await loadServiceContext(services, auth.userId)
+    const params = request.params as { id: string }
+    const body = parseBody(proposalReviseRequestSchema, request)
+    if (!services.provider) throw new DatumError('AI_UNAVAILABLE', 'No model is configured')
+    return reviseProposal(context, services.provider, params.id, body.instruction)
   })
 
   app.post('/api/proposals/:id/approve', async (request) => {

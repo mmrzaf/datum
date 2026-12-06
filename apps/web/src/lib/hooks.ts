@@ -13,7 +13,7 @@ import type {
   SetupRequest,
   TimelineRequest,
 } from '@datum/contracts'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { api, invalidateKnowledge, queryClient } from './api'
 import { clearBrowserDrafts } from './drafts'
 
@@ -202,6 +202,12 @@ export function useSettings() {
   return useQuery({ queryKey: queryKeys.settings, queryFn: () => api.settings() })
 }
 
+/** What to call something: the owner is always "You", everything else by its own name. */
+export function useOwnerLabel(): (object: { id: string; label: string }) => string {
+  const owner = useSettings().data?.ownerEntityId
+  return (object) => (object.id === owner ? 'You' : object.label)
+}
+
 export function useJobs(options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: queryKeys.jobs,
@@ -251,6 +257,33 @@ export function useReview(options: { enabled?: boolean } = {}) {
     queryFn: () => api.review(),
     enabled: options.enabled ?? true,
   })
+}
+
+/** What is waiting for a decision, counted once so the header and the Inbox always agree. */
+export function useInboxCount(options: { enabled?: boolean } = {}) {
+  const enabled = options.enabled ?? true
+  const review = useReview({ enabled })
+  const clarifications = useClarifications({ enabled })
+  const definitions = useDefinitions()
+  const known = new Set((definitions.data ?? []).map((definition) => definition.key))
+  const counts = review.data?.counts
+  const proposals = counts?.proposals ?? 0
+  const conflicts = counts?.conflicts ?? 0
+  const unresolved = counts?.unresolved ?? 0
+  const suggestions = new Set(
+    (review.data?.suggestedDefinitions ?? [])
+      .filter((suggestion) => !known.has(suggestion.key))
+      .map((suggestion) => suggestion.key),
+  ).size
+  const questions = clarifications.data?.length ?? 0
+  return {
+    proposals,
+    conflicts,
+    unresolved,
+    suggestions,
+    questions,
+    total: proposals + conflicts + unresolved + suggestions + questions,
+  }
 }
 
 export function useProposals() {
@@ -411,6 +444,17 @@ export function useUpdateProposal() {
   })
 }
 
+export function useReviseProposal() {
+  return useMutation({
+    mutationFn: ({ id, instruction }: { id: string; instruction: string }) =>
+      api.reviseProposal(id, instruction),
+    onSuccess: (proposal) => {
+      queryClient.setQueryData(queryKeys.proposal(proposal.id), proposal)
+      invalidateKnowledge()
+    },
+  })
+}
+
 export function useRejectProposal() {
   return useMutation({
     mutationFn: ({ id, note }: { id: string; note?: string }) => api.rejectProposal(id, note),
@@ -462,13 +506,16 @@ export function useGraphQuery(request: GraphRequest | null) {
     queryKey: ['graph', request],
     queryFn: () => api.graph(request as GraphRequest),
     enabled: !!request,
+    // Widening or expanding keeps the current picture on screen while the next one loads.
+    placeholderData: keepPreviousData,
   })
 }
 
-export function useTimelineQuery(request: TimelineRequest) {
+export function useTimelineQuery(request: TimelineRequest, enabled = true) {
   return useQuery({
     queryKey: ['timeline', request],
     queryFn: () => api.timeline(request),
+    enabled,
   })
 }
 
@@ -511,4 +558,35 @@ export async function askStream(
   signal?: AbortSignal,
 ): Promise<void> {
   return api.ask(body, { onEvent, ...(signal ? { signal } : {}) })
+}
+
+/**
+ * Search that answers at once with word matches and then upgrades to the
+ * combined word-and-meaning ranking when a semantic model is available, so a
+ * slow embedding call never holds the results back.
+ */
+export function useProgressiveSearch(request: Omit<SearchRequest, 'mode'>, enabled = true) {
+  const status = useStatus()
+  const semantic = !!status.data?.ai.semanticSearchAvailable
+  const active = enabled && request.query.trim().length > 0
+  const quick = useQuery({
+    queryKey: ['search', 'lexical', request],
+    queryFn: () => api.search({ ...request, mode: 'lexical' }),
+    enabled: active,
+    staleTime: 20_000,
+  })
+  const deep = useQuery({
+    queryKey: ['search', 'hybrid', request],
+    queryFn: () => api.search({ ...request, mode: 'hybrid' }),
+    enabled: active && semantic,
+    staleTime: 20_000,
+  })
+  const result = deep.data ? deep : quick
+  return {
+    data: result.data,
+    isLoading: quick.isLoading,
+    isError: quick.isError && !deep.data,
+    error: quick.error,
+    upgrading: semantic && deep.isFetching && !deep.data,
+  }
 }

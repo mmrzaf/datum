@@ -47,27 +47,22 @@ and a PostgreSQL-backed durable job queue. No cloud service is required.
   source-only packaging command, and no telemetry. A read-only MCP server exposes the same query
   capabilities without capture or write tools.
 
-## The instrument
+## The interface
 
-The interface is one application, not a dashboard of modules:
+One application with no sidebar:
 
-- **Desk** (`/`) is a universal composer and the trail of original captures. Questions appear inline
-  and never block saving.
-- **Brief** (`/brief`) is a deterministic daily or weekly reading of due work, open decisions,
-  recently captured material and quiet items worth reopening.
-- **Explore** (`/explore`) is one search over identities, captures, claims and vocabulary, with a
-  contextual inspector beside the results.
-- **Object lenses** (`/objects/:id`) hold claims, a dossier for identities, connections, evidence,
-  history and deliberate actions. **Why this?** opens the provenance of a claim; **Connections**
-  (`/graph`) and **Time** (`/timeline`) are perspectives over the same record.
-- **Foundation** (`/foundation`) is the optional personal bootstrap: one large narrative, preserved
-  first, read in resumable bounded sections, with a whole-document brief, section ledger and
-  consolidated questions. It is available again at any time and is not a mandatory onboarding form.
-  A long Desk capture enters the same reader automatically and reports that choice in place.
-- **Perspectives** (`/views`) are reusable semantic projections.
-- **Decisions** (`/review`) contains only consequential interpretations, conflicts, unresolved
-  identities, new vocabulary and open questions.
-- **Ask** is a mode of the same composer, not a separate product. It is bounded and read-only.
+- **Home** (`/`) is a writing box. Save a note or ask a question with the same text; matching things
+  appear as you type, with recent notes, open questions and what is coming up below.
+- **Search** (⌘K or `/`) finds anything, asks a question, saves a note or jumps to a place.
+- **Explore** (`/explore`) browses by type and search, and switches the same results between list,
+  graph and timeline.
+- **Any item** opens in a side sheet (`?o=<id>`) over the current page, with its facts, connections,
+  sources and history. The full page (`/objects/:id`) adds editing, merge, split and delete.
+- **Inbox** (`/inbox`) holds only decisions: findings, conflicts, unidentified things, suggested
+  types and questions.
+- Long texts are read in resumable sections (`/imports/:id`); saving one needs no special step.
+- **Saved views**, **Types** and **System status** live in the account menu; **Settings** holds
+  owner defaults, model, tokens, export/import and diagnostics.
 
 A model is optional. When configured, capture is still stored first; safe, owner-stated material can
 be recorded automatically, the remainder waits for judgment, and a concise question can be left for
@@ -112,12 +107,12 @@ They never touch `datum`.
 ## Production deployment
 
 `compose.yaml` runs PostgreSQL 18 and the Datum image, applies migrations at startup, and binds the
-app to loopback only. Tagged releases are published to `ghcr.io/mmrzaf/datum`.
+app to loopback only. Tagged releases are published to `ghcr.io/<owner>/datum`.
 
 ```bash
 cp .env.example .env
 # Required changes in .env:
-#   DATUM_VERSION=1.0.0
+#   DATUM_VERSION=1.1.0
 #   POSTGRES_PASSWORD=<long, URL-safe password>
 #   APP_ORIGIN=https://datum.example.org   (or http://127.0.0.1:3000 for local use)
 #   COOKIE_SECURE=true                     (when served over TLS)
@@ -137,8 +132,8 @@ For an offline installation, download the image archive and checksum from the ma
 release, verify the archive, load it, then start compose:
 
 ```bash
-sha256sum -c datum-1.0.0-image.tar.gz.sha256
-docker load < datum-1.0.0-image.tar.gz
+sha256sum -c datum-1.1.0-image.tar.gz.sha256
+docker load < datum-1.1.0-image.tar.gz
 docker compose up -d
 ```
 
@@ -169,8 +164,9 @@ When Datum runs in Docker and the model runs on the host, use
 `host.docker.internal` to the host gateway on Linux.
 
 Interpretation runs in the background after a successful capture when a model is configured; it never
-blocks the save. Ask is a bounded, read-only tool loop: the model can search and query canonical
-records, but cannot write, approve ontology changes or execute arbitrary SQL/HTTP. `DATUM_AI_BASE_URL`
+blocks the save. Ask is a bounded tool loop. With a read-only token the model can search and query canonical
+records. With write scope it can also save notes and resolve pending findings through the same
+services as the Inbox, and it never executes arbitrary SQL/HTTP. `DATUM_AI_BASE_URL`
 is explicit: a non-loopback URL means captured text is sent to that address. The status surface reports
 the endpoint as loopback, network or unverified; it never assumes a remote endpoint is private.
 There is no automatic cloud fallback. Keep `.env` private; it is ignored by Git and Docker builds.

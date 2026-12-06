@@ -2,8 +2,8 @@ import { buildBrief, objectDossier, provenanceForAssertion } from '@datum/applic
 import { briefQuerySchema, DatumError } from '@datum/contracts'
 import type { FastifyInstance } from 'fastify'
 import { parseQuery, requireAuth } from '../http'
-import type { ServerServices } from '../service'
-import { loadServiceContext } from '../service'
+import type { ServerServices } from '../service-context'
+import { loadServiceContext } from '../service-context'
 
 export function registerInsightRoutes(app: FastifyInstance, services: ServerServices): void {
   app.get('/api/brief', async (request) => {

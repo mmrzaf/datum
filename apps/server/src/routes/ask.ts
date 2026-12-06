@@ -2,8 +2,8 @@ import { askRequestSchema } from '@datum/contracts'
 import { runAsk } from '@datum/intelligence'
 import type { FastifyInstance } from 'fastify'
 import { openSse, parseBody, requireScope } from '../http'
-import type { ServerServices } from '../service'
-import { loadServiceContext } from '../service'
+import type { ServerServices } from '../service-context'
+import { afterWrite, loadServiceContext } from '../service-context'
 
 export function registerAskRoutes(app: FastifyInstance, services: ServerServices): void {
   app.post('/api/ask', async (request, reply) => {
@@ -19,6 +19,9 @@ export function registerAskRoutes(app: FastifyInstance, services: ServerServices
       for await (const event of runAsk(context, services.provider, body, {
         maxSteps: services.config.ai.askMaxSteps,
         signal: controller.signal,
+        ...(auth.scopes.includes('write') || auth.scopes.includes('admin')
+          ? { write: { afterWrite: (ids: string[]) => afterWrite(services, ids) } }
+          : {}),
       })) {
         if (controller.signal.aborted) break
         sse.send(event)

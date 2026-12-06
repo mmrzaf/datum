@@ -17,8 +17,8 @@ export function ProvenanceDialog({
   return (
     <Dialog open={!!assertionId} onOpenChange={(open) => (open ? undefined : onClose())}>
       <DialogContent
-        title="Why this claim?"
-        description="The assertion, every revision, the exact evidence and any competing current claim."
+        title="Where this comes from"
+        description="Every version of this fact, the text it came from, and anything that disagrees."
         className="max-w-2xl"
       >
         {provenance.isLoading ? (
@@ -26,12 +26,12 @@ export function ProvenanceDialog({
             <Spinner className="h-5 w-5" />
           </div>
         ) : provenance.isError || !provenance.data ? (
-          <div className="space-y-2 py-6 text-[12.5px] text-danger">
+          <div className="space-y-2 py-6 text-sm text-danger">
             <p>{provenance.error?.message ?? 'The claim could not be read.'}</p>
             <button
               type="button"
               onClick={() => void provenance.refetch()}
-              className="text-brass hover:underline"
+              className="text-accent hover:underline"
             >
               Try again
             </button>
@@ -39,17 +39,15 @@ export function ProvenanceDialog({
         ) : (
           <div className="space-y-6">
             <div className="rounded-md border border-line bg-panel-sunken/60 px-4 py-3">
-              <div className="text-[14px] leading-relaxed text-ink">
-                {provenance.data.statement}
-              </div>
-              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10.5px] text-faint">
+              <div className="text-base leading-relaxed text-ink">{provenance.data.statement}</div>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-faint">
                 <Badge tone="outline">{provenance.data.propositionKind}</Badge>
                 <span>revision {provenance.data.currentRevision}</span>
                 {provenance.data.subject ? (
                   <Link
                     to="/objects/$id"
                     params={{ id: provenance.data.subject.id }}
-                    className="text-brass hover:underline"
+                    className="text-accent hover:underline"
                   >
                     {provenance.data.subject.label}
                   </Link>
@@ -60,24 +58,22 @@ export function ProvenanceDialog({
             {provenance.data.revisions.map((revision) => (
               <section key={revision.revision} className="space-y-2">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <h3 className="text-[12px] font-medium text-ink">Revision {revision.revision}</h3>
+                  <h3 className="text-sm font-medium text-ink">Revision {revision.revision}</h3>
                   <StatusBadge status={revision.status} />
                   <ModalityBadge modality={revision.modality} />
                   <BasisBadge basis={revision.basis} />
                   <ValidityText validity={revision.validity} />
                   {revision.assertedBy ? (
-                    <span className="text-[10.5px] text-faint">by {revision.assertedBy.label}</span>
+                    <span className="text-xs text-faint">by {revision.assertedBy.label}</span>
                   ) : null}
-                  <span className="text-[10.5px] text-faint">
-                    {formatDateTime(revision.recordedAt)}
-                  </span>
+                  <span className="text-xs text-faint">{formatDateTime(revision.recordedAt)}</span>
                 </div>
                 {revision.evidence.length ? (
                   <EvidenceList evidence={revision.evidence} compact />
                 ) : (
-                  <p className="flex items-center gap-1.5 text-[11.5px] text-faint">
+                  <p className="flex items-center gap-1.5 text-xs text-faint">
                     <Quote className="h-3 w-3" />
-                    No evidence attached to this revision.
+                    No source text for this version.
                   </p>
                 )}
               </section>
@@ -85,9 +81,9 @@ export function ProvenanceDialog({
 
             {provenance.data.conflicts.length ? (
               <section className="space-y-2">
-                <h3 className="flex items-center gap-1.5 text-[12px] font-medium text-warning">
+                <h3 className="flex items-center gap-1.5 text-sm font-medium text-warning">
                   <CircleAlert className="h-3.5 w-3.5" />
-                  Competing current claims
+                  Disagreeing facts
                 </h3>
                 <div className="divide-y divide-line rounded-md border border-line">
                   {provenance.data.conflicts.map((conflict) => (
@@ -98,7 +94,7 @@ export function ProvenanceDialog({
                       className="block px-3 py-2.5 transition-colors hover:bg-panel-sunken/50"
                     >
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[12.5px] text-ink">{conflict.statement}</span>
+                        <span className="text-sm text-ink">{conflict.statement}</span>
                         <StatusBadge status={conflict.status} />
                         <ModalityBadge modality={conflict.modality} />
                         <Badge tone="outline">revision {conflict.revision}</Badge>

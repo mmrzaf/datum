@@ -3,17 +3,14 @@ import {
   createRoute,
   createRouter,
   Outlet,
-  useNavigate,
-  useParams,
-  useSearch,
+  useLocation,
 } from '@tanstack/react-router'
 import * as React from 'react'
 import { z } from 'zod'
 import { AppShell } from './components/layout/AppShell'
 import { Spinner } from './components/ui'
 import { LoginPage, SetupPage } from './pages/auth'
-import { BriefPage } from './pages/Brief'
-import { DeskPage } from './pages/Desk'
+import { HomePage } from './pages/Home'
 import { NotFoundPage } from './pages/NotFound'
 
 function RoutePending(): React.ReactElement {
@@ -25,20 +22,18 @@ function RoutePending(): React.ReactElement {
 }
 
 /**
- * Heavy and rarely-first surfaces load on navigation. Desk, sign-in and the
+ * Heavy and rarely-first screens load on navigation. Home, sign-in and the
  * shell stay in the initial bundle so the first screen never waits for an
- * editor, graph layout or ontology screen. Plain React.lazy avoids the
- * conditional `use()` warning in the router's own lazy component.
+ * editor or graph layout. Plain React.lazy avoids the conditional `use()`
+ * warning in the router's own lazy component.
  */
-function lazyPage(
-  loader: () => Promise<Record<string, unknown>>,
-  name: string,
-): React.ComponentType {
+function lazyPage<Module, Name extends keyof Module>(
+  loader: () => Promise<Module>,
+  name: Name & (Module[Name] extends React.ComponentType ? Name : never),
+): () => React.ReactElement {
   const Component = React.lazy(async () => {
     const module = await loader()
-    const selected = module[name]
-    if (typeof selected !== 'function') throw new Error(`Missing page export ${name}`)
-    return { default: selected as React.ComponentType }
+    return { default: module[name] as React.ComponentType }
   })
   // The factory runs once per route at module load, so this component identity
   // is stable; the rule is about factories called during render.
@@ -52,39 +47,34 @@ function lazyPage(
   }
 }
 
-function LazyBoundary({ children }: { children: React.ReactNode }): React.ReactElement {
-  return <React.Suspense fallback={<RoutePending />}>{children}</React.Suspense>
-}
-
-const AskPage = lazyPage(() => import('./pages/Ask'), 'AskPage')
-const BrowsePage = lazyPage(() => import('./pages/Browse'), 'BrowsePage')
-const BrowseTypePage = lazyPage(() => import('./pages/Browse'), 'BrowseTypePage')
 const ExplorePage = lazyPage(() => import('./pages/Explore'), 'ExplorePage')
-const FoundationPage = lazyPage(() => import('./pages/Foundation'), 'FoundationPage')
-const FoundationRunPage = lazyPage(() => import('./pages/FoundationRun'), 'FoundationRunPage')
-const GraphPage = lazyPage(() => import('./pages/Graph'), 'GraphPage')
+const ImportPage = lazyPage(() => import('./pages/FoundationRun'), 'ImportPage')
 const ObjectPage = lazyPage(() => import('./pages/Object'), 'ObjectPage')
 const OntologyPage = lazyPage(() => import('./pages/Ontology'), 'OntologyPage')
 const OntologyDetailPage = lazyPage(() => import('./pages/Ontology'), 'OntologyDetailPage')
-const ReviewPage = lazyPage(() => import('./pages/Review'), 'ReviewPage')
+const InboxPage = lazyPage(() => import('./pages/Review'), 'InboxPage')
 const SettingsPage = lazyPage(() => import('./pages/Settings'), 'SettingsPage')
-const TimelinePage = lazyPage(() => import('./pages/Timeline'), 'TimelinePage')
 const ViewDetailPage = lazyPage(() => import('./pages/Views'), 'ViewDetailPage')
-const ViewEditorPage = React.lazy(async () => {
-  const module = await import('./pages/Views')
-  return { default: module.ViewEditorPage }
-})
 const ViewsPage = lazyPage(() => import('./pages/Views'), 'ViewsPage')
+const ViewEditorPage = lazyPage(() => import('./components/views/ViewEditor'), 'ViewEditorPage')
+const ViewEditPage = lazyPage(() => import('./pages/Views'), 'ViewEditRoute')
+
+const BARE_PATHS = new Set(['/login', '/setup'])
+
+function RootLayout(): React.ReactElement {
+  const pathname = useLocation().pathname
+  return BARE_PATHS.has(pathname) ? <Outlet /> : <AppShell />
+}
 
 const rootRoute = createRootRoute({
   validateSearch: (search) =>
     z
       .object({
+        o: z.string().max(64).optional(),
         ask: z.string().max(10_000).optional(),
-        capture: z.string().max(10_000).optional(),
       })
       .parse(search),
-  component: () => <Outlet />,
+  component: RootLayout,
   notFoundComponent: NotFoundPage,
 })
 
@@ -93,42 +83,16 @@ const setupRoute = createRoute({
   path: '/setup',
   component: SetupPage,
 })
-
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/login',
   component: LoginPage,
 })
 
-const captureRoute = createRoute({
+const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
-  component: () => (
-    <AppShell>
-      <DeskPage />
-    </AppShell>
-  ),
-})
-
-const briefRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: 'brief',
-  component: () => (
-    <AppShell>
-      <BriefPage />
-    </AppShell>
-  ),
-})
-
-const askRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: 'ask',
-  validateSearch: (search) => z.object({ q: z.string().max(10_000).optional() }).parse(search),
-  component: () => (
-    <AppShell>
-      <AskPage />
-    </AppShell>
-  ),
+  component: HomePage,
 })
 
 const exploreRoute = createRoute({
@@ -137,175 +101,18 @@ const exploreRoute = createRoute({
   validateSearch: (search) =>
     z
       .object({
-        q: z.string().optional(),
-        mode: z.enum(['hybrid', 'semantic', 'lexical']).optional(),
-        filter: z.string().optional(),
-        inspect: z.string().optional(),
+        q: z.string().max(500).optional(),
+        type: z.string().max(100).optional(),
+        view: z.enum(['list', 'graph', 'timeline']).optional(),
+        focus: z.string().max(64).optional(),
       })
       .parse(search),
-  component: () => (
-    <AppShell>
-      <ExplorePage />
-    </AppShell>
-  ),
+  component: ExplorePage,
 })
 
-const foundationRoute = createRoute({
+const inboxRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: 'foundation',
-  validateSearch: (search) => z.object({ context: z.uuid().optional() }).parse(search),
-  component: () => (
-    <AppShell>
-      <FoundationPage />
-    </AppShell>
-  ),
-})
-
-const foundationRunRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: 'foundation/$id',
-  component: () => (
-    <AppShell>
-      <FoundationRunPage />
-    </AppShell>
-  ),
-})
-
-const searchRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: 'search',
-  validateSearch: (search) =>
-    z
-      .object({
-        q: z.string().optional(),
-        mode: z.enum(['hybrid', 'semantic', 'lexical']).optional(),
-        filter: z.string().optional(),
-      })
-      .parse(search),
-  component: function SearchRedirect() {
-    const search = useSearch({ from: '/search' })
-    const navigate = useNavigate()
-    React.useEffect(() => {
-      void navigate({ to: '/explore', search, replace: true })
-    }, [navigate, search])
-    return (
-      <div className="flex items-center justify-center py-20">
-        <Spinner />
-      </div>
-    )
-  },
-})
-
-const browseRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: 'browse',
-  component: () => (
-    <AppShell>
-      <BrowsePage />
-    </AppShell>
-  ),
-})
-
-const browseTypeRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: 'browse/$type',
-  component: () => (
-    <AppShell>
-      <BrowseTypePage />
-    </AppShell>
-  ),
-})
-
-const objectRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: 'objects/$id',
-  component: () => (
-    <AppShell>
-      <ObjectPage />
-    </AppShell>
-  ),
-})
-
-const graphRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: 'graph',
-  validateSearch: (search) => z.object({ focus: z.string().optional() }).parse(search),
-  component: () => (
-    <AppShell>
-      <GraphPage />
-    </AppShell>
-  ),
-})
-
-const timelineRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: 'timeline',
-  validateSearch: (search) =>
-    z
-      .object({
-        mode: z.enum(['occurrence', 'validity', 'recorded', 'target']).optional(),
-        from: z.string().optional(),
-        to: z.string().optional(),
-        type: z.string().optional(),
-      })
-      .parse(search),
-  component: () => (
-    <AppShell>
-      <TimelinePage />
-    </AppShell>
-  ),
-})
-
-const viewsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: 'views',
-  component: () => (
-    <AppShell>
-      <ViewsPage />
-    </AppShell>
-  ),
-})
-
-const viewNewRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: 'views/new',
-  component: () => (
-    <AppShell>
-      <LazyBoundary>
-        <ViewEditorPage />
-      </LazyBoundary>
-    </AppShell>
-  ),
-})
-
-const viewDetailRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: 'views/$id',
-  component: () => (
-    <AppShell>
-      <ViewDetailPage />
-    </AppShell>
-  ),
-})
-
-const viewEditRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: 'views/$id/edit',
-  component: function ViewEditRoute() {
-    const { id } = useParams({ from: '/views/$id/edit' })
-    return (
-      <AppShell>
-        <LazyBoundary>
-          <ViewEditorPage viewId={id} />
-        </LazyBoundary>
-      </AppShell>
-    )
-  },
-})
-
-const reviewRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: 'review',
+  path: 'inbox',
   validateSearch: (search) =>
     z
       .object({
@@ -315,63 +122,75 @@ const reviewRoute = createRoute({
           .optional(),
       })
       .parse(search),
-  component: () => (
-    <AppShell>
-      <ReviewPage />
-    </AppShell>
-  ),
+  component: InboxPage,
+})
+
+const objectRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'objects/$id',
+  component: ObjectPage,
+})
+
+const importRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'imports/$id',
+  component: ImportPage,
+})
+
+const viewsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'views',
+  component: ViewsPage,
+})
+const viewNewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'views/new',
+  component: ViewEditorPage,
+})
+const viewDetailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'views/$id',
+  component: ViewDetailPage,
+})
+const viewEditRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'views/$id/edit',
+  component: ViewEditPage,
 })
 
 const ontologyRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'ontology',
-  component: () => (
-    <AppShell>
-      <OntologyPage />
-    </AppShell>
-  ),
+  component: OntologyPage,
 })
-
 const ontologyDetailRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'ontology/$id',
-  component: () => (
-    <AppShell>
-      <OntologyDetailPage />
-    </AppShell>
-  ),
+  component: OntologyDetailPage,
 })
 
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'settings',
-  component: () => (
-    <AppShell>
-      <SettingsPage />
-    </AppShell>
-  ),
+  validateSearch: (search) =>
+    z
+      .object({ section: z.enum(['general', 'model', 'access', 'data', 'system']).optional() })
+      .parse(search),
+  component: SettingsPage,
 })
 
 const routeTree = rootRoute.addChildren([
   setupRoute,
   loginRoute,
-  captureRoute,
-  briefRoute,
-  askRoute,
+  homeRoute,
   exploreRoute,
-  searchRoute,
-  foundationRoute,
-  foundationRunRoute,
-  browseRoute,
-  browseTypeRoute,
+  inboxRoute,
   objectRoute,
-  graphRoute,
-  timelineRoute,
+  importRoute,
   viewsRoute,
   viewNewRoute,
   viewDetailRoute,
   viewEditRoute,
-  reviewRoute,
   ontologyRoute,
   ontologyDetailRoute,
   settingsRoute,

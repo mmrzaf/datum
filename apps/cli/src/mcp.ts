@@ -8,6 +8,7 @@ import type { DatumClient } from '@datum/sdk'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
+import pkg from '../package.json' with { type: 'json' }
 
 function text(value: unknown): { content: Array<{ type: 'text'; text: string }> } {
   return { content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] }
@@ -19,7 +20,7 @@ function text(value: unknown): { content: Array<{ type: 'text'; text: string }> 
  */
 export async function runMcpServer(api: DatumClient): Promise<void> {
   const server = new McpServer(
-    { name: 'datum', version: '1.0.0' },
+    { name: 'datum', version: pkg.version },
     {
       instructions:
         'Datum is a private personal information system. These tools are read-only. Use search to find candidates, inspect to read one object, query for exact semantic questions, graph for connections and timeline for history. Report limits and warnings from the result instead of guessing.',

@@ -52,6 +52,8 @@ export interface AiProvider {
   readonly model: string
   readonly embeddingModel: string | null
   chat(request: ChatRequest): Promise<ChatResponse>
+  /** Yields answer text as it is written and returns the complete response. */
+  chatStream?(request: ChatRequest): AsyncGenerator<string, ChatResponse>
   embed(texts: readonly string[]): Promise<number[][]>
   probe(): Promise<boolean>
 }
@@ -190,6 +192,10 @@ export class OpenAiCompatibleProvider implements AiProvider {
         throw error
       }
     }
+    return this.readChatResponse(response)
+  }
+
+  private async readChatResponse(response: Response): Promise<ChatResponse> {
     const payload = await this.readJson<{
       choices?: Array<{
         message?: {
@@ -237,6 +243,105 @@ export class OpenAiCompatibleProvider implements AiProvider {
           }
         : {}),
     }
+  }
+
+  async *chatStream(request: ChatRequest): AsyncGenerator<string, ChatResponse> {
+    const body: Record<string, unknown> = {
+      model: this.config.model,
+      messages: request.messages,
+      temperature: request.temperature ?? this.config.temperature,
+      stream: true,
+    }
+    if (request.tools?.length) {
+      body.tools = request.tools
+      body.tool_choice = 'auto'
+    }
+    if (request.maxOutputTokens ?? this.config.maxOutputTokens) {
+      body.max_tokens = request.maxOutputTokens ?? this.config.maxOutputTokens
+    }
+    const response = await this.fetchWithTimeout('/chat/completions', body, request.signal)
+    // Some endpoints ignore the request to stream and answer in one piece.
+    if (!response.headers.get('content-type')?.includes('text/event-stream')) {
+      const whole = await this.readChatResponse(response)
+      if (whole.content) yield whole.content
+      return whole
+    }
+    const reader = response.body?.getReader()
+    if (!reader) throw new AiProviderError('AI_INVALID_OUTPUT', 'The model sent no stream')
+    const decoder = new TextDecoder()
+    const calls = new Map<number, { id: string; name: string; arguments: string }>()
+    let content = ''
+    let buffer = ''
+    let finished = false
+    const idle = () =>
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          void reader.cancel().catch(() => undefined)
+          reject(new AiProviderError('AI_TIMEOUT', 'The model stopped responding'))
+        }, this.config.timeoutMs)
+      })
+    let timer: NodeJS.Timeout | undefined
+    try {
+      while (!finished) {
+        const chunk = await Promise.race([reader.read(), idle()])
+        if (timer) clearTimeout(timer)
+        if (chunk.done) break
+        buffer += decoder.decode(chunk.value, { stream: true })
+        let newline = buffer.indexOf('\n')
+        while (newline >= 0) {
+          const line = buffer.slice(0, newline).trim()
+          buffer = buffer.slice(newline + 1)
+          newline = buffer.indexOf('\n')
+          if (!line.startsWith('data:')) continue
+          const data = line.slice(5).trim()
+          if (data === '[DONE]') {
+            finished = true
+            break
+          }
+          let event: {
+            choices?: Array<{
+              delta?: {
+                content?: string | null
+                tool_calls?: Array<{
+                  index?: number
+                  id?: string
+                  function?: { name?: string; arguments?: string }
+                }>
+              }
+            }>
+          }
+          try {
+            event = JSON.parse(data)
+          } catch {
+            continue
+          }
+          const delta = event.choices?.[0]?.delta
+          if (delta?.content) {
+            content += delta.content
+            yield delta.content
+          }
+          for (const call of delta?.tool_calls ?? []) {
+            const slot = calls.get(call.index ?? 0) ?? { id: '', name: '', arguments: '' }
+            if (call.id) slot.id = call.id
+            if (call.function?.name) slot.name += call.function.name
+            if (call.function?.arguments) slot.arguments += call.function.arguments
+            calls.set(call.index ?? 0, slot)
+          }
+        }
+      }
+    } finally {
+      if (timer) clearTimeout(timer)
+      void reader.cancel().catch(() => undefined)
+    }
+    const toolCalls: ToolCall[] = [...calls.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .filter(([, call]) => call.name)
+      .map(([index, call]) => ({
+        id: call.id || `call_${index}`,
+        type: 'function' as const,
+        function: { name: call.name, arguments: call.arguments || '{}' },
+      }))
+    return { content, toolCalls }
   }
 
   async embed(texts: readonly string[]): Promise<number[][]> {

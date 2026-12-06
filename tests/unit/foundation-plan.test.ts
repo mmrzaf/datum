@@ -24,10 +24,10 @@ describe('foundation segmentation', () => {
   it('follows headings and keeps every non-whitespace character in one segment', () => {
     const text = [
       '## Early life',
-      'I grew up in Tehran. My sister Mira was born later.',
+      'I grew up in Porto. My sister Mira was born later.',
       '',
-      '## Berlin',
-      'I moved to Berlin in 2007 to study computer science. '.repeat(120),
+      '## Oslo',
+      'I moved to Oslo in 2007 to study computer science. '.repeat(120),
       '',
       '## Later',
       'Years later I worked on embedded systems. '.repeat(120),

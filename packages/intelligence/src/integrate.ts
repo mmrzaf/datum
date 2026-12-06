@@ -21,6 +21,7 @@ import type {
   Validity,
 } from '@datum/contracts'
 import type { CatalogSnapshot } from '@datum/database'
+import { locateQuote } from '@datum/kernel'
 import { sql } from 'kysely'
 
 export interface IntegrationResult {
@@ -70,6 +71,7 @@ function evidenceFor(
     }>
   },
   sourceRevisionId: string,
+  sourceText: string,
 ): EvidenceInput[] {
   if (item.evidence.length === 0) {
     return [{ sourceRevisionId, relation: 'supports' }]
@@ -79,7 +81,11 @@ function evidenceFor(
     ...(evidence.start !== undefined && evidence.end !== undefined
       ? { start: evidence.start, end: evidence.end }
       : {}),
-    excerpt: evidence.quote,
+    // A quote taken from the owner's own correction is not in the original text; it then
+    // points at the whole source rather than failing the approval.
+    ...(evidence.start === undefined && !locateQuote(sourceText, evidence.quote)
+      ? {}
+      : { excerpt: evidence.quote }),
     relation: evidence.relation,
   }))
 }
@@ -142,6 +148,12 @@ export async function integrateExtraction(
       throw error
     }
     const finalize = options.finalize ?? true
+    const sourceText =
+      (
+        await sql<{ content_text: string | null }>`
+          SELECT content_text FROM source_revisions WHERE id = ${options.sourceRevisionId}
+        `.execute(tx)
+      ).rows[0]?.content_text ?? ''
     const idempotencyKey = finalize
       ? `proposal:${options.proposalId}`
       : `proposal:${options.proposalId}:auto`
@@ -324,7 +336,7 @@ export async function integrateExtraction(
           ...(relation.validity ? { validity: relation.validity } : {}),
           ...(assertedBy ? { assertedById: assertedBy } : {}),
           ...(contextId ? { contextIds: [contextId] } : {}),
-          evidence: evidenceFor(relation, options.sourceRevisionId),
+          evidence: evidenceFor(relation, options.sourceRevisionId, sourceText),
         },
         changesetId: started.changesetId,
         defaultSourceRevisionId: options.sourceRevisionId,
@@ -352,7 +364,7 @@ export async function integrateExtraction(
           ...(claim.validity ? { validity: claim.validity } : {}),
           ...(assertedBy ? { assertedById: assertedBy } : {}),
           ...(contextId ? { contextIds: [contextId] } : {}),
-          evidence: evidenceFor(claim, options.sourceRevisionId),
+          evidence: evidenceFor(claim, options.sourceRevisionId, sourceText),
         },
         defaultSourceRevisionId: options.sourceRevisionId,
       })

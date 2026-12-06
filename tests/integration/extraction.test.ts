@@ -8,6 +8,7 @@ import {
   getProposal,
   interpretSource,
   reviewExtraction,
+  reviseProposal,
   updateProposal,
 } from '@datum/intelligence'
 import { sql } from 'kysely'
@@ -372,7 +373,7 @@ describe('AI interpretation pipeline', () => {
     expect(expertise.every((row) => row.status === 'unverified')).toBe(true)
   })
 
-  it('does not integrate when review is required, and approves after review', async () => {
+  it('does not integrate when review is required, and approves without the suggested type', async () => {
     const revisionId = await sourceRevision()
     const withSuggestion = extraction({
       suggestedDefinitions: [
@@ -393,19 +394,62 @@ describe('AI interpretation pipeline', () => {
     expect(result.requiresReview).toBe(true)
     const pending = await handle.db.selectFrom('proposals').selectAll().executeTakeFirstOrThrow()
     expect(pending.status).toBe('pending')
-    await expect(approveProposal(world.context, pending.id)).rejects.toThrow(
-      /suggested definitions/i,
-    )
-    await handle.db
-      .updateTable('proposals')
-      .set({ extraction: JSON.stringify(extraction()) })
-      .where('id', '=', pending.id)
-      .execute()
+    // A suggested type the owner has not created does not block the rest of the findings.
     const approved = await approveProposal(world.context, pending.id)
     expect(approved.changesetId).toBeTruthy()
   })
 
-  it('lets the owner correct a blocked proposal before approving', async () => {
+  it('revises a proposal in place, grounds the correction as evidence and still approves', async () => {
+    const revisionId = await sourceRevision()
+    await interpretSource(world.context, {
+      sourceRevisionId: revisionId,
+      provider: providerReturning(
+        extraction({
+          suggestedDefinitions: [
+            {
+              key: 'personal.electricity_market',
+              kind: 'entity_type',
+              label: 'Electricity market',
+              description: 'A proposed concept.',
+            },
+          ],
+        }),
+      ),
+      autoIntegrate: false,
+    })
+    const pending = await handle.db.selectFrom('proposals').selectAll().executeTakeFirstOrThrow()
+    const sourcesBefore = await handle.db.selectFrom('sources').select('id').execute()
+
+    const correction = 'Daniel is my neighbour'
+    const base = extraction()
+    const revised = await reviseProposal(
+      world.context,
+      providerReturning({
+        ...base,
+        relations: [
+          {
+            ...(base.relations[0] as ExtractionResult['relations'][number]),
+            evidence: [{ quote: correction, relation: 'supports' }],
+          },
+        ],
+        clarifications: [{ question: 'Anything else?', rationale: 'x', candidates: [] }],
+      }),
+      pending.id,
+      correction,
+    )
+
+    expect(revised.status).toBe('pending')
+    expect(revised.extraction.suggestedDefinitions).toEqual([])
+    expect(revised.extraction.clarifications).toEqual([])
+    expect(revised.diagnostics.map((item) => item.code)).not.toContain('EVIDENCE_NOT_FOUND')
+    expect(await handle.db.selectFrom('sources').select('id').execute()).toHaveLength(
+      sourcesBefore.length,
+    )
+    const approved = await approveProposal(world.context, pending.id)
+    expect(approved.changesetId).toBeTruthy()
+  })
+
+  it('lets the owner correct a proposal before approving', async () => {
     const revisionId = await sourceRevision()
     const blocked = extraction({
       suggestedDefinitions: [
@@ -423,9 +467,6 @@ describe('AI interpretation pipeline', () => {
       autoIntegrate: true,
     })
     const pending = await handle.db.selectFrom('proposals').selectAll().executeTakeFirstOrThrow()
-    await expect(approveProposal(world.context, pending.id)).rejects.toThrow(
-      /suggested definitions/i,
-    )
 
     const corrected = await updateProposal(world.context, pending.id, {
       extraction: { ...extraction(), summary: 'Owner-corrected summary.' },
@@ -612,6 +653,38 @@ describe('capture lifecycle', () => {
        WHERE p.kind = 'property' AND v.text_value = 'At the print shop'
     `.execute(world.context.db)
     expect(Number(claim.rows[0]?.count)).toBe(1)
+  })
+
+  it('keeps a question the model asked even when it found nothing to record', async () => {
+    const revisionId = await sourceRevision(
+      'Met Mira at the print shop. Is she the one from the studio?',
+    )
+    const result = await interpretSource(world.context, {
+      sourceRevisionId: revisionId,
+      provider: providerReturning(
+        extraction({
+          summary: 'Met someone called Mira.',
+          entities: [],
+          relations: [],
+          claims: [],
+          clarifications: [
+            {
+              question: 'Is this the same Mira from the studio?',
+              rationale: 'Identity changes where the note belongs.',
+              candidates: ['Same Mira', 'Someone new'],
+            },
+          ],
+        }),
+      ),
+      autoIntegrate: true,
+    })
+    expect(result.status).toBe('empty')
+    const rows = await sql<{ question: string; status: string; proposal_id: string | null }>`
+      SELECT question, status, proposal_id FROM clarifications
+    `.execute(world.context.db)
+    expect(rows.rows).toEqual([
+      { question: 'Is this the same Mira from the studio?', status: 'open', proposal_id: null },
+    ])
   })
 
   it('applies the safe portion of a mixed capture and leaves the rest for judgment', async () => {
