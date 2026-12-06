@@ -6,12 +6,13 @@ import {
   type TrailResponse,
 } from '@datum/contracts'
 import type { Database } from '@datum/database'
-import { refreshFoundationRunStats } from '@datum/intelligence'
+import { refreshFoundationRunStats, reviseProposal } from '@datum/intelligence'
 import type { FastifyInstance } from 'fastify'
 import { type Kysely, sql } from 'kysely'
 import { parseBody, requireAuth, requireScope } from '../http'
-import type { ServerServices } from '../service'
-import { afterWrite, loadServiceContext, queueInterpretation } from '../service'
+import { queueInterpretation } from '../service'
+import type { ServerServices } from '../service-context'
+import { afterWrite, loadServiceContext } from '../service-context'
 
 function parseJson(value: unknown): unknown {
   return typeof value === 'string' ? JSON.parse(value) : value
@@ -256,6 +257,35 @@ export function registerDeskRoutes(app: FastifyInstance, services: ServerService
       const error = new Error('This clarification is no longer open')
       Object.assign(error, { code: 'CONFLICT' })
       throw error
+    }
+    // An answer corrects the finding it was asked about. It is not a new note, so it
+    // never becomes a finding of its own or raises more questions.
+    const open = await sql<{ id: string }>`
+      SELECT p.id
+        FROM proposals p
+        JOIN source_revisions sr ON sr.id = p.source_revision_id
+       WHERE sr.source_id = ${row.source_id} AND p.status = 'pending'
+       ORDER BY p.created_at DESC
+       LIMIT 1
+    `.execute(context.db)
+    const pending = open.rows[0]
+    if (pending && services.provider) {
+      await reviseProposal(
+        context,
+        services.provider,
+        pending.id,
+        `Question: ${row.question}\nAnswer: ${body.answer}`,
+      )
+      await context.db
+        .updateTable('clarifications')
+        .set({ status: 'answered', answer: body.answer, answered_at: sql`now()` })
+        .where('id', '=', row.id)
+        .where('status', '=', 'open')
+        .execute()
+      if (row.ingestion_run_id) {
+        await refreshFoundationRunStats(context, row.ingestion_run_id).catch(() => undefined)
+      }
+      return { clarificationId: row.id, sourceId: row.source_id, interpretation: 'none' as const }
     }
     const captured = await captureSource(context, {
       text: body.answer,

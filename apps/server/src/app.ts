@@ -50,15 +50,9 @@ import { registerInsightRoutes } from './routes/insight'
 import { registerKnowledgeRoutes } from './routes/knowledge'
 import { registerOntologyRoutes } from './routes/ontology'
 import { registerReviewRoutes } from './routes/review'
-import {
-  afterWrite,
-  createOwnerAccount,
-  createSession,
-  loadServiceContext,
-  recoverInterruptedWork,
-  registerJobHandlers,
-  type ServerServices,
-} from './service'
+import { createOwnerAccount, createSession } from './service'
+import { afterWrite, loadServiceContext, type ServerServices } from './service-context'
+import { recoverInterruptedWork, registerJobHandlers } from './service-jobs'
 
 declare module 'fastify' {
   interface FastifyRequest {

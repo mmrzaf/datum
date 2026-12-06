@@ -17,7 +17,7 @@ services:
       - no-new-privileges:true
 
   datum:
-    image: ${DATUM_IMAGE:-ghcr.io/mmrzaf/datum}:${DATUM_VERSION:?set DATUM_VERSION in .env}
+    image: ${DATUM_IMAGE:?set DATUM_IMAGE in .env}:${DATUM_VERSION:?set DATUM_VERSION in .env}
     restart: unless-stopped
     init: true
     depends_on:

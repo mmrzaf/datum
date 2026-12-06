@@ -10,8 +10,8 @@ import type { FastifyInstance } from 'fastify'
 import { sql } from 'kysely'
 import { z } from 'zod'
 import { idempotencyKey, parseBody, requireAuth, requireWrite } from '../http'
-import type { ServerServices } from '../service'
-import { afterWrite, loadServiceContext } from '../service'
+import type { ServerServices } from '../service-context'
+import { afterWrite, loadServiceContext } from '../service-context'
 
 export function registerCommandRoutes(app: FastifyInstance, services: ServerServices): void {
   app.post('/api/commands', async (request) => {

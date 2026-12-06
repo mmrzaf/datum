@@ -16,8 +16,9 @@ import {
 import type { FastifyInstance } from 'fastify'
 import { sql } from 'kysely'
 import { idempotencyKey, parseBody, requireAuth, requireScope, requireWrite } from '../http'
-import type { ServerServices } from '../service'
-import { afterWrite, loadServiceContext, queueFoundationRun } from '../service'
+import { queueFoundationRun } from '../service'
+import type { ServerServices } from '../service-context'
+import { afterWrite, loadServiceContext } from '../service-context'
 
 async function runOrThrow(context: Parameters<typeof listFoundationRuns>[0], id: string) {
   const run = await loadFoundationRun(context, id)

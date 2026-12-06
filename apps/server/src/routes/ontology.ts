@@ -12,11 +12,12 @@ import {
   runCommandsRequestSchema,
 } from '@datum/contracts'
 import { loadCatalog } from '@datum/database'
+import { revalidatePendingProposals } from '@datum/intelligence'
 import type { FastifyInstance } from 'fastify'
 import { sql } from 'kysely'
 import { idempotencyKey, parseBody, requireAuth, requireWrite } from '../http'
-import type { ServerServices } from '../service'
-import { afterWrite, loadServiceContext } from '../service'
+import type { ServerServices } from '../service-context'
+import { afterWrite, loadServiceContext } from '../service-context'
 
 function commandContext(context: ServiceContext) {
   return context
@@ -61,6 +62,7 @@ export function registerOntologyRoutes(app: FastifyInstance, services: ServerSer
       services,
       outcome.affectedObjects.map((object) => object.id),
     )
+    await revalidatePendingProposals(context)
     return outcome
   })
 

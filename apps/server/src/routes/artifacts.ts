@@ -6,8 +6,8 @@ import path from 'node:path'
 import { DatumError } from '@datum/contracts'
 import type { FastifyInstance } from 'fastify'
 import { requireAuth, requireScope } from '../http'
-import type { ServerServices } from '../service'
-import { loadServiceContext } from '../service'
+import type { ServerServices } from '../service-context'
+import { loadServiceContext } from '../service-context'
 
 const SAFE_TYPES = new Set([
   'image/png',

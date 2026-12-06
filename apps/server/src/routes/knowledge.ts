@@ -35,8 +35,8 @@ import {
 import type { FastifyInstance } from 'fastify'
 import { sql } from 'kysely'
 import { parseBody, requireAuth, requireWrite } from '../http'
-import type { ServerServices } from '../service'
-import { loadServiceContext } from '../service'
+import type { ServerServices } from '../service-context'
+import { loadServiceContext } from '../service-context'
 
 function queryContext(context: ServiceContext): QueryContext {
   return {
