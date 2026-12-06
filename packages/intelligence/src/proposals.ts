@@ -1,5 +1,8 @@
 import type { ServiceContext } from '@datum/application'
 import {
+  type ExtractionRef,
+  type ExtractionResult,
+  type ExtractionValue,
   extractionResultSchema,
   isBlockingDiagnostic,
   type ProposalDetail,
@@ -8,6 +11,7 @@ import {
   type SuggestedDefinition,
 } from '@datum/contracts'
 import { loadCatalog } from '@datum/database'
+import { formatValue } from '@datum/kernel'
 import { sql } from 'kysely'
 import { reviewExtraction } from './extraction'
 import { prepareFoundationProposal, refreshFoundationRunStats } from './foundation'
@@ -121,6 +125,56 @@ export async function listProposals(context: ServiceContext): Promise<ProposalSu
   })
 }
 
+function valueText(
+  value: ExtractionValue,
+  entities: ReadonlyMap<string, { label: string }>,
+  options: { locale: string; timezone: string; labels: ReadonlyMap<string, string> },
+): string {
+  if (value.kind === 'tempReference') return entities.get(value.id)?.label ?? value.id
+  return formatValue(value, {
+    locale: options.locale,
+    timezone: options.timezone,
+    resolveReference: (id) => options.labels.get(id),
+  })
+}
+
+/** Display names of the established objects a proposal points at. */
+async function existingObjectLabels(
+  context: ServiceContext,
+  extraction: ExtractionResult,
+): Promise<Map<string, string>> {
+  const ids = new Set<string>()
+  for (const entity of extraction.entities) if (entity.existingId) ids.add(entity.existingId)
+  const add = (ref: ExtractionRef | undefined) => {
+    if (ref?.kind === 'existing') ids.add(ref.id)
+  }
+  for (const relation of extraction.relations) {
+    for (const term of Object.values(relation.roles)) {
+      if ('value' in term) {
+        if (term.value.kind === 'reference') ids.add(term.value.id)
+      } else {
+        add(term)
+      }
+    }
+    for (const property of relation.properties) {
+      if (property.value.kind === 'reference') ids.add(property.value.id)
+    }
+  }
+  for (const claim of extraction.claims) {
+    add(claim.subject)
+    if (claim.value.kind === 'reference') ids.add(claim.value.id)
+  }
+  if (ids.size === 0) return new Map()
+  const rows = await sql<{ id: string; label: string }>`
+    SELECT id, label FROM v_object_label
+     WHERE id IN (${sql.join(
+       [...ids].map((id) => sql`${id}::uuid`),
+       sql`, `,
+     )})
+  `.execute(context.db)
+  return new Map(rows.rows.map((row) => [row.id, row.label]))
+}
+
 export async function getProposal(
   context: ServiceContext,
   proposalId: string,
@@ -136,6 +190,18 @@ export async function getProposal(
   const review = reviewOf(row)
   const entityMap = new Map(extraction.entities.map((entity) => [entity.tempId, entity]))
   const propertyLabels = (key: string) => labels.get(key) ?? key
+  const existingLabels = await existingObjectLabels(context, extraction)
+  const valueOptions = {
+    locale: context.locale,
+    timezone: context.timezone,
+    labels: existingLabels,
+  }
+  const refLabel = (ref: ExtractionRef): string =>
+    ref.kind === 'me'
+      ? 'You'
+      : ref.kind === 'existing'
+        ? (existingLabels.get(ref.id) ?? 'an unavailable record')
+        : (entityMap.get(ref.id)?.label ?? ref.id)
   const preview = {
     entities: extraction.entities.map((entity) => ({
       tempId: entity.tempId,
@@ -150,24 +216,13 @@ export async function getProposal(
       roles: Object.entries(relation.roles).map(([role, target]) => ({
         role,
         label:
-          'value' in target
-            ? 'a literal value'
-            : target.kind === 'me'
-              ? 'the owner'
-              : target.kind === 'existing'
-                ? `existing ${target.id.slice(0, 8)}`
-                : (entityMap.get(target.id)?.label ?? target.id),
+          'value' in target ? valueText(target.value, entityMap, valueOptions) : refLabel(target),
       })),
     })),
     claims: extraction.claims.map((claim) => ({
-      subjectLabel:
-        claim.subject.kind === 'me'
-          ? 'Owner'
-          : claim.subject.kind === 'existing'
-            ? `existing ${claim.subject.id.slice(0, 8)}`
-            : (entityMap.get(claim.subject.id)?.label ?? claim.subject.id),
+      subjectLabel: refLabel(claim.subject),
       propertyLabel: propertyLabels(claim.property),
-      valueLabel: JSON.stringify(claim.value),
+      valueLabel: valueText(claim.value, entityMap, valueOptions),
     })),
     suggestedDefinitions: extraction.suggestedDefinitions as SuggestedDefinition[],
     warnings: extraction.warnings,

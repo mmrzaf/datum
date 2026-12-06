@@ -5,7 +5,9 @@ import {
   type AiProvider,
   AiProviderError,
   approveProposal,
+  getProposal,
   interpretSource,
+  reviewExtraction,
   updateProposal,
 } from '@datum/intelligence'
 import { sql } from 'kysely'
@@ -41,7 +43,7 @@ function extraction(overrides: Partial<ExtractionResult> = {}): ExtractionResult
         types: ['core.organization'],
         confidence: 0.8,
       },
-      { tempId: 'passport', label: 'Renew passport', types: ['core.task'], confidence: 0.9 },
+      { tempId: 'passport', label: 'Passport renewal', types: ['core.task'], confidence: 0.9 },
     ],
     relations: [
       {
@@ -174,6 +176,177 @@ describe('AI interpretation pipeline', () => {
     expect(aliases.map((alias) => alias.label)).toEqual(
       expect.arrayContaining(['Daniel', 'Embedded systems', 'Passport']),
     )
+  })
+
+  it('records a later capture that refers to established identities and an intention', async () => {
+    const first = await sourceRevision()
+    await interpretSource(world.context, {
+      sourceRevisionId: first,
+      provider: providerReturning(
+        extraction({
+          entities: [
+            { tempId: 'daniel', label: 'Daniel', types: ['core.person'], confidence: 0.95 },
+            {
+              tempId: 'embedded',
+              label: 'Embedded systems',
+              types: ['core.skill'],
+              confidence: 0.9,
+            },
+          ],
+          relations: [],
+          claims: [],
+        }),
+      ),
+      autoIntegrate: true,
+    })
+    const alias = async (label: string) =>
+      (
+        await handle.db
+          .selectFrom('identity_aliases')
+          .select('entity_id')
+          .where('label', '=', label)
+          .executeTakeFirstOrThrow()
+      ).entity_id
+    const danielId = await alias('Daniel')
+    const skillId = await alias('Embedded systems')
+
+    const text = 'Daniel works with embedded systems. I need to send Daniel the proposal by Monday.'
+    const second = await sourceRevision(text)
+    const result = await interpretSource(world.context, {
+      sourceRevisionId: second,
+      provider: providerReturning(
+        extraction({
+          entities: [
+            {
+              tempId: 'proposal',
+              label: 'Proposal Daniel',
+              types: ['core.task'],
+              confidence: 0.9,
+            },
+          ],
+          relations: [
+            {
+              type: 'core.expertise',
+              roles: {
+                person: { kind: 'existing', id: danielId },
+                skill: { kind: 'existing', id: skillId },
+              },
+              properties: [],
+              basis: 'stated',
+              modality: 'actual',
+              polarity: 'positive',
+              assertedBy: { kind: 'me' },
+              confidence: 0.95,
+              evidence: [{ quote: 'Daniel works with embedded systems', relation: 'supports' }],
+            },
+          ],
+          claims: [
+            {
+              subject: { kind: 'temp', id: 'proposal' },
+              property: 'core.action',
+              value: { kind: 'text', value: 'send Daniel the proposal' },
+              basis: 'stated',
+              modality: 'intended',
+              polarity: 'positive',
+              assertedBy: { kind: 'me' },
+              confidence: 0.9,
+              evidence: [{ quote: 'I need to send Daniel the proposal', relation: 'supports' }],
+            },
+          ],
+        }),
+      ),
+      autoIntegrate: true,
+    })
+    expect(result.reviewReasons).toEqual([])
+    expect(result.requiresReview).toBe(false)
+    const proposal = await handle.db
+      .selectFrom('proposals')
+      .select(['status', 'diagnostics'])
+      .where('source_revision_id', '=', second)
+      .executeTakeFirstOrThrow()
+    expect(proposal.status).toBe('approved')
+    expect(proposal.diagnostics).toEqual([])
+
+    if (!result.proposalId) throw new Error('Expected a proposal id')
+    const detail = await getProposal(world.context, result.proposalId)
+    expect(detail).not.toBeNull()
+    expect(detail?.preview.relations[0]?.roles).toContainEqual({
+      role: 'person',
+      label: 'Daniel',
+    })
+    expect(detail?.preview.claims[0]).toMatchObject({
+      subjectLabel: 'Proposal Daniel',
+      valueLabel: 'send Daniel the proposal',
+    })
+  })
+
+  it('does not leave a decision behind when only a model warning remains', async () => {
+    const revisionId = await sourceRevision()
+    const result = await interpretSource(world.context, {
+      sourceRevisionId: revisionId,
+      provider: providerReturning(
+        extraction({
+          entities: [
+            { tempId: 'passport', label: 'Passport', types: ['core.task'], confidence: 0.9 },
+          ],
+          relations: [],
+          claims: [
+            {
+              subject: { kind: 'temp', id: 'passport' },
+              property: 'core.action',
+              value: { kind: 'text', value: 'renew my passport' },
+              basis: 'stated',
+              modality: 'intended',
+              polarity: 'positive',
+              assertedBy: { kind: 'me' },
+              confidence: 0.95,
+              evidence: [{ quote: 'need to renew my passport', relation: 'supports' }],
+            },
+          ],
+          warnings: ['No deadline was given for the passport.'],
+        }),
+      ),
+      autoIntegrate: true,
+    })
+    expect(result.requiresReview).toBe(false)
+    const proposal = await handle.db.selectFrom('proposals').selectAll().executeTakeFirstOrThrow()
+    expect(proposal.status).toBe('approved')
+    const stored = proposal.extraction as {
+      warnings?: string[]
+    }
+    expect(stored.warnings).toEqual(['No deadline was given for the passport.'])
+  })
+
+  it('rejects an invented assertedBy and reference value before integration', async () => {
+    const unknown = '00000000-0000-4000-8000-000000000001'
+    const { review } = await reviewExtraction(
+      world.context,
+      'Acme works in the market.',
+      extraction({
+        entities: [
+          { tempId: 'acme', label: 'Acme', types: ['core.organization'], confidence: 0.9 },
+        ],
+        relations: [],
+        claims: [
+          {
+            subject: { kind: 'temp', id: 'acme' },
+            property: 'core.industry',
+            value: { kind: 'reference', id: unknown },
+            basis: 'stated',
+            modality: 'actual',
+            polarity: 'positive',
+            assertedBy: { kind: 'existing', id: unknown },
+            confidence: 0.9,
+            evidence: [{ quote: 'Acme works in the market', relation: 'supports' }],
+          },
+        ],
+      }),
+    )
+    const unknownReferences = review.diagnostics.filter(
+      (diagnostic) => diagnostic.code === 'UNKNOWN_REFERENCE',
+    )
+    expect(unknownReferences.length).toBeGreaterThanOrEqual(2)
+    expect(review.requiresReview).toBe(true)
   })
 
   it('keeps a reported claim unverified until the owner reviews it', async () => {

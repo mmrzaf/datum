@@ -144,6 +144,48 @@ export const EXTRACTION_CORPUS: ExtractionCorpusCase[] = [
     expectRequiresReview: true,
   },
   {
+    name: 'label is only a substring of a source word',
+    source: 'I paid the market stall.',
+    extraction: {
+      ...base,
+      summary: 'Paid a market stall.',
+      entities: [{ tempId: 'mark', label: 'Mark', types: ['core.person'], confidence: 0.9 }],
+      relations: [],
+      claims: [],
+    },
+    expectDiagnostics: ['ENTITY_LABEL_NOT_IN_SOURCE'],
+    expectRequiresReview: true,
+  },
+  {
+    name: 'short label word is not grounded by another word',
+    source: 'I paid the tax bill.',
+    extraction: {
+      ...base,
+      summary: 'Paid a tax bill.',
+      entities: [
+        { tempId: 'authority', label: 'UK tax', types: ['core.organization'], confidence: 0.9 },
+      ],
+      relations: [],
+      claims: [],
+    },
+    expectDiagnostics: ['ENTITY_LABEL_NOT_IN_SOURCE'],
+    expectRequiresReview: true,
+  },
+  {
+    name: 'composed label uses separate source words',
+    source: 'Pay the Stadtwerke electricity bill before Friday.',
+    extraction: {
+      ...base,
+      summary: 'A bill to pay.',
+      entities: [
+        { tempId: 'bill', label: 'Pay Stadtwerke bill', types: ['core.task'], confidence: 0.9 },
+      ],
+      relations: [],
+      claims: [],
+    },
+    expectRequiresReview: false,
+  },
+  {
     name: 'unknown operational date is not fabricated',
     source: 'Someday I want to visit Japan.',
     extraction: {

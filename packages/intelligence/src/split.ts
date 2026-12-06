@@ -13,6 +13,26 @@ export interface SafeSplit {
   review: ExtractionResult
 }
 
+/**
+ * The owner's own positive statement or observation, either as something that
+ * is so or as something they intend. An intention ("I promised to send it by
+ * Monday", "pay the bill before the 15th") is recorded with its `intended`
+ * modality, so it never reads as a fact about the world. Reported, inferred,
+ * assumed, possible, desired, hypothetical, normative, counterfactual and
+ * negative material is not the owner's plain statement and stays for judgment.
+ */
+export function isRecordableStatement(item: {
+  basis: string
+  modality: string
+  polarity: string
+}): boolean {
+  return (
+    (item.basis === 'observed' || item.basis === 'stated') &&
+    (item.modality === 'actual' || item.modality === 'intended') &&
+    item.polarity === 'positive'
+  )
+}
+
 function diagnosticItems(diagnostics: readonly ExtractionDiagnostic[]): Set<string> {
   const items = new Set<string>()
   for (const diagnostic of diagnostics) if (diagnostic.item) items.add(diagnostic.item)
@@ -56,10 +76,11 @@ function relationValues(relation: ExtractedRelation): ExtractionValue[] {
 /**
  * Separate claims that are safe to commit without asking the owner from the
  * remainder that deserves review. The split is deliberately conservative: only
- * the owner's own positive, actual observations/statements with evidence and no
- * diagnostic are eligible. Reported, inferred, assumed, non-actual, negative or
- * low-confidence information stays for review, as do unresolved mentions,
- * suggested definitions and warnings.
+ * the owner's own positive actual or intended statements and observations (see
+ * `isRecordableStatement`) with evidence and no diagnostic are eligible.
+ * Reported, inferred, assumed, possible, desired, hypothetical, negative or
+ * low-confidence information stays for review, as do unresolved mentions and
+ * suggested definitions. Model warnings are notes, not decisions.
  */
 export function splitSafeExtraction(
   extraction: ExtractionResult,
@@ -67,7 +88,7 @@ export function splitSafeExtraction(
   confidenceThreshold: number,
 ): SafeSplit | null {
   const items = diagnosticItems(diagnostics)
-  const entitities = new Map(extraction.entities.map((entity) => [entity.tempId, entity]))
+  const entitiesByName = new Map(extraction.entities.map((entity) => [entity.tempId, entity]))
   const validEntities = new Set<string>()
   for (const entity of extraction.entities) {
     if (items.has(`entity:${entity.tempId}`)) continue
@@ -80,9 +101,7 @@ export function splitSafeExtraction(
   for (const [index, claim] of extraction.claims.entries()) {
     const eligible =
       !items.has(`claim:${index}`) &&
-      (claim.basis === 'observed' || claim.basis === 'stated') &&
-      claim.modality === 'actual' &&
-      claim.polarity === 'positive' &&
+      isRecordableStatement(claim) &&
       (claim.confidence ?? 1) >= confidenceThreshold &&
       claim.evidence.length > 0 &&
       safeRef(claim.subject, validEntities) &&
@@ -97,9 +116,7 @@ export function splitSafeExtraction(
   for (const [index, relation] of extraction.relations.entries()) {
     const eligible =
       !items.has(`relation:${index}`) &&
-      (relation.basis === 'observed' || relation.basis === 'stated') &&
-      relation.modality === 'actual' &&
-      relation.polarity === 'positive' &&
+      isRecordableStatement(relation) &&
       (relation.confidence ?? 1) >= confidenceThreshold &&
       relation.evidence.length > 0 &&
       relationRefs(relation).every((ref) => safeRef(ref, validEntities)) &&
@@ -128,7 +145,7 @@ export function splitSafeExtraction(
   }
   const safeEntities: ExtractedEntity[] = []
   for (const id of referenced) {
-    const entity = entitities.get(id)
+    const entity = entitiesByName.get(id)
     if (entity && validEntities.has(id)) safeEntities.push(entity)
   }
 
@@ -222,6 +239,11 @@ export function remapReviewExtraction(
   return { ...review, entities, claims, relations }
 }
 
+/**
+ * Whether anything is left for the owner to decide. Model warnings are notes
+ * kept with the stored interpretation; they are not a decision, so a proposal
+ * whose every item was recorded does not wait in Decisions for their sake.
+ */
 export function hasReviewableContent(extraction: ExtractionResult): boolean {
   return (
     extraction.entities.some((entity) => !entity.existingId || entity.types.length > 0) ||
@@ -229,7 +251,6 @@ export function hasReviewableContent(extraction: ExtractionResult): boolean {
     extraction.claims.length > 0 ||
     extraction.unresolved.length > 0 ||
     extraction.suggestedDefinitions.length > 0 ||
-    extraction.clarifications.length > 0 ||
-    extraction.warnings.length > 0
+    extraction.clarifications.length > 0
   )
 }

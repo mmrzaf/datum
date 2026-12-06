@@ -170,13 +170,15 @@ This preserves provenance and avoids rewriting the original.
 Show the original input, what was safely recorded, pending issues and meaningful proposed
 modifications. Implemented integration policy:
 
-- Owner-stated or observed, actual, positive claims/relations with located evidence and no blocking
-  diagnostic are eligible for automatic integration.
+- Owner-stated or observed, positive claims/relations with located evidence and no blocking
+  diagnostic are eligible for automatic integration. This includes an actual statement and the
+  owner's own intention or promise, recorded with the `intended` modality so it never reads as a fact
+  about the world.
 - When a capture mixes safe and reviewable material, the safe subset is committed and only the
   remainder stays pending. The proposal records the auto-applied counts and contains only what is
   left to decide.
-- Reported, inferred, assumed, non-actual or negative claims stay for review and integrate as
-  unverified if accepted.
+- Reported, inferred, assumed, possible, desired, hypothetical, normative, counterfactual or
+  negative claims stay for review and integrate as unverified if accepted.
 - Missing evidence, invalid role/value kinds, unknown definitions/references, unknown roles and
   entity labels absent from the source are excluded from automatic integration or require review.
 - Suggested definitions are never applied silently.

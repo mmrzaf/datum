@@ -15,7 +15,7 @@ again and understanding how it connects.
   available one layer down.
 - **One record, many perspectives.** Search, the inspector, object pages, graph, timeline and saved
   perspectives are views over the same information, not separate applications.
-- **The model is an instrument, not an author.** It reads locally, proposes, asks a rare question and
+- **The model is an instrument, not an author.** It reads where you point it (Settings says whether that is this machine), proposes, asks a rare question and
   answers bounded questions. It cannot write, delete, merge, approve or act outside Datum.
 
 ## Surfaces
@@ -49,7 +49,7 @@ conversation are reached through the same search, trail, connections and object 
 3. **Validate.** The model returns a structured candidate. Deterministic code checks definitions,
    roles, values, dates, evidence quotes, identities and the source boundary. Unknown or fabricated
    material is rejected or preserved as unresolved.
-4. **Accept the safe part.** Owner-stated or observed, actual, positive claims with located evidence
+4. **Accept the safe part.** Owner-stated or observed, positive claims (actual, or intended, such as a promise or a plan) with located evidence
    and no blocking diagnostic may be committed automatically. A mixed capture integrates that safe
    portion and leaves only the remaining material for judgment. The trail says what was recorded.
 5. **Ask only when it matters.** Interpretation may return at most three concise questions. A
@@ -58,9 +58,9 @@ conversation are reached through the same search, trail, connections and object 
 6. **Continue naturally.** An answer is stored as a new observation in the same thread, linked to the
    original source, and interpreted with that context. A later capture can resolve earlier uncertainty
    without a special workflow.
-7. **Review the remainder.** Reported, inferred, assumed, non-actual, negative, low-confidence,
-   conflicting or structurally incomplete material stays in Decisions. Accepting reported material
-   records it as unverified rather than as fact.
+7. **Review the remainder.** Reported, inferred, assumed, possible, desired, hypothetical, negative,
+   low-confidence, conflicting or structurally incomplete material stays in Decisions. Accepting
+   reported material records it as unverified rather than as fact.
 
 Failure never loses the source. A failed attempt shows the original with a retry action when the model
 is available. A capture of roughly 30,000 characters or more is preserved first and routed into the

@@ -1,5 +1,6 @@
 import type { ServiceContext } from '@datum/application'
 import {
+  type ExtractionRef,
   type ExtractionResult,
   type ExtractionReview,
   type ExtractionValue,
@@ -13,6 +14,7 @@ import { foldLabel, isSubtypeOf, locateQuote } from '@datum/kernel'
 import { sql } from 'kysely'
 import { buildExtractionContext } from './context'
 import { type AiProvider, AiProviderError, type ChatMessage } from './provider'
+import { isRecordableStatement } from './split'
 
 export const PROMPT_VERSION = 'datum-extraction-v1'
 
@@ -132,7 +134,11 @@ CAPTURE RULES
 - Financial obligations use core.obligation with debtor/creditor roles and core.amount property.
   Payments use core.payment plus core.allocation to an existing obligation when the target is
   unambiguous. If two obligations could match, use "unresolved".
-- A promise to another party used core.commitment; the owner's own task uses a core.task entity.
+- A promise to another party uses a core.commitment relation; the owner's own task uses a
+  core.task entity. An obligation or commitment is a RELATION between entities, never an entity
+  type: an entity's "types" may only list keys from ENTITY TYPES.
+- The owner's own plans, promises and deadlines are basis "stated", assertedBy {"kind":"me"},
+  modality "intended". Do not downgrade them to "possible" and do not call them "actual".
 - Meetings are core.meeting entities with core.occurred_at and core.participation relations.
   Learning uses core.learning. Expertise uses core.expertise. Employment uses core.employment.
 - A description or reflection can be a claim on a concept, project or idea. A capture may remain
@@ -205,6 +211,81 @@ function diagnostic(
   diagnostics.push({ code, message, ...(item ? { item } : {}) })
 }
 
+const LABEL_STOPWORDS = new Set([
+  'a',
+  'an',
+  'and',
+  'as',
+  'at',
+  'by',
+  'for',
+  'from',
+  'her',
+  'his',
+  'in',
+  'its',
+  'my',
+  'of',
+  'on',
+  'or',
+  'our',
+  'the',
+  'their',
+  'to',
+  'with',
+  'your',
+])
+
+const CJK_LABEL = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
+
+/**
+ * A label is grounded when the capture contains it as a whole, or when every
+ * significant word of it appears as a word in the capture ("Pay Stadtwerke
+ * bill" for "pay the Stadtwerke electricity bill"). Substrings do not count:
+ * "Mark" is not grounded by "market". A word the capture never used means the
+ * model named something itself.
+ */
+function labelGroundedIn(foldedSource: string, label: string): boolean {
+  const folded = foldLabel(label)
+  // Scripts without word spaces cannot be split reliably; for those, an exact
+  // substring of the source is the best available check.
+  if (CJK_LABEL.test(folded) && foldedSource.includes(folded)) return true
+  const sourceWords = new Set(
+    foldedSource.split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 0),
+  )
+  const words = folded
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word.length > 1 && !LABEL_STOPWORDS.has(word))
+  return words.length > 0 && words.every((word) => sourceWords.has(word))
+}
+
+/** Every established object the model referenced directly, wherever it appears. */
+function existingReferenceIds(extraction: ExtractionResult): Set<string> {
+  const ids = new Set<string>()
+  const add = (ref: ExtractionRef | undefined) => {
+    if (ref?.kind === 'existing') ids.add(ref.id)
+  }
+  const addValue = (value: ExtractionValue) => {
+    if (value.kind === 'reference') ids.add(value.id)
+  }
+  for (const relation of extraction.relations) {
+    for (const term of Object.values(relation.roles)) {
+      if ('value' in term) addValue(term.value)
+      else add(term)
+    }
+    for (const property of relation.properties) addValue(property.value)
+    add(relation.assertedBy)
+    add(relation.context)
+  }
+  for (const claim of extraction.claims) {
+    add(claim.subject)
+    add(claim.assertedBy)
+    add(claim.context)
+    addValue(claim.value)
+  }
+  return ids
+}
+
 export async function reviewExtraction(
   context: ServiceContext,
   sourceText: string,
@@ -220,6 +301,7 @@ export async function reviewExtraction(
     if (entity.existingId) existingIds.add(entity.existingId)
     entityTypes.set(entity.tempId, entity.types)
   }
+  for (const id of existingReferenceIds(extraction)) existingIds.add(id)
   const existingTypes = new Map<string, { kind: string; typeKeys: string[] }>()
   const existingLabels = new Map<string, string[]>()
   if (existingIds.size) {
@@ -292,7 +374,7 @@ export async function reviewExtraction(
         diagnostic(diagnostics, 'UNKNOWN_ENTITY_TYPE', `Unknown entity type ${typeKey}`, entityItem)
       }
     }
-    if (entity.label.length >= 3 && !foldedSource.includes(foldLabel(entity.label))) {
+    if (entity.label.length >= 3 && !labelGroundedIn(foldedSource, entity.label)) {
       diagnostic(
         diagnostics,
         'ENTITY_LABEL_NOT_IN_SOURCE',
@@ -329,6 +411,27 @@ export async function reviewExtraction(
         diagnostics,
         'UNRESOLVED_REFERENCE',
         `Unknown temporary entity ${ref.id} in ${label}`,
+        item,
+      )
+    }
+  }
+  const checkValue = (value: ExtractionValue, label: string, item: string) => {
+    if (value.kind === 'tempReference') {
+      if (!tempIds.has(value.id)) {
+        diagnostic(
+          diagnostics,
+          'UNRESOLVED_REFERENCE',
+          `Unknown tempReference ${value.id} in ${label}`,
+          item,
+        )
+      }
+      return
+    }
+    if (value.kind === 'reference' && !existingTypes.has(value.id)) {
+      diagnostic(
+        diagnostics,
+        'UNKNOWN_REFERENCE',
+        `Referenced object ${value.id} in ${label} does not exist`,
         item,
       )
     }
@@ -407,13 +510,16 @@ export async function reviewExtraction(
               relationItem,
             )
           }
-        } else if (value.kind !== 'tempReference') {
-          diagnostic(
-            diagnostics,
-            'INVALID_ROLE_PARTICIPANT',
-            `${relation.type}.${roleKey} accepts object participants, not a literal value`,
-            relationItem,
-          )
+        } else {
+          checkValue(value, `${relation.type}.${roleKey}`, relationItem)
+          if (value.kind !== 'tempReference') {
+            diagnostic(
+              diagnostics,
+              'INVALID_ROLE_PARTICIPANT',
+              `${relation.type}.${roleKey} accepts object participants, not a literal value`,
+              relationItem,
+            )
+          }
         }
       } else {
         checkRef(term, `${relation.type}.${roleKey}`, relationItem)
@@ -487,15 +593,10 @@ export async function reviewExtraction(
           )
         }
       }
-      if (property.value.kind === 'tempReference' && !tempIds.has(property.value.id)) {
-        diagnostic(
-          diagnostics,
-          'UNRESOLVED_REFERENCE',
-          `Unknown tempReference ${property.value.id}`,
-          relationItem,
-        )
-      }
+      checkValue(property.value, property.property, relationItem)
     }
+    checkRef(relation.assertedBy, 'assertedBy', relationItem)
+    checkRef(relation.context, 'context', relationItem)
     if (relation.evidence.length === 0) {
       reasons.push(`No evidence quote for ${relation.type} relation`)
     } else {
@@ -517,13 +618,7 @@ export async function reviewExtraction(
         ),
       )
     }
-    if (
-      relation.basis === 'reported' ||
-      relation.basis === 'inferred' ||
-      relation.basis === 'assumed' ||
-      relation.modality !== 'actual' ||
-      relation.polarity === 'negative'
-    ) {
+    if (!isRecordableStatement(relation)) {
       reasons.push(`The ${relation.type} relation is reported, inferred, non-actual or negative`)
     }
     if ((relation.confidence ?? 1) < context.confidenceThreshold) {
@@ -533,6 +628,9 @@ export async function reviewExtraction(
   for (const [claimIndex, claim] of extraction.claims.entries()) {
     const claimItem = `claim:${claimIndex}`
     checkRef(claim.subject, claim.property, claimItem)
+    checkRef(claim.assertedBy, 'assertedBy', claimItem)
+    checkRef(claim.context, 'context', claimItem)
+    checkValue(claim.value, claim.property, claimItem)
     const definition = catalog.byKey.get(claim.property)
     if (definition?.kind !== 'property') {
       diagnostic(diagnostics, 'UNKNOWN_PROPERTY', `Unknown property ${claim.property}`, claimItem)
@@ -547,14 +645,6 @@ export async function reviewExtraction(
           claimItem,
         )
       }
-    }
-    if (claim.value.kind === 'tempReference' && !tempIds.has(claim.value.id)) {
-      diagnostic(
-        diagnostics,
-        'UNRESOLVED_REFERENCE',
-        `Unknown tempReference ${claim.value.id}`,
-        claimItem,
-      )
     }
     if (claim.evidence.length === 0) {
       reasons.push(`No evidence quote for ${claim.property}`)
@@ -575,13 +665,7 @@ export async function reviewExtraction(
         claim.value.kind === 'text' ? tokensOf(claim.value.value) : [],
       )
     }
-    if (
-      claim.basis === 'reported' ||
-      claim.basis === 'inferred' ||
-      claim.basis === 'assumed' ||
-      claim.modality !== 'actual' ||
-      claim.polarity === 'negative'
-    ) {
+    if (!isRecordableStatement(claim)) {
       reasons.push(`The ${claim.property} claim is reported, inferred, non-actual or negative`)
     }
     if ((claim.confidence ?? 1) < context.confidenceThreshold) {
@@ -594,9 +678,8 @@ export async function reviewExtraction(
   if (extraction.suggestedDefinitions.length) {
     reasons.push('The proposal suggests new ontology definitions')
   }
-  if (extraction.warnings.length) {
-    reasons.push('The interpretation reported warnings')
-  }
+  // Warnings are notes attached to the interpretation, not decisions. They
+  // remain visible with the stored proposal without keeping it pending.
   if (diagnostics.length) {
     reasons.push('The proposal has validation diagnostics')
   }
