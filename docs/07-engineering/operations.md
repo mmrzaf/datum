@@ -45,14 +45,11 @@ Optional: `ARTIFACT_ROOT`, `BACKUP_ROOT`, `DATUM_AI_*`, `DATUM_EMBEDDING_MODEL`,
 budgets, `LOG_LEVEL`, `AUTO_MIGRATE`, `TRUST_PROXY`. Set `TRUST_PROXY` to the reverse proxy address or
 CIDR when a proxy is the only route to the app; otherwise rate limiting sees the proxy as one client.
 
-The released schema starts with the canonical `001_initial` migration and appends
-`002_source_last_opened`. Startup runs `ensureSchema`: it checks migrations, refuses to start with
-pending migrations unless `AUTO_MIGRATE=true`, and then seeds the idempotent core ontology. A
-database created before the squash is recorded as baselined once with
-`pnpm exec tsx scripts/baseline-initial-schema.ts --apply`; that script verifies the complete table set
-and removes only obsolete migration-history rows. It is not part of clean installation. Compose runs
-`node dist/migrate.js` inside the deployed server package explicitly before the server, so production migration failure prevents
-the new process from accepting traffic.
+The complete schema is created by the single `001_initial` migration. Startup runs `ensureSchema`: it
+checks migrations, refuses to start with pending migrations unless `AUTO_MIGRATE=true`, and then
+seeds the idempotent core ontology. Compose runs `node dist/migrate.js` inside the deployed server
+package explicitly before the server, so production migration failure prevents the new process from
+accepting traffic.
 
 ## Docker Compose deployment
 

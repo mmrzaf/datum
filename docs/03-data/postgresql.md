@@ -73,15 +73,10 @@ add a second authoritative database for graph or search.
 
 ## Transactions and migrations
 
-Kysely runs explicit, ordered migrations. The released baseline is `001_initial`, containing the
-complete schema, constraints, indexes, the `v_object_label` view and the `datum_cosine` function.
-Fresh installations run it and the later `002_source_last_opened` migration. Later releases append
-numbered migrations; the baseline is never edited.
-
-A database created before the initial-schema squash can be recorded as already baselined with
-`scripts/baseline-initial-schema.ts`. It verifies that every required table exists, then removes only
-obsolete migration-history rows; it never drops, rewrites or truncates canonical data. The development
-database was transitioned this way and its records were preserved.
+Kysely runs one explicit migration, `001_initial`, containing the complete schema, constraints,
+indexes, the `v_object_label` view and the `datum_cosine` function. Fresh installations create the
+final schema directly. There is no incremental migration history, baseline procedure or compatibility
+path.
 
 Commands, capture, integration, deletion and import run in one PostgreSQL transaction. Each
 foundation section is its own bounded checkpoint: extract outside a transaction, then persist the

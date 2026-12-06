@@ -132,10 +132,8 @@ the host.
 For remote access, put an authenticated TLS reverse proxy in front of `127.0.0.1:3000` and set
 `APP_ORIGIN`/`COOKIE_SECURE` to match. Do not expose the database or the model endpoint.
 
-A database created before the 1.0 migration squash is recorded once with
-`pnpm exec tsx scripts/baseline-initial-schema.ts --apply` after a backup. The tool verifies the table
-set and removes only obsolete migration-history rows; it never drops or rewrites records. See the
-[release report](docs/08-delivery/release-report.md).
+The complete schema is created by the single `001_initial` migration. Fresh installations need no
+baseline step; `pnpm migrate` applies the schema and seeds the core ontology.
 
 ### Model endpoint
 

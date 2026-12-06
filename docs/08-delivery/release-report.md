@@ -27,7 +27,8 @@ Datum is a private, single-owner personal information system. The release includ
 - HTTP API, typed SDK, CLI and a read-only MCP server.
 - PostgreSQL and artifact backup/restore, portable ZIP export/import, source-only packaging and
   Docker Compose deployment.
-- One canonical initial migration. Pre-squash databases have a separate, verified baseline procedure.
+- One canonical migration that creates the complete schema. No incremental history or compatibility
+  baseline.
 
 ## Important architectural decisions
 
@@ -41,7 +42,7 @@ Datum is a private, single-owner personal information system. The release includ
 | Identity is evidence, not similarity                       | A name and compatible type discover candidates; corroborating context establishes reuse. Ambiguity stays separate.                                            |
 | Foundation and ordinary capture share the lifecycle        | Source preservation, proposals, clarifications, integration, retry and durable execution are one system.                                                      |
 | AI remains optional and non-authoritative                  | Deterministic validation, exact queries and manual operation work without a model. Plain PostgreSQL cosine search avoids an ANN dependency at personal scale. |
-| One canonical migration plus a separate baseline tool      | Fresh installs create the final schema correctly; existing data is never sacrificed to migration history.                                                     |
+| One canonical migration                                    | Fresh installs create the final schema directly; no migration history or baseline tool is carried.                                                            |
 | MCP is a thin read-only adapter                            | External LLM clients use the same SDK, authorization, query service, lineage and warnings; no second business layer.                                          |
 
 ## Substantive defects corrected
@@ -67,8 +68,8 @@ Datum is a private, single-owner personal information system. The release includ
 6. **Invalid aggregate SQL.** `avg`/`min`/`max` over a property emitted an invalid scalar-subquery
    shape; it now uses explicit parentheses.
 7. **Migration history accumulation.** Nine incremental migrations encoded development corrections.
-   They are consolidated into one canonical schema that was compared byte-for-byte (normalized) with
-   the previous final schema.
+   They are consolidated into one `001_initial` migration whose schema was compared byte-for-byte
+   (normalized) with the previous final schema. No baseline or history-rewriting tool remains.
 8. **Misleading privacy claims.** The interface said “Private · local” regardless of configuration and
    implied all processing stayed on the device. It now reports the endpoint as loopback, network or
    unverified based on the configured URL, and explains that a remote endpoint receives captured text.
@@ -80,28 +81,12 @@ Datum is a private, single-owner personal information system. The release includ
     data, build output and test output are excluded from Docker and source packaging. Backups now
     default outside the repository.
 
-## Data preservation and migration
+## Schema
 
-The live development database was **not reset**. Its migration history was baselined after verifying
-that every required table already existed, preserving all users, sources, entities and definitions.
-The exact migration procedure for another pre-squash database is:
-
-```bash
-# 1. Take a physical backup first.
-scripts/backup.sh
-
-# 2. Inspect the legacy history. This does not modify anything.
-pnpm exec tsx scripts/baseline-initial-schema.ts
-
-# 3. Record the canonical baseline once the dry run reports only obsolete history rows.
-pnpm exec tsx scripts/baseline-initial-schema.ts --apply
-
-# 4. Apply any later migrations.
-pnpm migrate
-```
-
-The baseline tool never drops, rewrites or truncates canonical tables. A restored pre-squash backup
-can be baselined the same way.
+The complete schema is `packages/database/src/migrations/001-initial.ts`, applied as the single
+`001_initial` migration. It contains canonical tables, constraints, indexes, the `v_object_label` view,
+the `datum_cosine` function and the local `sources.last_opened_at` marker. Fresh installations create
+the final schema directly. There is no incremental history, baseline tool or compatibility procedure.
 
 ## Verification
 
@@ -115,8 +100,8 @@ can be baselined the same way.
 | `pnpm build`                     | Web, server and CLI built with route-level code splitting; CLI bundle 1.4 MB.                                                 |
 | `pnpm verify`                    | Passed; typecheck, lint, 156 tests and build in one command.                                                                  |
 | `pnpm audit --prod`              | No known vulnerabilities.                                                                                                     |
-| Fresh database                   | `001_initial` and `002_source_last_opened`; 73 definitions, 4 default views, 39 public tables and `datum_cosine` present.     |
-| Existing database preservation   | Baselined; canonical migration history retained while users, sources, entities and definitions remained.                      |
+| Fresh database                   | `001_initial`; 73 definitions, 4 default views, 39 public tables and `datum_cosine` present.                                  |
+| Existing database preservation   | Development data retained; migration check passes with only `001_initial` recorded.                                           |
 | Host production server           | `/healthz` 200, index 200, first-run setup 200.                                                                               |
 | Docker image                     | Built; fresh database; health 200, index 200, setup 200; 73 definitions and `jobs` present.                                   |
 | Docker Compose                   | PostgreSQL + app healthy; health 200, setup 200; volumes removed after verification.                                          |
@@ -296,7 +281,7 @@ Five owner-facing surfaces were added without introducing a second source of tru
    object links. The token cannot authenticate any normal API route; it is hashed at rest and can be
    revoked or rotated like any other token.
 
-The source-reading migration is additive (`002_source_last_opened`), and the baseline tool preserves
-it. Verification: 156 unit/integration tests, 27 Playwright workflows, production build and a host
-backup → isolated restore drill. The calendar feed and brief were also exercised through HTTP and the
+The source-reading column is part of the canonical `001_initial` schema; portable archives strip it.
+Verification: 156 unit/integration tests, 27 Playwright workflows, production build and a host backup
+→ isolated restore drill. The calendar feed and brief were also exercised through HTTP and the
 browser; provenance and dossiers have integration and browser coverage.

@@ -1,10 +1,11 @@
 /**
- * Canonical initial schema. This is the complete released database structure:
- * canonical objects, ontology revisions, sources and evidence, capture threads,
- * Foundation checkpoints and durable jobs. Derived search documents and
- * embeddings are rebuildable and do not define canonical meaning.
+ * The complete database schema: canonical objects, ontology revisions, sources
+ * and evidence, capture threads, Foundation checkpoints and durable jobs.
+ * Derived search documents and embeddings are rebuildable and do not define
+ * canonical meaning.
  *
- * Future releases append numbered migrations; this baseline is never edited.
+ * This is the only migration. Schema changes are folded into it rather than
+ * kept as incremental history.
  */
 export const MIGRATION_001_STATEMENTS: readonly string[] = [
   `CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;`,
@@ -465,6 +466,7 @@ export const MIGRATION_001_STATEMENTS: readonly string[] = [
     created_changeset_id uuid,
     thread_id uuid,
     context_object_ids uuid[] DEFAULT '{}'::uuid[] NOT NULL,
+    last_opened_at timestamp with time zone,
     CONSTRAINT sources_kind_check CHECK ((kind = ANY (ARRAY['capture'::text, 'document'::text, 'observation'::text, 'import'::text, 'derivation'::text, 'system'::text]))),
     CONSTRAINT sources_object_kind_check CHECK ((object_kind = 'source'::text))
 );`,
