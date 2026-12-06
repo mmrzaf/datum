@@ -8,6 +8,7 @@ import {
 } from '@datum/application'
 import { semanticQuerySchema } from '@datum/contracts'
 import type { DatabaseHandle } from '@datum/database'
+import { pathTool, traverseTool } from '@datum/intelligence'
 import {
   buildTimeline,
   executeQuery,
@@ -146,6 +147,98 @@ describe('retrieval, graph, timeline and views', () => {
           bounded.nodes.some((node) => node.id === edge.to),
       ),
     ).toBe(true)
+  })
+
+  it('keeps the best-connected parts of a graph that has to be cut short', async () => {
+    const created = await runCommands(world.context, {
+      idempotencyKey: 'hub-create',
+      commands: [
+        { kind: 'createEntity', label: 'Mira', typeKeys: ['core.person'] },
+        { kind: 'createEntity', label: 'Quiet side project', typeKeys: ['core.project'] },
+        { kind: 'createEntity', label: 'Busy studio project', typeKeys: ['core.project'] },
+        ...['Ana', 'Bo', 'Cy', 'Di', 'Ed'].map((label) => ({
+          kind: 'createEntity' as const,
+          label,
+          typeKeys: ['core.person'],
+        })),
+      ],
+    })
+    const ids = Object.fromEntries(
+      created.affectedObjects.filter((o) => o.kind === 'entity').map((o) => [o.label, o.id]),
+    )
+    const involve = (
+      agent: string,
+      subject: string,
+      modality: 'actual' | 'possible' = 'actual',
+    ) => ({
+      kind: 'recordRelation' as const,
+      typeKey: 'core.involvement',
+      roles: { agent: { entityId: ids[agent]! }, subject: { entityId: ids[subject]! } },
+      basis: 'stated' as const,
+      status: 'accepted' as const,
+      modality,
+      polarity: 'positive' as const,
+    })
+    await runCommands(world.context, {
+      idempotencyKey: 'hub-relations',
+      commands: [
+        involve('Mira', 'Quiet side project'),
+        involve('Mira', 'Busy studio project'),
+        ...['Ana', 'Bo', 'Cy', 'Di'].map((name) => involve(name, 'Busy studio project')),
+        // Possibilities are outside the default view, so they must not make a project look busy.
+        ...['Ana', 'Bo', 'Cy', 'Di', 'Ed'].map((name) =>
+          involve(name, 'Quiet side project', 'possible'),
+        ),
+      ],
+    })
+    const cut = await traverseGraph(graphContext(), {
+      from: [ids.Mira!],
+      depth: 1,
+      limits: { nodes: 30, relations: 1 },
+    })
+    expect(cut.truncated).toBe(true)
+    expect(cut.nodes.some((node) => node.id === ids['Busy studio project'])).toBe(true)
+    expect(cut.nodes.some((node) => node.id === ids['Quiet side project'])).toBe(false)
+  })
+
+  it('explains how two things connect and summarises a neighbourhood for the assistant', async () => {
+    const created = await runCommands(world.context, {
+      idempotencyKey: 'path-create',
+      commands: [
+        { kind: 'createEntity', label: 'Noor', typeKeys: ['core.person'] },
+        { kind: 'createEntity', label: 'Lantern project', typeKeys: ['core.project'] },
+        { kind: 'createEntity', label: 'Harbor project', typeKeys: ['core.project'] },
+      ],
+    })
+    const ids = Object.fromEntries(
+      created.affectedObjects.filter((o) => o.kind === 'entity').map((o) => [o.label, o.id]),
+    )
+    const involve = (subject: string) => ({
+      kind: 'recordRelation' as const,
+      typeKey: 'core.involvement',
+      roles: { agent: { entityId: ids.Noor! }, subject: { entityId: ids[subject]! } },
+      basis: 'stated' as const,
+      status: 'accepted' as const,
+      modality: 'actual' as const,
+      polarity: 'positive' as const,
+    })
+    await runCommands(world.context, {
+      idempotencyKey: 'path-relations',
+      commands: [involve('Lantern project'), involve('Harbor project')],
+    })
+
+    const path = await pathTool(world.context, {
+      from: ids['Lantern project']!,
+      to: ids['Harbor project']!,
+    })
+    expect(path.payload).toMatchObject({ connected: true, throughOwner: false })
+    const steps = (path.payload as { steps: Array<{ to: { label: string } }> }).steps
+    expect(steps.map((step) => step.to.label)).toEqual(['Noor', 'Harbor project'])
+
+    const around = await traverseTool(world.context, { objectId: ids.Noor!, depth: 1 })
+    const overview = (around.payload as { overview: { keyItems: Array<{ label: string }> } })
+      .overview
+    expect(overview.keyItems[0]?.label).toBe('Noor')
   })
 
   it('builds occurrence and recorded timelines', async () => {
