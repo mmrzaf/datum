@@ -349,9 +349,11 @@ export function AssertionList({
 export function PropertyList({
   claims,
   empty = 'No properties recorded.',
+  onWhy,
 }: {
   claims: PropertyClaimView[]
   empty?: string
+  onWhy?: (assertionId: string) => void
 }): React.ReactElement {
   if (!claims.length) return <p className="text-[12.5px] text-muted">{empty}</p>
   return (
@@ -373,6 +375,15 @@ export function PropertyList({
               <ValidityText validity={claim.validity} />
               {claim.evidenceCount > 0 ? (
                 <span className="text-[10.5px] text-faint">{claim.evidenceCount} evidence</span>
+              ) : null}
+              {onWhy ? (
+                <button
+                  type="button"
+                  onClick={() => onWhy(claim.assertionId)}
+                  className="text-[10.5px] text-brass hover:underline"
+                >
+                  Why this?
+                </button>
               ) : null}
             </div>
           </dd>

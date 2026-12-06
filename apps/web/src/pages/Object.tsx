@@ -20,6 +20,7 @@ import {
 import * as React from 'react'
 import { toast } from 'sonner'
 import { Composer } from '../components/capture/Composer'
+import { DossierPanel } from '../components/DossierPanel'
 import {
   AssertionList,
   EvidenceList,
@@ -31,6 +32,7 @@ import {
   TypeBadge,
   ValueView,
 } from '../components/knowledge'
+import { ProvenanceDialog } from '../components/ProvenanceDialog'
 import { ClarificationPrompt } from '../components/trail/Trail'
 import {
   Badge,
@@ -1755,6 +1757,17 @@ export function ObjectPage(): React.ReactElement {
   const navigate = useNavigate()
   const [adding, setAdding] = React.useState(false)
   const [contextThread, setContextThread] = React.useState<string | null>(null)
+  const [whyId, setWhyId] = React.useState<string | null>(null)
+  const markedOpen = React.useRef<string | null>(null)
+
+  React.useEffect(() => {
+    const source = detail.data?.object
+    if (source?.kind !== 'source' || markedOpen.current === source.id) return
+    markedOpen.current = source.id
+    void api.markSourceOpened(source.id).catch(() => {
+      // Reading state is optional; a failure must never interrupt the source.
+    })
+  }, [detail.data])
 
   if (detail.isLoading) {
     return (
@@ -2041,6 +2054,7 @@ export function ObjectPage(): React.ReactElement {
       <Tabs defaultValue="overview">
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
+          {isEntity ? <TabsTrigger value="dossier">Dossier</TabsTrigger> : null}
           <TabsTrigger value="connections">
             Connections{' '}
             {data.relations.length ? (
@@ -2097,7 +2111,7 @@ export function ObjectPage(): React.ReactElement {
                   ) : null}
                   <section>
                     <SectionHeading title="Claims" />
-                    <PropertyList claims={visibleProperties} />
+                    <PropertyList claims={visibleProperties} onWhy={setWhyId} />
                   </section>
                 </>
               ) : null}
@@ -2142,7 +2156,7 @@ export function ObjectPage(): React.ReactElement {
                   </div>
                   <div>
                     <SectionHeading title="Properties" />
-                    <PropertyList claims={data.properties} />
+                    <PropertyList claims={data.properties} onWhy={setWhyId} />
                   </div>
                   <div>
                     <SectionHeading title="Existence claim" />
@@ -2163,6 +2177,7 @@ export function ObjectPage(): React.ReactElement {
                   <PropertyList
                     claims={data.properties}
                     empty="No property claims are directly attached to the source object. Extracted claims link through evidence."
+                    onWhy={setWhyId}
                   />
                 </section>
               ) : null}
@@ -2233,6 +2248,12 @@ export function ObjectPage(): React.ReactElement {
           </div>
         </TabsContent>
 
+        {isEntity ? (
+          <TabsContent value="dossier">
+            <DossierPanel objectId={object.id} relations={data.relations} history={data.history} />
+          </TabsContent>
+        ) : null}
+
         <TabsContent value="connections">
           {data.relations.length ? (
             <div className="space-y-7">
@@ -2301,6 +2322,7 @@ export function ObjectPage(): React.ReactElement {
           <AssertionList assertions={data.assertions} />
         </div>
       )}
+      <ProvenanceDialog assertionId={whyId} onClose={() => setWhyId(null)} />
     </div>
   )
 }

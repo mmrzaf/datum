@@ -315,6 +315,104 @@ test('holds a read-only conversation without becoming knowledge', async ({ page 
   await expect(page.getByText('This is a read-only answer')).toHaveCount(0)
 })
 
+test('opens a deterministic daily brief', async ({ page }) => {
+  await ensureSignedIn(page)
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(new Date())
+  const requestHeaders = await headers(page)
+  const created = await page.request.post('/api/commands', {
+    headers: requestHeaders,
+    data: {
+      idempotencyKey: 'e2e-brief-task',
+      commands: [{ kind: 'createTask', label: 'Brief task', due: today }],
+    },
+  })
+  expect(created.ok()).toBe(true)
+  await page.goto('/brief')
+  await expect(page.getByRole('heading', { name: 'What matters now' })).toBeVisible()
+  await expect(page.getByText('Brief task').first()).toBeVisible()
+  await page.getByRole('link', { name: 'Brief', exact: true }).first().click()
+  await expect(page.getByRole('heading', { name: 'What matters now' })).toBeVisible()
+})
+
+test('opens a dossier and explains a claim from its evidence', async ({ page }) => {
+  await ensureSignedIn(page)
+  const requestHeaders = await headers(page)
+  const created = await page.request.post('/api/commands', {
+    headers: requestHeaders,
+    data: {
+      idempotencyKey: 'e2e-dossier-person',
+      commands: [{ kind: 'createEntity', label: 'Dossier Person', typeKeys: ['core.person'] }],
+    },
+  })
+  const personId = (
+    (await created.json()) as { affectedObjects: Array<{ id: string; label: string }> }
+  ).affectedObjects.find((object) => object.label === 'Dossier Person')!.id
+  const captured = await page.request.post('/api/captures', {
+    headers: requestHeaders,
+    data: {
+      text: 'Dossier Person lives in Berlin.',
+      sourceKind: 'capture',
+      interpret: false,
+      idempotencyKey: 'e2e-dossier-source',
+      contextObjectIds: [personId],
+    },
+  })
+  const sourceRevisionId = ((await captured.json()) as { sourceRevisionId: string })
+    .sourceRevisionId
+  const claim = await page.request.post('/api/commands', {
+    headers: requestHeaders,
+    data: {
+      idempotencyKey: 'e2e-dossier-claim',
+      commands: [
+        {
+          kind: 'recordProperty',
+          subjectId: personId,
+          propertyKey: 'core.note',
+          value: { kind: 'text', value: 'Lives in Berlin' },
+          basis: 'stated',
+          status: 'accepted',
+          modality: 'actual',
+          polarity: 'positive',
+          evidence: [
+            {
+              sourceRevisionId,
+              excerpt: 'Dossier Person lives in Berlin',
+            },
+          ],
+        },
+      ],
+    },
+  })
+  expect(claim.ok()).toBe(true)
+
+  await page.goto(`/objects/${personId}`)
+  await expect(page.getByRole('heading', { name: 'Dossier Person' })).toBeVisible()
+  await page.getByRole('tab', { name: 'Dossier' }).click()
+  await expect(page.getByText('At a glance')).toBeVisible()
+  await expect(page.getByText('Dossier Person lives in Berlin.').first()).toBeVisible()
+  await page.getByRole('tab', { name: 'Overview' }).click()
+  await page.getByRole('button', { name: 'Why this?' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Why this claim?')).toBeVisible()
+  await expect(dialog.getByText('Lives in Berlin').first()).toBeVisible()
+  await expect(dialog.getByText('Dossier Person lives in Berlin').first()).toBeVisible()
+})
+
+test('creates a read-only calendar feed link without exposing another API scope', async ({
+  page,
+}) => {
+  await ensureSignedIn(page)
+  await page.goto('/settings')
+  await page.getByRole('button', { name: 'Create feed link' }).click()
+  const link = page.locator('code').filter({ hasText: '/api/calendar.ics' })
+  await expect(link).toBeVisible()
+  const url = (await link.textContent()) ?? ''
+  expect(url).toMatch(/\/api\/calendar\.ics\?token=datum_cal_/)
+  const response = await page.request.get(url)
+  expect(response.ok()).toBe(true)
+  expect(response.headers()['content-type']).toContain('text/calendar')
+})
+
 test('renders a focused semantic graph and a recorded timeline', async ({ page }) => {
   await ensureSignedIn(page)
   const requestHeaders = await headers(page)
@@ -539,7 +637,7 @@ test('keeps a failed session check separate from sign-out and recovers', async (
 
 test('has no serious accessibility violations on the main surfaces', async ({ page }) => {
   await ensureSignedIn(page)
-  for (const path of ['/', '/explore', '/foundation', '/views', '/review', '/settings']) {
+  for (const path of ['/', '/brief', '/explore', '/foundation', '/views', '/review', '/settings']) {
     await page.goto(path)
     await page.waitForLoadState('networkidle')
     const results = await new AxeBuilder({ page })
