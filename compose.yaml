@@ -17,7 +17,7 @@ services:
       - no-new-privileges:true
 
   datum:
-    build: .
+    image: ${DATUM_IMAGE:-ghcr.io/mmrzaf/datum}:${DATUM_VERSION:?set DATUM_VERSION in .env}
     restart: unless-stopped
     init: true
     depends_on:
@@ -30,6 +30,7 @@ services:
       HOST: 0.0.0.0
       PORT: 3000
       WEB_DIST: /app/web
+      APP_VERSION: ${DATUM_VERSION:?set DATUM_VERSION in .env}
       DATABASE_URL: postgres://datum:${POSTGRES_PASSWORD}@postgres:5432/datum
       ARTIFACT_ROOT: /app/data/artifacts
       AUTO_MIGRATE: "false"

@@ -1,0 +1,8 @@
+# Local image build for maintainers. Use with the release compose file:
+#   docker compose -f compose.yaml -f compose.build.yaml up -d --build
+services:
+  datum:
+    build:
+      context: .
+      args:
+        APP_VERSION: ${DATUM_VERSION:?set DATUM_VERSION in .env}
