@@ -39,12 +39,14 @@ import { errorDetails, parseBody, requireAuth, requireWrite } from './http'
 import { DurableJobQueue } from './jobs'
 import { registerArtifactRoutes } from './routes/artifacts'
 import { registerAskRoutes } from './routes/ask'
+import { registerCalendarRoutes } from './routes/calendar'
 import { registerCaptureRoutes } from './routes/captures'
 import { registerCommandRoutes } from './routes/commands'
 import { registerDataRoutes } from './routes/data'
 import { registerDeskRoutes } from './routes/desk'
 import { registerFinanceRoutes } from './routes/finance'
 import { registerFoundationRoutes } from './routes/foundation'
+import { registerInsightRoutes } from './routes/insight'
 import { registerKnowledgeRoutes } from './routes/knowledge'
 import { registerOntologyRoutes } from './routes/ontology'
 import { registerReviewRoutes } from './routes/review'
@@ -517,6 +519,8 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   registerAskRoutes(app, services)
   registerArtifactRoutes(app, services)
   registerDataRoutes(app, services)
+  registerInsightRoutes(app, services)
+  registerCalendarRoutes(app, services)
 
   await services.jobs.start()
   await services.jobs.cleanup()

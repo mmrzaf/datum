@@ -104,11 +104,19 @@ export async function exportArchive(
     const result = await sql<Record<string, unknown>>`SELECT * FROM ${sql.table(table)}`.execute(
       database.db,
     )
-    const content = jsonl(result.rows)
+    // last_opened_at is local reading state, not canonical knowledge. It must
+    // not travel in a portable archive.
+    const rows = result.rows.map((row) => {
+      if (table !== 'sources') return row
+      const copy = { ...row }
+      delete copy.last_opened_at
+      return copy
+    })
+    const content = jsonl(rows)
     const file = `data/${table}.jsonl`
     files[file] = content
     manifestFiles.push({ path: file, sha256: sha256(content), size: content.byteLength })
-    counts[table] = result.rows.length
+    counts[table] = rows.length
   }
 
   const artifacts = await database.db

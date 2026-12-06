@@ -103,41 +103,67 @@ export function clearSessionCookie(reply: FastifyReply): void {
   reply.clearCookie(SESSION_COOKIE, { path: '/' })
 }
 
+const API_SCOPES = ['read', 'propose', 'write', 'admin'] as const
+
+async function tokenAuth(
+  db: Kysely<Database>,
+  token: string,
+  allowedScopes: readonly string[],
+): Promise<AuthInfo | null> {
+  if (!token) return null
+  const row = await db
+    .selectFrom('api_tokens')
+    .innerJoin('users', 'users.id', 'api_tokens.user_id')
+    .select([
+      'api_tokens.id',
+      'api_tokens.user_id',
+      'api_tokens.scopes',
+      'users.display_name',
+      'api_tokens.expires_at',
+      'api_tokens.revoked_at',
+    ])
+    .where('api_tokens.token_hash', '=', hashToken(token))
+    .executeTakeFirst()
+  if (!row || row.revoked_at) return null
+  if (row.expires_at && asDate(row.expires_at).getTime() < Date.now()) return null
+  if (!row.scopes.some((scope) => allowedScopes.includes(scope))) return null
+  await db
+    .updateTable('api_tokens')
+    .set({ last_used_at: sql`now()` })
+    .where('id', '=', row.id)
+    .execute()
+  return {
+    userId: row.user_id,
+    displayName: row.display_name,
+    via: 'token',
+    scopes: row.scopes,
+    tokenId: row.id,
+  }
+}
+
+/** A normal read/propose token. Calendar-only tokens never authenticate here. */
+export function authenticateApiToken(
+  db: Kysely<Database>,
+  token: string,
+): Promise<AuthInfo | null> {
+  return tokenAuth(db, token, API_SCOPES)
+}
+
+/** The unguessable, calendar-only credential used by calendar clients. */
+export function authenticateCalendarToken(
+  db: Kysely<Database>,
+  token: string,
+): Promise<AuthInfo | null> {
+  return tokenAuth(db, token, ['calendar'])
+}
+
 export async function authenticate(
   request: FastifyRequest,
   db: Kysely<Database>,
 ): Promise<AuthInfo | null> {
   const authorization = request.headers.authorization
   if (authorization?.startsWith('Bearer ')) {
-    const token = authorization.slice(7).trim()
-    if (!token) return null
-    const row = await db
-      .selectFrom('api_tokens')
-      .innerJoin('users', 'users.id', 'api_tokens.user_id')
-      .select([
-        'api_tokens.id',
-        'api_tokens.user_id',
-        'api_tokens.scopes',
-        'users.display_name',
-        'api_tokens.expires_at',
-        'api_tokens.revoked_at',
-      ])
-      .where('api_tokens.token_hash', '=', hashToken(token))
-      .executeTakeFirst()
-    if (!row || row.revoked_at) return null
-    if (row.expires_at && asDate(row.expires_at).getTime() < Date.now()) return null
-    await db
-      .updateTable('api_tokens')
-      .set({ last_used_at: sql`now()` })
-      .where('id', '=', row.id)
-      .execute()
-    return {
-      userId: row.user_id,
-      displayName: row.display_name,
-      via: 'token',
-      scopes: row.scopes,
-      tokenId: row.id,
-    }
+    return authenticateApiToken(db, authorization.slice(7).trim())
   }
   const cookie = request.cookies[SESSION_COOKIE]
   if (!cookie) return null

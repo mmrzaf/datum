@@ -277,6 +277,83 @@ describe('HTTP application boundary', () => {
     expect(deletion.statusCode).toBe(403)
   })
 
+  it('serves a brief, marks a source opened and protects a calendar-only feed', async () => {
+    const due = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+    const created = await built.app.inject({
+      method: 'POST',
+      url: '/api/commands',
+      headers: { origin, cookie, 'content-type': 'application/json' },
+      payload: JSON.stringify({
+        idempotencyKey: 'calendar-task-1',
+        commands: [{ kind: 'createTask', label: 'Calendar task', due }],
+      }),
+    })
+    expect(created.statusCode).toBe(200)
+
+    const brief = await built.app.inject({
+      method: 'GET',
+      url: '/api/brief?window=week',
+      headers: { cookie },
+    })
+    expect(brief.statusCode).toBe(200)
+    expect(
+      (brief.json() as { due: Array<{ label: string }> }).due.some(
+        (item) => item.label === 'Calendar task',
+      ),
+    ).toBe(true)
+
+    const sources = await built.app.inject({
+      method: 'GET',
+      url: '/api/sources?limit=1',
+      headers: { cookie },
+    })
+    const sourceId = (sources.json() as Array<{ id: string }>)[0]?.id
+    expect(sourceId).toBeTruthy()
+    if (sourceId) {
+      const opened = await built.app.inject({
+        method: 'POST',
+        url: `/api/sources/${sourceId}/opened`,
+        headers: { origin, cookie },
+      })
+      expect(opened.statusCode).toBe(200)
+      const row = await resetHandle.db
+        .selectFrom('sources')
+        .select('last_opened_at')
+        .where('id', '=', sourceId)
+        .executeTakeFirstOrThrow()
+      expect(row.last_opened_at).not.toBeNull()
+    }
+
+    const feedToken = await built.app.inject({
+      method: 'POST',
+      url: '/api/calendar/token',
+      headers: { origin, cookie },
+    })
+    expect(feedToken.statusCode).toBe(200)
+    const token = (feedToken.json() as { token: string }).token
+    expect(token).toMatch(/^datum_cal_/)
+    const feed = await built.app.inject({
+      method: 'GET',
+      url: `/api/calendar.ics?token=${encodeURIComponent(token)}`,
+    })
+    expect(feed.statusCode).toBe(200)
+    expect(feed.headers['content-type']).toContain('text/calendar')
+    expect(feed.body).toContain('SUMMARY:Task: Calendar task')
+    expect(feed.body).toContain('DTSTART;VALUE=DATE:')
+
+    const apiAccess = await built.app.inject({
+      method: 'GET',
+      url: '/api/status',
+      headers: { authorization: `Bearer ${token}` },
+    })
+    expect(apiAccess.statusCode).toBe(401)
+    const deniedFeed = await built.app.inject({
+      method: 'GET',
+      url: '/api/calendar.ics?token=not-a-real-token',
+    })
+    expect(deniedFeed.statusCode).toBe(401)
+  })
+
   it('rejects malformed queries with typed errors and never leaks SQL', async () => {
     const response = await built.app.inject({
       method: 'POST',

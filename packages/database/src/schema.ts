@@ -101,6 +101,7 @@ export interface SourcesTable {
   created_changeset_id: string | null
   thread_id: string | null
   context_object_ids: Generated<string[]>
+  last_opened_at: Timestamp | null
 }
 
 export interface CaptureThreadsTable {

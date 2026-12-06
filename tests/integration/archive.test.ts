@@ -82,10 +82,23 @@ describe('portable export and import', () => {
         ],
       }),
     )
+    await handle.db
+      .updateTable('sources')
+      .set({ last_opened_at: new Date() })
+      .where('id', '=', capture.sourceId)
+      .execute()
     const archive = await exportArchive(handle, config)
     expect(archive.manifest.format).toBe('datum-export')
     expect(archive.manifest.counts.entities).toBeGreaterThan(0)
     expect(archive.manifest.counts.sources).toBeGreaterThan(0)
+    const exported = unzipSync(archive.buffer)
+    const sourceRows = strFromU8(exported['data/sources.jsonl'] ?? new Uint8Array())
+      .trim()
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+    expect(sourceRows.length).toBeGreaterThan(0)
+    expect(sourceRows.every((row) => !('last_opened_at' in row))).toBe(true)
     const beforeObjects = await handle.db.selectFrom('objects').selectAll().execute()
     const beforeDefinitions = await handle.db.selectFrom('definitions').selectAll().execute()
 
@@ -97,6 +110,8 @@ describe('portable export and import', () => {
     await expect(stat(orphanPath)).rejects.toThrow()
     expect(imported.imported.objects).toBe(beforeObjects.length)
     expect(imported.imported.definitions).toBe(beforeDefinitions.length)
+    const restoredSources = await handle.db.selectFrom('sources').select('last_opened_at').execute()
+    expect(restoredSources.every((source) => source.last_opened_at === null)).toBe(true)
     const afterCapture = await handle.db
       .selectFrom('source_revisions')
       .selectAll()

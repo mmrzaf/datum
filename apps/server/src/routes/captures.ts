@@ -1,4 +1,9 @@
-import { captureSource, getObjectDetail, loadObjectSummaries } from '@datum/application'
+import {
+  captureSource,
+  getObjectDetail,
+  loadObjectSummaries,
+  markSourceOpened,
+} from '@datum/application'
 import {
   type CaptureResponse,
   captureRequestSchema,
@@ -211,5 +216,16 @@ export function registerCaptureRoutes(app: FastifyInstance, services: ServerServ
     const detail = await getObjectDetail(context, params.id)
     if (!detail) throw new DatumError('NOT_FOUND', 'Capture not found')
     return detail
+  })
+
+  // Reading state is local UI metadata, not canonical knowledge. It never
+  // changes the source or its interpretation; it only softens resurfacing.
+  app.post('/api/sources/:id/opened', async (request) => {
+    const auth = requireAuth(request)
+    const context = await loadServiceContext(services, auth.userId)
+    const params = request.params as { id: string }
+    const opened = await markSourceOpened(context, params.id)
+    if (!opened) throw new DatumError('NOT_FOUND', 'Capture not found')
+    return { ok: true }
   })
 }

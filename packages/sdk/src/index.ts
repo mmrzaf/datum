@@ -5,7 +5,10 @@ import type {
   AppStatus,
   AskEvent,
   AskRequest,
+  BriefResponse,
+  BriefWindow,
   BrowseResponse,
+  CalendarFeedToken,
   CaptureRequest,
   CaptureResponse,
   ClarificationView,
@@ -26,10 +29,12 @@ import type {
   KnowledgeCommand,
   MergePreview,
   ObjectDetail,
+  ObjectDossier,
   ObjectSummary,
   ProposalDetail,
   ProposalSummary,
   ProposalUpdateRequest,
+  ProvenanceView,
   QueryResult,
   ReviewResponse,
   RunCommandsRequest,
@@ -180,6 +185,26 @@ export class DatumClient {
 
   status(): Promise<AppStatus> {
     return this.get<AppStatus>('/api/status')
+  }
+
+  brief(window: BriefWindow = 'day'): Promise<BriefResponse> {
+    return this.get<BriefResponse>(`/api/brief?window=${window}`)
+  }
+
+  dossier(id: string): Promise<ObjectDossier> {
+    return this.get<ObjectDossier>(`/api/objects/${id}/dossier`)
+  }
+
+  provenance(assertionId: string): Promise<ProvenanceView> {
+    return this.get<ProvenanceView>(`/api/assertions/${assertionId}/provenance`)
+  }
+
+  markSourceOpened(id: string): Promise<{ ok: boolean }> {
+    return this.post<{ ok: boolean }>(`/api/sources/${id}/opened`)
+  }
+
+  createCalendarToken(): Promise<CalendarFeedToken> {
+    return this.post<CalendarFeedToken>('/api/calendar/token')
   }
 
   jobs(limit = 30): Promise<{ jobs: JobSummary[] }> {

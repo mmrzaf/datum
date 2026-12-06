@@ -82,7 +82,8 @@ async function main(): Promise<void> {
         throw new Error('No migration history exists yet; run pnpm migrate first')
       })
     const names = history.rows.map((row) => row.name)
-    const obsolete = names.filter((name) => name !== '001_initial')
+    const canonical = new Set(['001_initial', '002_source_last_opened'])
+    const obsolete = names.filter((name) => !canonical.has(name))
     console.log(`Applied migration history: ${names.join(', ') || '(none)'}`)
     console.log(`Obsolete rows: ${obsolete.join(', ') || '(none)'}`)
     if (!names.includes('001_initial')) {
@@ -98,7 +99,7 @@ async function main(): Promise<void> {
     }
     await sql`
       DELETE FROM kysely_migration
-       WHERE name <> '001_initial'
+       WHERE name NOT IN ('001_initial', '002_source_last_opened')
     `.execute(handle.db)
     console.log(`Baseline recorded. Removed ${obsolete.length} obsolete history row(s).`)
   } finally {
