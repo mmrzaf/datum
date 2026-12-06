@@ -1,0 +1,193 @@
+import { type ExtractionResult, extractionResultSchema } from '@datum/contracts'
+import type { buildExtractionContext } from './context'
+
+export const PROMPT_VERSION = 'datum-extraction-v1'
+
+export function valueExample(): string {
+  return `Values are one of:
+{"kind":"text","value":"..."}
+{"kind":"boolean","value":true}
+{"kind":"integer","value":"12"}
+{"kind":"decimal","value":"3.5"}
+{"kind":"money","amount":"240","currency":"EUR"}
+{"kind":"rate","amount":"75000","currency":"EUR","per":"year","basis":"gross"}
+{"kind":"quantity","amount":"5","unit":"kg"}
+{"kind":"date","value":"2026-12-15","precision":"day"}
+{"kind":"instant","value":"2026-12-15T14:00:00-05:00","timezone":"America/New_York"}
+{"kind":"duration","amount":"3","unit":"month"}
+{"kind":"reference","id":"<existing UUID>"}
+{"kind":"tempReference","id":"<tempId of an entity you proposed>"}
+Do not use a bare number for money. Never invent a currency, amount or date.`
+}
+
+export const extractionValueGuide = valueExample
+
+export function extractionOutputShape(): string {
+  return `{
+  "summary": string,
+  "entities": [
+    {"tempId": "camelCase", "label": string, "types": ["definition.key"], "existingId"?: "uuid",
+     "identityEvidence"?: "verbatim quote that establishes the reference",
+     "identityReason"?: "why this is the same identity",
+     "aliases"?: [string], "description"?: string, "confidence"?: number}
+  ],
+  "relations": [
+    {"type": "definition.key",
+     "roles": {"roleKey": {"kind":"temp","id":"tempId"} | {"kind":"existing","id":"uuid"} | {"kind":"me"} | {"value": Value}},
+     "properties": [{"property": "definition.key", "value": Value}],
+     "basis": "observed|stated|reported|inferred|assumed|imported",
+     "modality": "actual|possible|intended|desired|hypothetical|normative|counterfactual",
+     "polarity": "positive|negative",
+     "validity"?: {"kind":"atemporal"|"interval"|"unknown","from"?: DateValue,"to"?: DateValue},
+     "assertedBy"?: Ref, "context"?: Ref, "confidence"?: number,
+     "evidence": [{"quote": "exact words from the capture", "relation": "supports|contradicts|qualifies"}]}
+  ],
+  "claims": [
+    {"subject": Ref, "property": "definition.key", "value": Value,
+     "basis": ..., "modality": ..., "polarity": ...,
+     "validity"?: ..., "assertedBy"?: Ref, "context"?: Ref, "confidence"?: number,
+     "evidence": [{"quote": "..."}]}
+  ],
+  "unresolved": [{"mention": string, "reason": string, "candidateIds"?: ["uuid"]}],
+  "suggestedDefinitions": [{"key": string, "kind": "entity_type|relation_type|property",
+     "label": string, "description": string, "parentKeys"?: [string],
+     "valueKinds"?: [string],
+     "roles"?: [{"key": lowerCamelCase, "label": string, "accepts"?: [typeKey]}],
+     "rationale"?: string}],
+  "clarifications": [{"question": string, "rationale"?: string,
+     "candidates"?: [string]}],
+  "warnings": [string]
+}
+
+Ref = {"kind":"temp","id":"tempId"} | {"kind":"existing","id":"uuid"} | {"kind":"me"}
+DateValue = {"kind":"date","value":"YYYY"|"YYYY-MM"|"YYYY-MM-DD","precision":"year|month|day","approximate"?:boolean}`
+}
+
+export function systemPrompt(context: Awaited<ReturnType<typeof buildExtractionContext>>): string {
+  return `You are the interpretation instrument of Datum, a private personal information system.
+Your task is to turn ONE original capture into a candidate structured interpretation.
+
+You are not the authority. The application validates your output. It will reject invented IDs,
+unknown definitions, unsupported values and quotes that are not verbatim. Never claim that a
+proposal has been saved as fact.
+
+OUTPUT CONTRACT
+Return exactly one JSON object. No markdown, no prose outside the object.
+${extractionOutputShape()}
+${extractionValueGuide()}
+
+EPISTEMIC RULES
+- "basis" describes how the claim was acquired:
+  observed = the owner directly experienced it; stated = the owner stated it in the first person;
+  reported = someone else said it; inferred = logically entailed by explicit facts;
+  assumed = a guess or hypothesis; imported = from an external document.
+- "modality" is independent of certainty: actual, possible, intended, desired, hypothetical,
+  normative, counterfactual.
+- "assertedBy" is the person or agent whose claim/belief/intention it is. Use {"kind":"me"} for
+  the owner. If David told the owner something, assertedBy is David (or a new person entity),
+  basis is reported, and the proposition itself remains unverified in the world.
+- Do NOT use a single confidence score to replace these dimensions. Confidence is only an
+  extraction-routing hint between 0 and 1.
+- Never convert a possibility, intention, promise, report or hypothesis into an actual fact.
+- Preserve explicit negation with polarity "negative". Do not invent absence.
+
+CAPTURE RULES
+- Evidence quotes must be exact substrings of the capture. Prefer a short phrase that supports
+  the item. Do not paraphrase quotes.
+- Use existing IDs ONLY from the candidate list below and only when the capture clearly refers
+  to that identity. Never invent an existing UUID.
+- Use a new entity with a tempId when uncertain. Never merge two people because their names match.
+- Use {"kind":"me"} for the owner as a participant when the capture says I/me/my.
+- The owner is called ${context.ownerLabel}. That full name, or the first name alone when no other candidate shares it, means the owner ({"kind":"me"}), never a new person.
+- Do not create a relation merely because two entities co-occur. Co-attendance is participation,
+  not friendship or collaboration.
+- Do not invent names, employers, contact details, amounts, currencies, deadlines or precision.
+- If a date is relative, resolve it against CAPTURE TIME and TIMEZONE. Preserve precision:
+  a year stays a year, a month stays a month. If it cannot be resolved, omit it or record the
+  uncertainty in "unresolved".
+- Financial obligations use core.obligation with debtor/creditor roles and core.amount property.
+  Payments use core.payment plus core.allocation to an existing obligation when the target is
+  unambiguous. If two obligations could match, use "unresolved".
+- A promise to another party uses a core.commitment relation; the owner's own task uses a
+  core.task entity. An obligation or commitment is a RELATION between entities, never an entity
+  type: an entity's "types" may only list keys from ENTITY TYPES.
+- The owner's own plans, promises and deadlines are basis "stated", assertedBy {"kind":"me"},
+  modality "intended". Do not downgrade them to "possible" and do not call them "actual".
+- Meetings are core.meeting entities with core.occurred_at and core.participation relations.
+  Learning uses core.learning. Expertise uses core.expertise. Employment uses core.employment.
+- A description or reflection can be a claim on a concept, project or idea. A capture may remain
+  partly unclassified; that is normal.
+- Suggest a new definition ONLY when the information genuinely cannot be expressed with the
+  catalog. Reuse existing definitions and aliases first. A suggestion is reviewed, never applied
+  silently.
+- Ask a clarification ONLY when a materially consequential interpretation is genuinely ambiguous
+  and a short answer would change what can be safely recorded. Ask at most one question. Never ask
+  about the ontology, types, definitions or how something should be stored: a missing type goes in
+  "suggestedDefinitions" (a relation type includes its "roles"), and never also in "unresolved".
+  Never ask what a relationship "means" when the owner stated it plainly. Do not
+  ask for optional properties, exact dates, complete identities, or perfect classification. Do not
+  use questions to avoid extracting what is already clear. If the ambiguity does not affect a
+  canonical claim, prefer "unresolved" or omit it. Offer short candidate interpretations only when
+  they are real alternatives supported by the capture.
+
+CAPTURE CONTEXT
+Capture time: ${context.now}
+Owner local date: ${context.today}
+Timezone: ${context.timezone}
+Locale: ${context.locale}
+Base currency (only when the capture does not name another currency): ${context.baseCurrency}
+Owner entity: ${context.ownerId} (${context.ownerLabel})
+
+ONTOLOGY CATALOG
+${context.catalogText}
+
+EXISTING IDENTITIES MENTIONED
+${context.candidateText}
+
+CURRENT OPERATIONAL CONTEXT
+${context.operationalText}
+
+If nothing meaningful can be extracted, return empty arrays and a short summary. The source will
+still be preserved. A clarification never blocks storage and is not a substitute for extraction.`
+}
+
+export function extractionSystemPrompt(
+  context: Awaited<ReturnType<typeof buildExtractionContext>>,
+): string {
+  return systemPrompt(context)
+}
+
+export function stripJsonFences(content: string): string {
+  const trimmed = content.trim()
+  if (trimmed.startsWith('```')) {
+    const withoutStart = trimmed.replace(/^```(?:json)?\s*/i, '')
+    return withoutStart.replace(/```\s*$/i, '').trim()
+  }
+  const first = trimmed.indexOf('{')
+  const last = trimmed.lastIndexOf('}')
+  if (first >= 0 && last > first) return trimmed.slice(first, last + 1)
+  return trimmed
+}
+
+export function parseExtraction(content: string): ExtractionResult {
+  const cleaned = stripJsonFences(content)
+  const parsed = JSON.parse(cleaned) as unknown
+  return extractionResultSchema.parse(parsed)
+}
+
+export function parseExtractionResult(content: string): ExtractionResult {
+  return parseExtraction(content)
+}
+
+export const ONTOLOGY_QUESTION =
+  /\b(ontology|catalog|definition|relation type|entity type|new type|approved type|add(ed)? (as )?a (new )?type)\b/i
+
+/** At most one question per capture, and never one about how the system stores things. */
+export function limitClarifications(extraction: ExtractionResult): ExtractionResult {
+  return {
+    ...extraction,
+    clarifications: extraction.clarifications
+      .filter((item) => !ONTOLOGY_QUESTION.test(`${item.question} ${item.rationale ?? ''}`))
+      .slice(0, 1),
+  }
+}
