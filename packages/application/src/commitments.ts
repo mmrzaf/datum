@@ -29,9 +29,15 @@ function dateEnd(value: { kind: string; value?: string }): string | null {
   return null
 }
 
+// A promise or plan is recorded as an intention, not as a fact about the world.
+// The operational views still have to see it, or a captured promise would
+// disappear from the task and commitment surfaces that exist to act on it.
+const OPERATIONAL_MODALITIES = ['actual', 'intended'] as const
+
 export async function commitmentsSummary(context: ServiceContext): Promise<CommitmentsResponse> {
   const commitments = await currentRelationExistence(context.db, {
     definitionKeys: ['core.commitment'],
+    modalities: OPERATIONAL_MODALITIES,
   })
   const ids = commitments.map((commitment) => commitment.relationId)
   const participants = await participantsForRelations(context.db, ids)
@@ -44,6 +50,7 @@ export async function commitmentsSummary(context: ServiceContext): Promise<Commi
       'core.completed_at',
       'core.cancelled_at',
     ],
+    modalities: OPERATIONAL_MODALITIES,
   })
   const labels = await objectLabels(
     context.db,
@@ -136,6 +143,7 @@ export async function completeCommitment(
   const existence = await currentRelationExistence(context.db, {
     relationIds: [options.commitmentId],
     definitionKeys: ['core.commitment'],
+    modalities: OPERATIONAL_MODALITIES,
   })
   if (!existence.length) {
     const task = await sql<{ id: string }>`
@@ -226,6 +234,7 @@ export async function tasksSummary(context: ServiceContext): Promise<TasksRespon
       'core.cancelled_at',
       'core.priority',
     ],
+    modalities: OPERATIONAL_MODALITIES,
   })
   const labels = await objectLabels(context.db, ids)
   const today = todayIsoDate(context.timezone)
