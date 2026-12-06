@@ -2,24 +2,24 @@
 
 ## Reliability as product behavior
 
-| Failure or condition              | Required behavior                                                                              |
-| --------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Model server unavailable          | Save source and permit manual operations; clear retry state                                    |
-| Invalid model output              | Reject unsafe candidate; no corrupt canonical writes                                           |
-| Interrupted capture or extraction | Source and job are committed together; a restart reclaims the lease and resumes idempotently   |
-| Interrupted Foundation reading    | Completed section checkpoints survive; the durable job resumes at the first unfinished section |
-| Foundation model failure          | Source and completed sections remain; bounded retries then a visible failed job can be retried |
-| Transaction fails mid-change      | No partial canonical integration                                                               |
-| Concurrent edit                   | Expected revision conflict, revalidate or review                                               |
-| Duplicate request                 | Idempotency returns prior result or detects conflicting payload                                |
-| Ambiguous identity                | Preserve candidate; no silent incorrect merge                                                  |
-| Incorrect merge                   | Reversible mapping and reassignment where practical                                            |
-| Ontology change                   | Historical meaning preserved; incompatible query/migration diagnostic                          |
-| Embedding/index failure           | Exact queries still work; stale index shown/rebuildable                                        |
-| Long query or traversal           | Budgets, timeout, cancellation, honest partial result                                          |
-| File write interruption           | Reconcile staged artifacts; no exposed broken reference                                        |
-| Server or disk loss               | Restore from tested backups and verify integrity                                               |
-| Permanent deletion                | Remove controlled copies/derivatives per policy; disclose backup retention                     |
+| Failure or condition              | Required behavior                                                                                                 |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Model server unavailable          | Save source and permit manual operations; clear retry state                                                       |
+| Invalid model output              | Reject unsafe candidate; no corrupt canonical writes                                                              |
+| Interrupted capture or extraction | Source and job are committed together; a restart or the periodic lease check reclaims it and resumes idempotently |
+| Interrupted Foundation reading    | Completed section checkpoints survive; the durable job resumes at the first unfinished section                    |
+| Foundation model failure          | Source and completed sections remain; bounded retries then a visible failed job can be retried                    |
+| Transaction fails mid-change      | No partial canonical integration                                                                                  |
+| Concurrent edit                   | Expected revision conflict, revalidate or review                                                                  |
+| Duplicate request                 | Idempotency returns prior result or detects conflicting payload                                                   |
+| Ambiguous identity                | Preserve candidate; no silent incorrect merge                                                                     |
+| Incorrect merge                   | Reversible mapping and reassignment where practical                                                               |
+| Ontology change                   | Historical meaning preserved; incompatible query/migration diagnostic                                             |
+| Embedding/index failure           | Exact queries still work; stale index shown/rebuildable                                                           |
+| Long query or traversal           | Budgets, timeout, cancellation, honest partial result                                                             |
+| File write interruption           | Reconcile staged artifacts; no exposed broken reference                                                           |
+| Server or disk loss               | Restore from tested backups and verify integrity                                                                  |
+| Permanent deletion                | Remove controlled copies/derivatives per policy; disclose backup retention                                        |
 
 ## Threat model
 
@@ -43,7 +43,7 @@ Use filesystem permissions, protected volumes, secrets outside source control, e
 
 ## Operational safeguards
 
-Use DB transactions, optimistic revision checks, careful locking and committed change ordering. Explicitly requested work is committed as a `jobs` row, claimed with `FOR UPDATE SKIP LOCKED` under a renewable lease, retried with bounded exponential backoff and reclaimed after a restart. A clean shutdown stops claiming, allows a short grace period, then requeues interrupted work. Permanent failures remain visible in Settings. Test crash/restart and network failure. Enforce timeouts on database, HTTP, model and background maintenance. Bound query complexity, result size, graph paths and agent tool loops; cancel on owner request. Track stale derived projections. Distinguish expected conflicts from infrastructure errors. Ensure no partial state can be reported as committed. Backups and restores are tested, not merely configured.
+Use DB transactions, optimistic revision checks, careful locking and committed change ordering. Explicitly requested work is committed as a `jobs` row, claimed with `FOR UPDATE SKIP LOCKED` under a renewable lease, retried with bounded exponential backoff and reclaimed when its lease lapses (checked at startup and every few seconds by each worker lane, so a hard kill followed by a quick restart is recovered too). Recovery never reclaims a lease owned by the running process, and a job orphaned on its final attempt is marked failed and reported to the same domain failure handler instead of becoming unclaimable. A clean shutdown stops claiming, allows a short grace period, then requeues interrupted work. Permanent failures remain visible in Settings. Test crash/restart and network failure. Enforce timeouts on database, HTTP, model and background maintenance. Bound query complexity, result size, graph paths and agent tool loops; cancel on owner request. Track stale derived projections. Distinguish expected conflicts from infrastructure errors. Ensure no partial state can be reported as committed. Backups and restores are tested, not merely configured.
 
 ## Observability and performance
 

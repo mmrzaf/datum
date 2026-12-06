@@ -96,6 +96,9 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
     stopGraceMs: 10_000,
   })
   const services: ServerServices = { config, database, provider, jobs }
+  // Register handlers before recovery: a job that used its final attempt and
+  // was orphaned by a killed worker must mark its attempt or run failed.
+  registerJobHandlers(services)
 
   await recoverInterruptedWork(services)
 
@@ -128,10 +131,17 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   })
   await app.register(rateLimit, {
     global: true,
-    max: 600,
+    max: 1_200,
     timeWindow: '1 minute',
-    keyGenerator: (request) => request.ip,
-    errorResponseBuilder: () => ({ error: { code: 'RATE_LIMITED', message: 'Too many requests' } }),
+    // The limit guards the API. The application's own scripts and styles are
+    // many small requests that must never lock the owner out of the interface.
+    allowList: (request) => !request.url.startsWith('/api/'),
+    // Keep the plugin's key generator: it normalizes IPv6 clients to their /64
+    // so one subscriber cannot rotate addresses to bypass the login limit.
+    errorResponseBuilder: (_request, context) =>
+      new DatumError('RATE_LIMITED', `Too many requests. Try again in ${context.after}.`, {
+        status: 429,
+      }),
   })
 
   app.decorateRequest('auth', null)
@@ -508,7 +518,6 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   registerArtifactRoutes(app, services)
   registerDataRoutes(app, services)
 
-  registerJobHandlers(services)
   await services.jobs.start()
   await services.jobs.cleanup()
 

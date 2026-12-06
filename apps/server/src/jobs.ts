@@ -128,6 +128,7 @@ export class DurableJobQueue {
   private failureHandler: PermanentFailureHandler | null = null
   private stopping = false
   private started = false
+  private lastRecoveryAt = 0
 
   constructor(db: Kysely<Database>, options: JobQueueOptions) {
     this.db = db
@@ -258,20 +259,74 @@ export class DurableJobQueue {
       .execute() as unknown as Promise<JobRecord[]>
   }
 
+  /**
+   * A worker that dies (crash, OOM, SIGKILL) leaves its job `running` until the
+   * lease lapses. Recovering only at startup would strand work whenever the
+   * replacement process starts inside that window, which a quick restart always
+   * does, so every lane re-checks periodically.
+   */
+  private async recoverStaleWhenDue(): Promise<void> {
+    const interval = Math.max(1_000, Math.floor(this.leaseMs / 3))
+    if (Date.now() - this.lastRecoveryAt < interval) return
+    this.lastRecoveryAt = Date.now()
+    try {
+      const recovered = await this.recoverStale()
+      if (recovered > 0) {
+        this.options.logger?.warn({ recovered }, 'Recovered jobs whose worker stopped unexpectedly')
+      }
+    } catch (error) {
+      this.lastRecoveryAt = 0
+      throw error
+    }
+  }
+
+  /**
+   * Reclaim jobs whose worker is gone. A lease owned by this process is left
+   * alone even if it lapsed: the handler may still be completing, and requeueing
+   * it here would duplicate its side effects. A job orphaned on its final
+   * attempt becomes failed rather than silently unclaimable.
+   */
   async recoverStale(): Promise<number> {
-    const result = await sql<{ id: string }>`
+    const result = await sql<JobRecord>`
       UPDATE jobs
-         SET status = 'queued',
+         SET status = CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'queued' END,
              lease_owner = NULL,
              lease_expires_at = NULL,
-             run_after = now(),
+             run_after = CASE WHEN attempts >= max_attempts THEN run_after ELSE now() END,
+             completed_at = CASE WHEN attempts >= max_attempts THEN now() ELSE NULL END,
              error_code = 'LEASE_EXPIRED',
-             error_message = 'The previous worker stopped before finishing; the job was requeued.',
+             error_message = CASE
+               WHEN attempts >= max_attempts
+                 THEN 'The worker stopped on the final attempt; the job is permanently failed.'
+               ELSE 'The previous worker stopped before finishing; the job was requeued.'
+             END,
              updated_at = now()
        WHERE status = 'running'
          AND (lease_expires_at IS NULL OR lease_expires_at < now())
-      RETURNING id
+         AND (lease_owner IS DISTINCT FROM ${this.instanceId})
+      RETURNING *
     `.execute(this.db)
+    const failed = result.rows.filter((job) => job.status === 'failed')
+    for (const job of failed) {
+      try {
+        await this.failureHandler?.(
+          job,
+          new Error('The worker stopped on the final attempt'),
+          'LEASE_EXPIRED',
+        )
+      } catch (error) {
+        this.options.logger?.warn(
+          { error, jobId: job.id, kind: job.kind },
+          'Could not record a permanently failed stale job on its domain record',
+        )
+      }
+    }
+    if (failed.length > 0) {
+      this.options.logger?.warn(
+        { failed: failed.length },
+        'Marked stale jobs failed after their final attempt',
+      )
+    }
     return result.rows.length
   }
 
@@ -309,6 +364,7 @@ export class DurableJobQueue {
     while (!this.stopping) {
       let job: JobRecord | null = null
       try {
+        await this.recoverStaleWhenDue()
         job = await this.claim(kind)
       } catch (error) {
         this.options.logger?.warn({ error, kind }, 'Could not claim a durable job')

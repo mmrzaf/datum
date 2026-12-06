@@ -304,4 +304,22 @@ describe('HTTP application boundary', () => {
     })
     expect(session.json()).toMatchObject({ authenticated: false })
   })
+
+  it('answers repeated sign-in attempts with a 429 the interface can explain', async () => {
+    let last = 0
+    let body: { error?: { code?: string; message?: string } } = {}
+    for (let attempt = 0; attempt < 12 && last !== 429; attempt += 1) {
+      const response = await built.app.inject({
+        method: 'POST',
+        url: '/api/login',
+        headers: { origin, 'content-type': 'application/json' },
+        payload: JSON.stringify({ password: 'definitely-not-the-password' }),
+      })
+      last = response.statusCode
+      body = response.json()
+    }
+    expect(last).toBe(429)
+    expect(body.error?.code).toBe('RATE_LIMITED')
+    expect(body.error?.message).toMatch(/try again/i)
+  })
 })

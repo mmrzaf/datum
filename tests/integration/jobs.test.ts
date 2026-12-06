@@ -34,12 +34,13 @@ afterAll(async () => {
   await world.handle.close()
 })
 
-function makeQueue(kind = 'test.work'): DurableJobQueue {
+function makeQueue(kind = 'test.work', instanceId?: string): DurableJobQueue {
   const queue = new DurableJobQueue(world.handle.db, {
     lanes: { [kind]: { concurrency: 1, maxAttempts: 3, pollIntervalMs: 20 } },
     leaseMs: 5_000,
     stopGraceMs: 100,
     retryBaseMs: 20,
+    ...(instanceId ? { instanceId } : {}),
   })
   queues.push(queue)
   return queue
@@ -128,6 +129,30 @@ describe('durable jobs', () => {
     await waitFor(async () => (await statusOf(id)) === 'succeeded')
   })
 
+  it('recovers a job orphaned after the replacement worker already started', {
+    timeout: 15_000,
+  }, async () => {
+    const kind = 'test.orphan'
+    const queue = makeQueue(kind)
+    queue.register(kind, async () => 'finished')
+    await queue.start()
+    const { id } = await queue.enqueue({
+      kind,
+      dedupeKey: 'orphaned-work',
+      runAfter: new Date(Date.now() + 3_600_000),
+    })
+    await world.handle.db
+      .updateTable('jobs')
+      .set({
+        status: 'running',
+        lease_owner: 'killed-worker',
+        lease_expires_at: sql`now() + interval '1 second'`,
+      })
+      .where('id', '=', id)
+      .execute()
+    await waitFor(async () => (await statusOf(id)) === 'succeeded', 10_000)
+  })
+
   it('recovers a job whose worker lease expired', async () => {
     const queue = makeQueue('test.stale')
     const { id } = await queue.enqueue({ kind: 'test.stale', dedupeKey: 'stale-work' })
@@ -142,5 +167,56 @@ describe('durable jobs', () => {
       .execute()
     expect(await queue.recoverStale()).toBeGreaterThanOrEqual(1)
     expect(await statusOf(id)).toBe('queued')
+  })
+
+  it('leaves its own expired lease alone instead of duplicating the handler', async () => {
+    const kind = 'test.self'
+    const queue = makeQueue(kind, 'self-worker')
+    const { id } = await queue.enqueue({ kind, dedupeKey: 'self-work' })
+    await world.handle.db
+      .updateTable('jobs')
+      .set({
+        status: 'running',
+        lease_owner: 'self-worker',
+        lease_expires_at: sql`now() - interval '1 minute'`,
+      })
+      .where('id', '=', id)
+      .execute()
+    await queue.recoverStale()
+    expect(await statusOf(id)).toBe('running')
+  })
+
+  it('fails a stale job that used its final attempt', async () => {
+    const kind = 'test.final'
+    const queue = makeQueue(kind)
+    let reported: string | null = null
+    queue.setFailureHandler(async (job) => {
+      reported = job.id
+    })
+    const { id } = await queue.enqueue({
+      kind,
+      dedupeKey: 'final-work',
+      maxAttempts: 1,
+    })
+    await world.handle.db
+      .updateTable('jobs')
+      .set({
+        status: 'running',
+        attempts: 1,
+        lease_owner: 'dead-worker',
+        lease_expires_at: sql`now() - interval '1 minute'`,
+      })
+      .where('id', '=', id)
+      .execute()
+    await queue.recoverStale()
+    const row = await world.handle.db
+      .selectFrom('jobs')
+      .select(['status', 'error_code', 'completed_at'])
+      .where('id', '=', id)
+      .executeTakeFirstOrThrow()
+    expect(row.status).toBe('failed')
+    expect(row.error_code).toBe('LEASE_EXPIRED')
+    expect(row.completed_at).not.toBeNull()
+    expect(reported).toBe(id)
   })
 })
