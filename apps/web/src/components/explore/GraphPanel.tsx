@@ -1,0 +1,552 @@
+import { Link } from '@tanstack/react-router'
+import { Search, X } from 'lucide-react'
+import * as React from 'react'
+import { ObjectLink } from '../../lib/shell'
+import { Button } from '../ui'
+import { CATEGORIES, type Category, type Model, type Path, type SimNode } from './graph-model'
+import { Shape } from './graph-shape'
+
+/** A search box over the things in the picture. Picking one calls `onPick`. */
+export function FindBox({
+  model,
+  onPick,
+  placeholder,
+  label,
+  exclude,
+  className,
+}: {
+  model: Model
+  onPick: (id: string) => void
+  placeholder: string
+  label: string
+  exclude?: string | null
+  className?: string
+}): React.ReactElement {
+  const [text, setText] = React.useState('')
+  const query = text.trim().toLowerCase()
+  const matches = query
+    ? model.ranked
+        .filter((node) => node.id !== exclude && node.node.label.toLowerCase().includes(query))
+        .slice(0, 6)
+    : []
+  const pick = (id: string) => {
+    onPick(id)
+    setText('')
+  }
+  return (
+    <div className={`relative ${className ?? ''}`}>
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-faint" />
+      <input
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          const first = matches[0]
+          if (event.key === 'Enter' && first) pick(first.id)
+          else if (event.key === 'Escape') setText('')
+        }}
+        placeholder={placeholder}
+        aria-label={label}
+        className="h-9 w-full rounded-lg border border-line bg-panel pl-9 pr-3 text-sm text-ink outline-none placeholder:text-faint focus:border-accent"
+      />
+      {matches.length ? (
+        <ul className="absolute z-20 mt-1 w-full overflow-hidden rounded-lg border border-line bg-panel py-1 shadow-lg">
+          {matches.map((match) => (
+            <li key={match.id}>
+              <button
+                type="button"
+                onClick={() => pick(match.id)}
+                className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-sm text-ink hover:bg-panel-sunken"
+              >
+                <span className="truncate">{match.node.label}</span>
+                <span className="shrink-0 text-xs text-faint">{match.node.typeLabels[0]}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  )
+}
+
+function Heading({ children }: { children: React.ReactNode }): React.ReactElement {
+  return <div className="text-xs font-medium uppercase tracking-wide text-faint">{children}</div>
+}
+
+function Pick({
+  node,
+  onSelect,
+  hover,
+  note,
+}: {
+  node: SimNode
+  onSelect: (id: string) => void
+  hover: (id: string | null) => void
+  note?: string
+}): React.ReactElement {
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => onSelect(node.id)}
+        onPointerEnter={() => hover(node.id)}
+        onPointerLeave={() => hover(null)}
+        className="flex w-full items-baseline justify-between gap-2 rounded px-1 py-0.5 text-left text-sm text-ink-soft hover:bg-panel-sunken hover:text-ink"
+      >
+        <span className="truncate">{node.node.label}</span>
+        {note ? <span className="shrink-0 text-xs text-faint">{note}</span> : null}
+      </button>
+    </li>
+  )
+}
+
+function Overview({
+  model,
+  onSelect,
+  onFitGroup,
+  hover,
+}: {
+  model: Model
+  onSelect: (id: string) => void
+  onFitGroup: (ids: string[]) => void
+  hover: (id: string | null) => void
+}): React.ReactElement {
+  const top = model.ranked.slice(0, 5)
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted">
+        Select an item to see how it connects. Lines between things are connections; small diamonds
+        join three or more.
+      </p>
+      {model.islands > 1 ? (
+        <p className="text-sm text-muted">
+          This picture holds {model.islands} separate pieces that are not connected to each other.
+        </p>
+      ) : null}
+      {top.length > 1 ? (
+        <div>
+          <Heading>Most connected</Heading>
+          <ul className="mt-1 space-y-0.5">
+            {top.map((node) => (
+              <Pick
+                key={node.id}
+                node={node}
+                onSelect={onSelect}
+                hover={hover}
+                note={`${node.links}`}
+              />
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {model.connectors.length ? (
+        <div>
+          <Heading>Holding groups together</Heading>
+          <ul className="mt-1 space-y-0.5">
+            {model.connectors.map((node) => (
+              <Pick key={node.id} node={node} onSelect={onSelect} hover={hover} />
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {model.clusters.length > 1 ? (
+        <div>
+          <Heading>Groups found</Heading>
+          <ul className="mt-1 space-y-0.5">
+            {model.clusters.map((group) => (
+              <li key={group.key}>
+                <button
+                  type="button"
+                  onClick={() => onFitGroup(group.ids)}
+                  className="flex w-full items-baseline justify-between gap-2 rounded px-1 py-0.5 text-left text-sm text-ink-soft hover:bg-panel-sunken hover:text-ink"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ background: group.color }}
+                    />
+                    <span className="truncate">{group.label}</span>
+                  </span>
+                  <span className="shrink-0 text-xs text-faint">{group.ids.length}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function PathPanel({
+  model,
+  from,
+  to,
+  path,
+  onPick,
+}: {
+  model: Model
+  from: SimNode
+  to: string | null
+  path: Path | null
+  onPick: (id: string | null) => void
+}): React.ReactElement {
+  const name = (id: string) => model.byId.get(id)?.node.label ?? ''
+  return (
+    <div className="mt-4 border-t border-line pt-4">
+      <Heading>How is it connected to…</Heading>
+      <FindBox
+        model={model}
+        onPick={onPick}
+        placeholder="Another item"
+        label="Find a path to"
+        exclude={from.id}
+        className="mt-2"
+      />
+      {to ? (
+        <div className="mt-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="truncate text-sm font-medium text-ink">
+              {from.node.label} to {name(to)}
+            </span>
+            <button
+              type="button"
+              onClick={() => onPick(null)}
+              className="shrink-0 rounded p-1 text-faint hover:bg-panel-sunken hover:text-ink"
+              aria-label="Clear path"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          {path ? (
+            <Link
+              to="/"
+              search={{
+                ask: `How is ${from.node.label} connected to ${name(to)}? In the graph the route goes: ${path.steps
+                  .map((step) => `${name(step.from)} (${step.via}) ${name(step.to)}`)
+                  .join('; ')}. Explain what actually links them.`,
+              }}
+              className="mt-2 inline-block text-sm font-medium text-accent hover:underline"
+            >
+              Ask how they connect
+            </Link>
+          ) : null}
+          {path?.throughYou ? (
+            <p className="mt-2 text-xs text-faint">
+              Nothing connects them except you, so the route goes through you.
+            </p>
+          ) : null}
+          {path ? (
+            <ol className="mt-2 space-y-1.5 text-sm">
+              {path.steps.map((step) => (
+                <li key={`${step.from}:${step.to}`} className="leading-snug">
+                  <span className="text-ink">{name(step.from)}</span>
+                  <span className="text-accent"> · {step.via} · </span>
+                  <span className="text-ink">{name(step.to)}</span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="mt-2 text-sm text-muted">
+              Nothing in this picture connects them. Try more steps, or expand one of them.
+            </p>
+          )}
+        </div>
+      ) : (
+        <p className="mt-2 text-xs text-faint">Or hold Shift and click another dot.</p>
+      )}
+    </div>
+  )
+}
+
+function Role({ model, node }: { model: Model; node: SimNode }): React.ReactElement | null {
+  if (node.you) {
+    return (
+      <p className="mt-3 text-sm text-muted">
+        This is you. Everything is connected to you, so lines to you stay out of the layout; use
+        “Lines to you” to see them.
+      </p>
+    )
+  }
+  const rank = model.ranked.findIndex((entry) => entry.id === node.id) + 1
+  const group = model.clusters.find((entry) => entry.ids.includes(node.id))
+  const reached = new Set<number>()
+  for (const link of model.links) {
+    const other =
+      link.source.id === node.id ? link.target : link.target.id === node.id ? link.source : null
+    if (other && other.cluster !== node.cluster) reached.add(other.cluster)
+  }
+  const facts = [
+    rank && model.ranked.length > 2
+      ? `Number ${rank} of ${model.ranked.length} by connections`
+      : '',
+    group && group.key !== 'cluster:loose' ? group.label : '',
+    reached.size ? `Reaches ${reached.size} other ${reached.size === 1 ? 'group' : 'groups'}` : '',
+  ].filter(Boolean)
+  if (!facts.length) return null
+  return (
+    <ul className="mt-3 space-y-0.5 text-sm text-muted">
+      {facts.map((fact) => (
+        <li key={fact}>{fact}</li>
+      ))}
+    </ul>
+  )
+}
+
+function Neighbours({
+  model,
+  selectedId,
+  onSelect,
+  hover,
+}: {
+  model: Model
+  selectedId: string
+  onSelect: (id: string) => void
+  hover: (id: string | null) => void
+}): React.ReactElement | null {
+  const direct = model.relations.get(selectedId)
+  const groups: Array<{ key: string; label: string; items: Array<{ id: string; text: string }> }> =
+    []
+  if (direct) {
+    groups.push({
+      key: selectedId,
+      label: 'Involves',
+      items: direct.parts.map((part) => ({
+        id: part.id,
+        text: `${model.byId.get(part.id)?.node.label ?? ''} · ${part.role}`,
+      })),
+    })
+  } else {
+    for (const relationId of model.memberOf.get(selectedId) ?? []) {
+      const relation = model.relations.get(relationId)
+      if (!relation) continue
+      const role = relation.parts.find((part) => part.id === selectedId)?.role
+      groups.push({
+        key: relationId,
+        label: role ? `${relation.node.label} · as ${role}` : relation.node.label,
+        items: relation.parts
+          .filter((part) => part.id !== selectedId)
+          .map((part) => ({
+            id: part.id,
+            text: `${model.byId.get(part.id)?.node.label ?? ''} · ${part.role}`,
+          })),
+      })
+    }
+    const linked: Array<{ id: string; text: string }> = []
+    for (const link of model.links) {
+      if (link.relation) continue
+      const other =
+        link.source.id === selectedId
+          ? link.target
+          : link.target.id === selectedId
+            ? link.source
+            : null
+      if (other) linked.push({ id: other.id, text: other.node.label })
+    }
+    if (linked.length) groups.push({ key: 'direct', label: 'Linked', items: linked })
+  }
+  if (!groups.length) return null
+  return (
+    <div className="mt-4 max-h-72 space-y-3 overflow-y-auto border-t border-line pt-4">
+      {groups.map((group) => (
+        <div key={group.key}>
+          <Heading>{group.label}</Heading>
+          <ul className="mt-1 space-y-0.5">
+            {group.items.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  onClick={() => onSelect(item.id)}
+                  onPointerEnter={() => hover(item.id)}
+                  onPointerLeave={() => hover(null)}
+                  className="w-full truncate rounded px-1 py-0.5 text-left text-sm text-ink-soft hover:bg-panel-sunken hover:text-ink"
+                >
+                  {item.text}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function GraphPanel({
+  model,
+  selectedId,
+  pinned,
+  hidden,
+  hiddenKinds,
+  counts,
+  path,
+  pathTo,
+  onSelect,
+  onHover,
+  onCenter,
+  onExpand,
+  onUnpin,
+  onPathTo,
+  onFitGroup,
+  onToggleCategory,
+  onToggleKind,
+}: {
+  model: Model
+  selectedId: string | null
+  pinned: Set<string>
+  hidden: Set<Category>
+  hiddenKinds: Set<string>
+  counts: Map<Category, number>
+  path: Path | null
+  pathTo: string | null
+  onSelect: (id: string) => void
+  onHover: (id: string | null) => void
+  onCenter: (id: string) => void
+  onExpand: (id: string) => void
+  onUnpin: (id: string) => void
+  onPathTo: (id: string | null) => void
+  onFitGroup: (ids: string[]) => void
+  onToggleCategory: (key: Category) => void
+  onToggleKind: (key: string) => void
+}): React.ReactElement {
+  const selectedNode = selectedId ? model.byId.get(selectedId) : undefined
+  const selectedRelation = selectedId ? model.relations.get(selectedId) : undefined
+  const present = CATEGORIES.filter((entry) => counts.has(entry.key))
+  return (
+    <aside className="surface p-4 lg:h-0 lg:min-h-full lg:overflow-y-auto">
+      <FindBox
+        model={model}
+        onPick={onSelect}
+        placeholder="Find in this graph…"
+        label="Find in this graph"
+        className="mb-4 hidden lg:block"
+      />
+      {selectedNode || selectedRelation ? (
+        <>
+          <h3 className="text-lg font-semibold leading-tight text-ink">
+            {(selectedNode ?? selectedRelation)?.node.label}
+          </h3>
+          <p className="mt-1 text-sm text-muted">
+            {selectedRelation ? 'Connection' : selectedNode?.node.typeLabels.slice(0, 2).join(', ')}
+          </p>
+          {selectedNode && !selectedNode.hub ? <Role model={model} node={selectedNode} /> : null}
+          <div className="mt-4 flex flex-col items-start gap-2">
+            {selectedNode ? (
+              <ObjectLink
+                id={selectedNode.id}
+                className="text-sm font-medium text-accent hover:underline"
+              >
+                Open details
+              </ObjectLink>
+            ) : null}
+            {selectedNode && !selectedNode.hub ? (
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => onExpand(selectedNode.id)}>
+                  Show more around it
+                </Button>
+                <Button size="sm" onClick={() => onCenter(selectedNode.id)}>
+                  Center graph here
+                </Button>
+              </div>
+            ) : null}
+            {selectedNode && !selectedNode.hub ? (
+              <Link
+                to="/"
+                search={{ ask: `Tell me about ${selectedNode.node.label}.` }}
+                className="text-sm font-medium text-accent hover:underline"
+              >
+                Ask about it
+              </Link>
+            ) : null}
+            {selectedNode && pinned.has(selectedNode.id) ? (
+              <button
+                type="button"
+                onClick={() => onUnpin(selectedNode.id)}
+                className="text-sm text-muted hover:text-ink"
+              >
+                Pinned in place · release
+              </button>
+            ) : null}
+          </div>
+          {selectedNode && !selectedNode.hub ? (
+            <PathPanel
+              model={model}
+              from={selectedNode}
+              to={pathTo}
+              path={path}
+              onPick={onPathTo}
+            />
+          ) : null}
+          <Neighbours
+            model={model}
+            selectedId={selectedId as string}
+            onSelect={onSelect}
+            hover={onHover}
+          />
+        </>
+      ) : (
+        <Overview model={model} onSelect={onSelect} onFitGroup={onFitGroup} hover={onHover} />
+      )}
+      <div className="mt-5 border-t border-line pt-4">
+        <ul className="space-y-0.5 text-sm">
+          {present.map((entry) => {
+            const off = hidden.has(entry.key)
+            return (
+              <li key={entry.key}>
+                <button
+                  type="button"
+                  aria-pressed={!off}
+                  onClick={() => onToggleCategory(entry.key)}
+                  className="flex w-full items-center gap-2 rounded px-1 py-1 text-left hover:bg-panel-sunken"
+                >
+                  <svg viewBox="-8 -8 16 16" className="h-3.5 w-3.5 shrink-0" aria-hidden="true">
+                    <Shape
+                      category={entry.key}
+                      r={6}
+                      fill={off ? 'transparent' : entry.color}
+                      stroke={entry.color}
+                      strokeWidth={off ? 1.5 : 0}
+                    />
+                  </svg>
+                  <span className={off ? 'text-faint line-through' : 'text-muted'}>
+                    {entry.label}
+                  </span>
+                  <span className="ml-auto text-xs text-faint">{counts.get(entry.key)}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+        {model.kinds.length > 1 ? (
+          <>
+            <div className="mt-4">
+              <Heading>Kinds of connection</Heading>
+            </div>
+            <ul className="mt-1 space-y-0.5 text-sm">
+              {model.kinds.map((kind) => {
+                const off = hiddenKinds.has(kind.key)
+                return (
+                  <li key={kind.key}>
+                    <button
+                      type="button"
+                      aria-pressed={!off}
+                      onClick={() => onToggleKind(kind.key)}
+                      className="flex w-full items-center gap-2 rounded px-1 py-1 text-left hover:bg-panel-sunken"
+                    >
+                      <span className={off ? 'text-faint line-through' : 'text-muted'}>
+                        {kind.label}
+                      </span>
+                      <span className="ml-auto text-xs text-faint">{kind.count}</span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </>
+        ) : null}
+        <p className="mt-3 text-xs leading-relaxed text-faint">
+          Click a kind to hide or show it. Bigger dots are better connected.
+        </p>
+      </div>
+    </aside>
+  )
+}

@@ -1,575 +1,620 @@
+import type { ObjectRef, SearchHit } from '@datum/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
-import {
-  ArrowRight,
-  ArrowUpRight,
-  BookOpen,
-  Compass,
-  FileText,
-  GitBranch,
-  Search as SearchIcon,
-  Sparkles,
-  X,
-} from 'lucide-react'
+import { CalendarDays, Layers, Search, X } from 'lucide-react'
 import * as React from 'react'
+import { toast } from 'sonner'
+import { GraphView } from '../components/explore/GraphView'
+import { NewItem } from '../components/explore/NewItem'
+import { TimelineView } from '../components/explore/TimelineView'
+import { ObjectIcon } from '../components/knowledge'
 import {
-  EvidenceList,
-  ObjectIcon,
-  PropertyList,
-  RelationCard,
-  TypeBadge,
-} from '../components/knowledge'
-import { Badge, EmptyState, Skeleton, Spinner } from '../components/ui'
+  Button,
+  Dialog,
+  DialogContent,
+  EmptyState,
+  Input,
+  Label,
+  Segmented,
+  Skeleton,
+} from '../components/ui'
 import { api } from '../lib/api'
-import { useBrowse, useObject, useTrail } from '../lib/hooks'
-import { cn, kindLabel, relativeTime } from '../lib/utils'
+import {
+  useBrowse,
+  useCreateView,
+  useGraphQuery,
+  useOwnerLabel,
+  useProgressiveSearch,
+  useSettings,
+  useTrail,
+  useViews,
+} from '../lib/hooks'
+import { ObjectLink } from '../lib/shell'
+import { cn, hitLabel, relativeTime } from '../lib/utils'
 
-const FILTERS = [
-  { key: 'all', label: 'Everything', types: undefined, kinds: undefined },
-  { key: 'people', label: 'People', types: ['core.person'], kinds: ['entity'] as const },
-  {
-    key: 'organizations',
-    label: 'Organizations',
-    types: ['core.organization'],
-    kinds: ['entity'] as const,
-  },
-  { key: 'projects', label: 'Projects', types: ['core.project'], kinds: ['entity'] as const },
-  { key: 'ideas', label: 'Ideas', types: ['core.idea'], kinds: ['entity'] as const },
-  {
-    key: 'concepts',
-    label: 'Concepts',
-    types: ['core.concept', 'core.skill'],
-    kinds: ['entity'] as const,
-  },
-  { key: 'sources', label: 'Captures', types: undefined, kinds: ['source'] as const },
-  { key: 'definitions', label: 'Vocabulary', types: undefined, kinds: ['definition'] as const },
-] as const
+type View = 'list' | 'graph' | 'timeline'
+type Scope = 'all' | 'entity' | 'source'
 
-const MODES = [
-  { key: 'hybrid', label: 'Words + meaning' },
-  { key: 'lexical', label: 'Words' },
-  { key: 'semantic', label: 'Meaning' },
-] as const
-
-function HighlightedSnippet({ text }: { text: string }): React.ReactElement {
+function Snippet({ text }: { text: string }): React.ReactElement {
   const parts = text.split(/(<mark>.*?<\/mark>)/gi)
   return (
     <span>
-      {parts.map((part, index) => {
-        if (/^<mark>/i.test(part)) {
-          return (
-            // biome-ignore lint/suspicious/noArrayIndexKey: parts come from one split pass and never reorder
-            <mark key={index} className="bg-brass-soft px-0.5 text-ink">
-              {part.replace(/<\/?mark>/gi, '')}
-            </mark>
-          )
-        }
-        // biome-ignore lint/suspicious/noArrayIndexKey: parts come from one split pass and never reorder
-        return <React.Fragment key={index}>{part.replace(/<[^>]+>/g, '')}</React.Fragment>
-      })}
+      {parts.map((part, index) =>
+        /^<mark>/i.test(part) ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: parts come from one split and never reorder
+          <mark key={index} className="rounded-sm bg-warning-soft px-0.5 text-ink">
+            {part.replace(/<\/?mark>/gi, '')}
+          </mark>
+        ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: parts come from one split and never reorder
+          <React.Fragment key={index}>{part.replace(/<[^>]+>/g, '')}</React.Fragment>
+        ),
+      )}
     </span>
   )
 }
 
-function Inspector({ id, onClose }: { id: string; onClose: () => void }): React.ReactElement {
-  const detail = useObject(id)
-  const navigate = useNavigate()
-  if (detail.isLoading) {
-    return (
-      <div className="space-y-3">
-        <Skeleton className="h-8 w-2/3" />
-        <Skeleton className="h-24" />
-        <Skeleton className="h-40" />
-      </div>
-    )
+function useDebounced<T>(value: T, delay: number): T {
+  const [debounced, setDebounced] = React.useState(value)
+  React.useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delay)
+    return () => clearTimeout(timer)
+  }, [value, delay])
+  return debounced
+}
+
+/** Index text starts with the item's own name; drop that so the line adds something. */
+function withoutLabel(snippet: string, label: string): string {
+  let rest = snippet
+  let matched = 0
+  const target = label.trim().toLowerCase()
+  while (rest.length && matched < target.length) {
+    if (rest.startsWith('<')) {
+      const end = rest.indexOf('>')
+      if (end === -1) break
+      rest = rest.slice(end + 1)
+    } else if (rest[0]?.toLowerCase() === target[matched]) {
+      rest = rest.slice(1)
+      matched += 1
+    } else {
+      return snippet
+    }
   }
-  if (detail.isError || !detail.data) {
-    return (
-      <div>
-        <p className="text-[12.5px] text-danger">This object could not be read.</p>
-        <button
-          type="button"
-          onClick={onClose}
-          className="mt-2 text-[11.5px] text-brass hover:underline"
-        >
-          Close
-        </button>
-      </div>
-    )
-  }
-  const data = detail.data
-  const object = data.object
-  const uniqueProperties = data.properties.filter(
-    (claim, index, all) =>
-      all.findIndex(
-        (candidate) =>
-          candidate.propertyKey === claim.propertyKey &&
-          candidate.display === claim.display &&
-          candidate.status === claim.status &&
-          candidate.modality === claim.modality,
-      ) === index,
-  )
+  return matched === target.length ? rest.replace(/^(<\/?mark>|[\s:\-—.,])+/i, '') : snippet
+}
+
+function HitRow({ hit }: { hit: SearchHit }): React.ReactElement {
+  const nameOf = useOwnerLabel()
+  const snippet = hit.snippet ? withoutLabel(hit.snippet, hit.label) : ''
   return (
-    <div>
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {object.typeKeys.slice(0, 2).map((key, index) => (
-            <TypeBadge
-              key={key}
-              typeKey={key}
-              {...(object.typeLabels[index] ? { label: object.typeLabels[index] } : {})}
-            />
-          ))}
-          {!object.typeKeys.length ? <Badge tone="outline">{kindLabel(object.kind)}</Badge> : null}
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded p-1 text-faint hover:bg-panel-sunken hover:text-ink"
-          aria-label="Close inspector"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
-      </div>
-      <h2 className="display mt-2 break-words text-[25px] leading-tight text-ink">
-        {object.label}
-      </h2>
-      {data.entity?.description ? (
-        <p className="mt-1.5 line-clamp-3 text-[12.5px] leading-relaxed text-muted">
-          {data.entity.description}
-        </p>
-      ) : null}
-      <p className="mt-1 text-[10.5px] text-faint">
-        {data.assertions.length} claims · {data.relations.length} connections ·{' '}
-        {relativeTime(object.createdAt)}
-      </p>
-
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Link
-          to="/objects/$id"
-          params={{ id: object.id }}
-          className="inline-flex h-8 items-center gap-1.5 rounded-md bg-ink px-3 text-[12px] font-medium text-canvas transition-colors hover:bg-ink-soft"
-        >
-          Open full record <ArrowUpRight className="h-3 w-3" />
-        </Link>
-        {object.kind === 'entity' || object.kind === 'relation' ? (
-          <Link
-            to="/graph"
-            search={{ focus: object.id }}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-[12px] text-ink-soft hover:border-line-strong"
-          >
-            <GitBranch className="h-3 w-3" /> Neighborhood
-          </Link>
+    <ObjectLink
+      id={hit.id}
+      className="flex items-start gap-3 px-4 py-3 outline-none transition-colors hover:bg-panel-sunken focus-visible:bg-accent-soft"
+      row
+    >
+      <ObjectIcon typeKeys={hit.typeKeys} kind={hit.kind} className="mt-1 h-4 w-4 text-faint" />
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-baseline gap-x-2">
+          <span className="text-base font-medium text-ink">{nameOf(hit)}</span>
+          <span className="text-sm text-muted">{hitLabel(hit)}</span>
+        </span>
+        {snippet ? (
+          <span className="mt-0.5 line-clamp-2 text-sm text-muted">
+            <Snippet text={snippet} />
+          </span>
         ) : null}
-        <button
-          type="button"
-          onClick={() =>
-            void navigate({
-              to: '/',
-              search: { ask: `What do I know about ${object.label}?` },
-            })
-          }
-          className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12px] text-muted hover:bg-panel-sunken hover:text-ink"
-        >
-          <Sparkles className="h-3 w-3" /> Ask
-        </button>
-      </div>
-
-      {uniqueProperties.length ? (
-        <section className="mt-5 border-t border-line pt-3">
-          <h3 className="eyebrow mb-2">Claims</h3>
-          <PropertyList claims={uniqueProperties.slice(0, 5)} />
-          {uniqueProperties.length > 5 ? (
-            <Link
-              to="/objects/$id"
-              params={{ id: object.id }}
-              className="mt-2 inline-block text-[11px] text-brass hover:underline"
-            >
-              {uniqueProperties.length - 5} more
-            </Link>
-          ) : null}
-        </section>
-      ) : null}
-
-      {data.relations.length ? (
-        <section className="mt-5 border-t border-line pt-3">
-          <h3 className="eyebrow mb-2">Connections</h3>
-          <div className="space-y-1.5">
-            {data.relations.slice(0, 5).map((relation) => (
-              <RelationCard
-                key={`${relation.relationId}-${relation.typeKey}`}
-                relation={relation}
-                hideSubject
-              />
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      {data.evidence.length ? (
-        <section className="mt-5 border-t border-line pt-3">
-          <h3 className="eyebrow mb-2">Evidence</h3>
-          <EvidenceList evidence={data.evidence.slice(0, 2)} compact />
-        </section>
-      ) : null}
-    </div>
+      </span>
+    </ObjectLink>
   )
 }
 
-function EmptyExplore(): React.ReactElement {
+function ObjectRow({ object }: { object: ObjectRef }): React.ReactElement {
+  const nameOf = useOwnerLabel()
+  return (
+    <ObjectLink
+      id={object.id}
+      className="flex items-center gap-3 px-4 py-3 outline-none transition-colors hover:bg-panel-sunken focus-visible:bg-accent-soft"
+      row
+    >
+      <ObjectIcon
+        typeKeys={object.typeKeys ?? []}
+        kind={object.kind}
+        className="h-4 w-4 text-faint"
+      />
+      <span className="min-w-0 flex-1 truncate text-base text-ink">{nameOf(object)}</span>
+    </ObjectLink>
+  )
+}
+
+function typeQuery(typeKey: string) {
+  return {
+    version: 1,
+    patterns: [{ kind: 'entity', bind: 'item', types: [typeKey], includeSubtypes: true }],
+    select: [
+      { kind: 'object', term: { kind: 'var', name: 'item' }, as: 'item' },
+      { kind: 'label', term: { kind: 'var', name: 'item' }, as: 'name' },
+      { kind: 'types', term: { kind: 'var', name: 'item' }, as: 'types' },
+    ],
+    orderBy: [{ by: 'name', direction: 'asc' }],
+    limit: 200,
+  }
+}
+
+function SaveView({
+  typeKey,
+  typeLabel,
+  view,
+}: {
+  typeKey: string
+  typeLabel: string
+  view: View
+}): React.ReactElement {
+  const [open, setOpen] = React.useState(false)
+  const [name, setName] = React.useState('')
+  const create = useCreateView()
+  return (
+    <>
+      <Button size="sm" onClick={() => setOpen(true)}>
+        <Layers className="h-3.5 w-3.5" />
+        Save view
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent
+          title="Save this view"
+          description={`All ${typeLabel.toLowerCase()}, shown as a ${view}.`}
+        >
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (!name.trim()) return
+              create.mutate(
+                {
+                  name: name.trim(),
+                  query: typeQuery(typeKey) as never,
+                  presentation: { type: view === 'list' ? 'table' : view },
+                },
+                {
+                  onSuccess: () => {
+                    toast.success('View saved')
+                    setOpen(false)
+                    setName('')
+                  },
+                  onError: (error) => toast.error(error.message),
+                },
+              )
+            }}
+          >
+            <div>
+              <Label htmlFor="view-name">Name</Label>
+              <Input
+                id="view-name"
+                autoFocus
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder={`My ${typeLabel.toLowerCase()}`}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button onClick={() => setOpen(false)}>Cancel</Button>
+              <Button type="submit" variant="primary" disabled={!name.trim() || create.isPending}>
+                Save
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}
+
+function Landing({
+  onType,
+  ownerId,
+}: {
+  onType: (key: string) => void
+  ownerId: string | undefined
+}): React.ReactElement {
   const browse = useBrowse()
-  const trail = useTrail(5)
+  const views = useViews()
+  const trail = useTrail(6)
+  const network = useGraphQuery(
+    ownerId ? { from: [ownerId], depth: 2, limits: { nodes: 220, relations: 440 } } : null,
+  )
   const types = (browse.data?.types ?? [])
     .filter((type) => type.kind === 'entity_type' && type.count > 0)
-    .slice(0, 10)
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+  const connected = (network.data?.nodes ?? [])
+    .filter((node) => node.kind === 'entity' && node.id !== ownerId && node.degree > 0)
+    .sort((a, b) => b.degree - a.degree)
+    .slice(0, 8)
+  const notes = trail.data?.entries ?? []
+
   return (
-    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <div>
-        <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.14em] text-faint">
-          <Compass className="h-3.5 w-3.5" />
-          The whole record, one surface
-        </div>
-        <p className="display mt-3 max-w-xl text-[28px] leading-[1.18] text-ink sm:text-[32px]">
-          Search a name, a phrase, a half-remembered idea.
-        </p>
-        <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-muted">
-          Results are discovery, not proof. Open a record to inspect its claims, evidence, history
-          and connections without losing this search.
-        </p>
-        <div className="mt-8 border-t border-line pt-4">
-          <div className="eyebrow mb-3">Start with a kind of thing</div>
-          <div className="flex flex-wrap gap-1.5">
-            {types.map((type) => (
-              <Link
-                key={type.id}
-                to="/browse/$type"
-                params={{ type: type.key }}
-                className="inline-flex items-center gap-2 rounded-full border border-line bg-panel px-3 py-1.5 text-[11.5px] text-ink-soft transition-colors hover:border-line-strong hover:text-ink"
-              >
-                <ObjectIcon typeKeys={[type.key]} className="h-3 w-3 text-faint" />
-                {type.label}
-                <span className="font-mono text-[10px] text-faint">{type.count}</span>
-              </Link>
-            ))}
+    <div className="space-y-10">
+      {ownerId && network.data?.nodes.length ? (
+        <section>
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 className="text-base font-semibold text-ink">Your network</h2>
             <Link
-              to="/browse"
-              className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11.5px] text-muted hover:text-ink"
+              to="/explore"
+              search={{ view: 'graph' }}
+              className="text-sm text-accent hover:underline"
             >
-              All types <ArrowRight className="h-3 w-3" />
+              Open the full graph
             </Link>
           </div>
-        </div>
-      </div>
-      <aside className="border-t border-line pt-5 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
-        <h2 className="eyebrow">Recently recorded</h2>
-        {trail.isLoading ? (
-          <div className="mt-3 space-y-3">
-            {[0, 1, 2].map((index) => (
-              <Skeleton key={index} className="h-12" />
-            ))}
-          </div>
-        ) : trail.data?.entries.length ? (
-          <ol className="mt-3 divide-y divide-line">
-            {trail.data.entries.slice(0, 6).map((entry) => (
-              <li key={entry.source.id} className="py-2.5 first:pt-0">
-                <Link to="/objects/$id" params={{ id: entry.source.id }} className="group block">
-                  <span className="line-clamp-2 text-[12px] leading-snug text-ink-soft group-hover:text-ink">
-                    {entry.source.excerpt || entry.source.title}
-                  </span>
-                  <span className="mt-0.5 block text-[10px] text-faint">
-                    {relativeTime(entry.source.createdAt)}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="mt-3 text-[12px] text-muted">No captures yet.</p>
-        )}
-      </aside>
-    </div>
-  )
-}
+          <GraphView roots={[ownerId]} ownerId={ownerId} onFocus={() => undefined} compact />
+        </section>
+      ) : null}
 
-function ExploreResults({
-  search,
-  onInspect,
-  inspect,
-}: {
-  search: {
-    q?: string | undefined
-    mode?: 'hybrid' | 'semantic' | 'lexical' | undefined
-    filter?: string | undefined
-  }
-  onInspect: (id: string | null) => void
-  inspect: string | null
-}): React.ReactElement {
-  const navigate = useNavigate()
-  const [query, setQuery] = React.useState(search.q ?? '')
-  const mode = search.mode ?? 'hybrid'
-  const filter = (search.filter as (typeof FILTERS)[number]['key']) ?? 'all'
-  const activeFilter = FILTERS.find((item) => item.key === filter) ?? FILTERS[0]
-  const result = useQuery({
-    queryKey: ['search', search.q, search.mode, filter],
-    queryFn: () =>
-      api.search({
-        query: search.q ?? '',
-        mode: search.mode ?? 'hybrid',
-        limit: 40,
-        ...(activeFilter.types ? { types: [...activeFilter.types] } : {}),
-        ...(activeFilter.kinds ? { kinds: [...activeFilter.kinds] } : {}),
-      }),
-    enabled: (search.q ?? '').trim().length > 1,
-  })
-
-  React.useEffect(() => setQuery(search.q ?? ''), [search.q])
-
-  const go = (next: Partial<{ q: string; mode: typeof mode; filter: string; inspect: string }>) => {
-    void navigate({
-      to: '/explore',
-      search: {
-        ...(next.q !== undefined ? { q: next.q } : search.q ? { q: search.q } : {}),
-        mode: next.mode ?? mode,
-        filter: next.filter ?? filter,
-        ...(next.inspect ? { inspect: next.inspect } : {}),
-      },
-      replace: true,
-    })
-  }
-
-  const submit = (event?: React.FormEvent) => {
-    event?.preventDefault()
-    const trimmed = query.trim()
-    if (trimmed.length < 2) return
-    go({ q: trimmed })
-  }
-
-  return (
-    <div>
-      <form onSubmit={submit} className="border-b border-line pb-3">
-        <div className="flex items-center gap-3">
-          <SearchIcon className="h-5 w-5 shrink-0 text-faint" />
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            // biome-ignore lint/a11y/noAutofocus: the search page has one primary input
-            autoFocus
-            placeholder="Search names, phrases, concepts, captures…"
-            className="display h-11 w-full bg-transparent text-[24px] leading-none text-ink outline-none placeholder:text-faint sm:text-[27px]"
-            aria-label="Search query"
-          />
-          <button
-            type="submit"
-            disabled={query.trim().length < 2}
-            className="hidden h-8 items-center rounded-md bg-ink px-3 text-[12px] font-medium text-canvas disabled:opacity-30 sm:inline-flex"
-          >
-            Search
-          </button>
-        </div>
-      </form>
-
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="flex flex-wrap gap-1">
-          {FILTERS.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => {
-                onInspect(null)
-                go({ filter: item.key })
-              }}
-              className={cn(
-                'rounded-full px-2.5 py-1 text-[11px] transition-colors',
-                filter === item.key
-                  ? 'bg-accent-soft text-accent'
-                  : 'text-muted hover:bg-panel-sunken hover:text-ink',
-              )}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-        <div className="ml-auto flex items-center gap-1 text-[10.5px] text-faint">
-          {MODES.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => go({ mode: item.key })}
-              className={cn(
-                'rounded px-1.5 py-0.5',
-                mode === item.key ? 'text-ink' : 'hover:text-muted',
-              )}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {!search.q || search.q.trim().length < 2 ? (
-        <EmptyExplore />
-      ) : result.isLoading ? (
-        <div className="flex items-center gap-2 py-12 text-[13px] text-muted">
-          <Spinner /> Searching…
-        </div>
-      ) : result.isError ? (
-        <div className="py-8 text-[13px] text-danger">{result.error.message}</div>
-      ) : result.data?.hits.length === 0 ? (
-        <div className="py-12">
-          <EmptyState
-            icon={<SearchIcon className="h-6 w-6" />}
-            title="No matches"
-            description="Try a different word, a broader filter, or word-only search. Absence of a result is not proof of absence."
-          />
-        </div>
-      ) : (
-        <div className="mt-5 grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <div>
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-faint">
-              <span>
-                {result.data?.hits.length} results · {result.data?.metadata.executionMs} ms
-                {result.data?.metadata.semanticUsed ? ' · meaning included' : ' · words only'}
-              </span>
-              <div className="flex items-center gap-3">
-                {result.data?.hits[0]?.kind === 'entity' ? (
-                  <Link
-                    to="/graph"
-                    search={{ focus: inspect ?? result.data.hits[0]?.id }}
-                    className="inline-flex items-center gap-1 hover:text-ink"
+      <div className="grid gap-10 lg:grid-cols-2">
+        {connected.length ? (
+          <section>
+            <h2 className="mb-3 text-base font-semibold text-ink">Most connected</h2>
+            <ul className="surface divide-y divide-line overflow-hidden">
+              {connected.map((node) => (
+                <li key={node.id}>
+                  <ObjectLink
+                    id={node.id}
+                    className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-panel-sunken"
                   >
-                    <GitBranch className="h-3 w-3" /> Neighborhood
-                  </Link>
-                ) : null}
-                <Link to="/timeline" className="hover:text-ink">
-                  Time
-                </Link>
-              </div>
+                    <ObjectIcon typeKeys={node.typeKeys} />
+                    <span className="min-w-0 flex-1 truncate text-base text-ink">{node.label}</span>
+                    <span className="hidden text-sm text-muted sm:inline">
+                      {node.typeLabels[0]}
+                    </span>
+                    <span className="w-28 shrink-0 whitespace-nowrap text-right text-sm text-faint">
+                      {node.degree} {node.degree === 1 ? 'connection' : 'connections'}
+                    </span>
+                  </ObjectLink>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        {notes.length ? (
+          <section>
+            <div className="mb-3">
+              <h2 className="text-base font-semibold text-ink">Recent notes</h2>
             </div>
-            {result.data?.warnings.map((warning) => (
-              <div
-                key={warning.code}
-                className="mb-2 border-l border-warning/50 pl-2.5 text-[11px] text-warning"
-              >
-                {warning.message}
-              </div>
+            <ul className="surface divide-y divide-line overflow-hidden">
+              {notes.map((entry) => (
+                <li key={entry.source.id}>
+                  <ObjectLink
+                    id={entry.source.id}
+                    className="block px-4 py-2.5 transition-colors hover:bg-panel-sunken"
+                  >
+                    <span className="line-clamp-2 text-base text-ink">
+                      {entry.source.title?.startsWith('Answer: ')
+                        ? entry.source.excerpt
+                        : (entry.source.title ?? entry.source.excerpt)}
+                    </span>
+                    <span className="text-xs text-muted">
+                      {relativeTime(entry.source.createdAt)}
+                    </span>
+                  </ObjectLink>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+      </div>
+
+      <section>
+        <h2 className="mb-3 text-base font-semibold text-ink">Browse by type</h2>
+        {browse.isLoading ? (
+          <div className="flex flex-wrap gap-2">
+            {[0, 1, 2, 3, 4].map((index) => (
+              <Skeleton key={index} className="h-10 w-28 rounded-full" />
             ))}
-            <ol className="divide-y divide-line border-t border-line">
-              {result.data?.hits.map((hit) => {
-                const selected = inspect === hit.id
-                return (
-                  <li key={`${hit.kind}-${hit.id}`}>
-                    <button
-                      type="button"
-                      onClick={() => onInspect(selected ? null : hit.id)}
-                      className={cn(
-                        'group flex w-full gap-3 py-3 text-left transition-colors',
-                        selected ? 'bg-accent-soft/40' : 'hover:bg-panel-sunken/40',
-                      )}
-                    >
-                      <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded border border-line bg-panel text-muted">
-                        {hit.kind === 'source' ? (
-                          <FileText className="h-3.5 w-3.5" />
-                        ) : hit.kind === 'definition' ? (
-                          <BookOpen className="h-3.5 w-3.5" />
-                        ) : (
-                          <ObjectIcon typeKeys={hit.typeKeys} className="h-3.5 w-3.5" />
-                        )}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-[13.5px] font-medium text-ink">{hit.label}</span>
-                          {hit.typeKeys.slice(0, 2).map((key) => (
-                            <span
-                              key={key}
-                              className="text-[10px] uppercase tracking-wide text-faint"
-                            >
-                              {key.split('.').pop()}
-                            </span>
-                          ))}
-                          {hit.kind !== 'entity' ? (
-                            <span className="text-[10px] uppercase tracking-wide text-faint">
-                              {kindLabel(hit.kind)}
-                            </span>
-                          ) : null}
-                          {hit.semantic ? <Sparkles className="h-3 w-3 text-brass" /> : null}
-                        </span>
-                        <span className="mt-1 block line-clamp-2 text-[11.5px] leading-relaxed text-muted">
-                          <HighlightedSnippet text={hit.snippet || hit.subtitle} />
-                        </span>
-                      </span>
-                      <ArrowRight
-                        className={cn(
-                          'mt-1 h-3.5 w-3.5 shrink-0 transition-opacity',
-                          selected
-                            ? 'text-brass opacity-100'
-                            : 'text-faint opacity-0 group-hover:opacity-100',
-                        )}
-                      />
-                    </button>
-                  </li>
-                )
-              })}
-            </ol>
-            {result.data?.metadata.truncated ? (
-              <p className="mt-3 text-[11px] text-muted">
-                The candidate set was capped. Narrow the query or use a type filter.
-              </p>
-            ) : null}
           </div>
-          <aside className="hidden border-l border-line pl-6 lg:block">
-            {inspect ? (
-              <Inspector id={inspect} onClose={() => onInspect(null)} />
-            ) : (
-              <div>
-                <h2 className="eyebrow">A place to look</h2>
-                <p className="mt-3 text-[12.5px] leading-relaxed text-muted">
-                  Select a result to read its claims, evidence and connections here. The search and
-                  its place in the record stay put.
-                </p>
-              </div>
-            )}
-          </aside>
-        </div>
-      )}
+        ) : types.length ? (
+          <div className="flex flex-wrap gap-2">
+            {types.map((type) => (
+              <button
+                key={type.key}
+                type="button"
+                onClick={() => onType(type.key)}
+                className="inline-flex items-center gap-2 rounded-full border border-line bg-panel py-2 pl-3 pr-4 text-sm text-ink transition-colors hover:border-line-strong"
+              >
+                <span className="text-accent">
+                  <ObjectIcon typeKeys={[type.key]} />
+                </span>
+                {type.label}
+                <span className="text-faint">{type.count}</span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-muted">
+            Nothing here yet. Write a note on the home page and the things in it will show up here.
+          </p>
+        )}
+      </section>
+
+      <section className="flex flex-wrap gap-2">
+        <Link
+          to="/explore"
+          search={{ view: 'timeline' }}
+          className="inline-flex items-center gap-2 rounded-full border border-line bg-panel px-4 py-2 text-sm text-ink-soft transition-colors hover:border-line-strong hover:text-ink"
+        >
+          <CalendarDays className="h-4 w-4 text-faint" />
+          See it on a timeline
+        </Link>
+        {views.data?.slice(0, 6).map((view) => (
+          <Link
+            key={view.id}
+            to="/views/$id"
+            params={{ id: view.id }}
+            className="inline-flex items-center gap-2 rounded-full border border-line bg-panel px-4 py-2 text-sm text-ink-soft transition-colors hover:border-line-strong hover:text-ink"
+          >
+            <Layers className="h-4 w-4 text-faint" />
+            {view.name}
+          </Link>
+        ))}
+        <Link to="/views" className="px-2 py-2 text-sm text-accent hover:underline">
+          Manage views
+        </Link>
+      </section>
     </div>
   )
 }
 
 export function ExplorePage(): React.ReactElement {
   const search = useSearch({ from: '/explore' })
-  const navigate = useNavigate()
-  const inspect = search.inspect ?? null
-  const setInspect = (id: string | null) => {
-    if (id && window.matchMedia('(max-width: 1023px)').matches) {
-      void navigate({ to: '/objects/$id', params: { id } })
-      return
-    }
-    void navigate({
-      to: '/explore',
-      search: {
-        ...(search.q ? { q: search.q } : {}),
-        ...(search.mode ? { mode: search.mode } : {}),
-        ...(search.filter ? { filter: search.filter } : {}),
-        ...(id ? { inspect: id } : {}),
-      },
-      replace: true,
-    })
+  const navigate = useNavigate({ from: '/explore' })
+  const [text, setText] = React.useState(search.q ?? '')
+  const debounced = useDebounced(text, 250)
+  const view: View = search.view ?? 'list'
+  const [scope, setScope] = React.useState<Scope>('all')
+  const settings = useSettings()
+  const browse = useBrowse()
+
+  const setParams = React.useCallback(
+    (patch: {
+      q?: string | undefined
+      type?: string | undefined
+      view?: View | undefined
+      focus?: string | undefined
+    }) =>
+      void navigate({
+        search: (previous) => ({ ...previous, ...patch }),
+        replace: true,
+      }),
+    [navigate],
+  )
+
+  React.useEffect(() => {
+    if (debounced.trim() !== (search.q ?? '')) setParams({ q: debounced.trim() || undefined })
+  }, [debounced, search.q, setParams])
+
+  React.useEffect(() => {
+    setText(search.q ?? '')
+  }, [search.q])
+
+  const q = search.q?.trim() ?? ''
+  const typeKey = search.type
+  const typeLabel = browse.data?.types.find((type) => type.key === typeKey)?.label ?? typeKey ?? ''
+  const types = (browse.data?.types ?? []).filter(
+    (type) => type.kind === 'entity_type' && type.count > 0,
+  )
+
+  const hits = useProgressiveSearch({
+    query: q,
+    limit: 50,
+    ...(typeKey ? { types: [typeKey] } : {}),
+    ...(scope !== 'all' ? { kinds: [scope] } : {}),
+  })
+  const byType = useQuery({
+    queryKey: ['explore-type', typeKey],
+    queryFn: () => api.query(typeQuery(typeKey ?? '')),
+    enabled: !q && !!typeKey,
+  })
+
+  const typeRows = (byType.data?.data ?? []).map((row) => row.item as ObjectRef)
+  const entityIds = q
+    ? (hits.data?.hits ?? []).filter((hit) => hit.kind === 'entity').map((hit) => hit.id)
+    : typeRows.map((row) => row.id)
+  const hasScope = !!q || !!typeKey || !!search.focus || view !== 'list'
+  const graphRoots = search.focus
+    ? [search.focus]
+    : entityIds.length
+      ? entityIds.slice(0, 12)
+      : settings.data?.ownerEntityId && !q && !typeKey
+        ? [settings.data.ownerEntityId]
+        : []
+  const loading = q ? hits.isLoading : typeKey ? byType.isLoading : false
+
+  const moveRow = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-row]')]
+    if (!rows.length) return
+    const current = rows.indexOf(document.activeElement as HTMLElement)
+    const inSearch = (event.target as HTMLElement).tagName === 'INPUT'
+    if (current === -1 && !(inSearch && event.key === 'ArrowDown')) return
+    event.preventDefault()
+    const next = current === -1 ? 0 : current + (event.key === 'ArrowDown' ? 1 : -1)
+    if (next < 0) (event.currentTarget.querySelector('input') as HTMLElement | null)?.focus()
+    else rows[Math.min(next, rows.length - 1)]?.focus()
   }
+
+  const viewSwitch = (
+    <Segmented
+      value={view}
+      onChange={(next) => setParams({ view: next === 'list' ? undefined : next })}
+      options={[
+        { value: 'list', label: 'List' },
+        { value: 'graph', label: 'Graph' },
+        { value: 'timeline', label: 'Timeline' },
+      ]}
+    />
+  )
+
   return (
-    <div className="mx-auto max-w-[1240px]">
-      <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="eyebrow">Explore</div>
-          <h1 className="display mt-1 text-[26px] leading-tight text-ink sm:text-[30px]">
-            Move through the record
-          </h1>
+    // biome-ignore lint/a11y/noStaticElementInteractions: arrow keys move between result rows
+    <div onKeyDown={moveRow}>
+      <div className="flex items-center gap-2">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-faint" />
+          <input
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            placeholder="Search everything…"
+            aria-label="Search"
+            // biome-ignore lint/a11y/noAutofocus: search is the purpose of this page
+            autoFocus={!hasScope}
+            className="h-12 w-full rounded-xl border border-line bg-panel pl-12 pr-10 text-base sm:text-lg text-ink outline-none transition-colors placeholder:text-faint focus:border-accent"
+          />
+          {text ? (
+            <button
+              type="button"
+              onClick={() => setText('')}
+              aria-label="Clear search"
+              className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-1 text-faint hover:text-ink"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          ) : null}
         </div>
-        <p className="max-w-sm text-[11.5px] leading-relaxed text-muted">
-          One search over identities, captures, claims and vocabulary. Choose a result to inspect it
-          without leaving the page.
-        </p>
-      </header>
-      <ExploreResults search={search} onInspect={setInspect} inspect={inspect} />
+        <NewItem
+          types={(browse.data?.types ?? []).filter((type) => type.kind === 'entity_type')}
+          defaultType={typeKey}
+        />
+      </div>
+
+      {hasScope && types.length ? (
+        <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+          <button
+            type="button"
+            onClick={() => setParams({ type: undefined })}
+            className={cn(
+              'shrink-0 rounded-full border px-3 py-1 text-sm transition-colors',
+              !typeKey
+                ? 'border-ink bg-ink text-canvas'
+                : 'border-line bg-panel text-ink-soft hover:border-line-strong',
+            )}
+          >
+            Everything
+          </button>
+          {types.map((type) => (
+            <button
+              key={type.key}
+              type="button"
+              onClick={() => setParams({ type: type.key === typeKey ? undefined : type.key })}
+              className={cn(
+                'shrink-0 rounded-full border px-3 py-1 text-sm transition-colors',
+                typeKey === type.key
+                  ? 'border-ink bg-ink text-canvas'
+                  : 'border-line bg-panel text-ink-soft hover:border-line-strong',
+              )}
+            >
+              {type.label}
+              <span className={cn('ml-1.5', typeKey === type.key ? 'opacity-70' : 'text-muted')}>
+                {type.count}
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {hasScope ? (
+        <>
+          {view !== 'graph' || (typeKey && !q) ? (
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+              {view === 'graph' ? null : viewSwitch}
+              <div className="flex items-center gap-2">
+                {q && view === 'list' ? (
+                  <Segmented
+                    value={scope}
+                    onChange={setScope}
+                    options={[
+                      { value: 'all', label: 'All' },
+                      { value: 'entity', label: 'Things' },
+                      { value: 'source', label: 'Notes' },
+                    ]}
+                  />
+                ) : null}
+                {typeKey && !q ? (
+                  <SaveView typeKey={typeKey} typeLabel={typeLabel} view={view} />
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+          <div className="mt-4">
+            {view === 'graph' ? (
+              <GraphView
+                leading={viewSwitch}
+                roots={graphRoots}
+                {...(settings.data?.ownerEntityId ? { ownerId: settings.data.ownerEntityId } : {})}
+                onFocus={(id) => setParams({ focus: id })}
+              />
+            ) : view === 'timeline' ? (
+              <TimelineView objectIds={q ? entityIds : null} typeKey={!q ? typeKey : undefined} />
+            ) : loading ? (
+              <div className="space-y-2">
+                {[0, 1, 2, 3].map((index) => (
+                  <Skeleton key={index} className="h-14" />
+                ))}
+              </div>
+            ) : q ? (
+              hits.isError ? (
+                <p className="py-8 text-sm text-danger">{hits.error?.message}</p>
+              ) : hits.data?.hits.length ? (
+                <>
+                  <p className="mb-2 text-sm text-muted">
+                    {hits.data.hits.length} {hits.data.hits.length === 1 ? 'result' : 'results'}
+                    {hits.upgrading ? ' · adding related matches…' : ''}
+                  </p>
+                  <div className="surface divide-y divide-line overflow-hidden">
+                    {hits.data.hits.map((hit) => (
+                      <HitRow key={`${hit.kind}-${hit.id}`} hit={hit} />
+                    ))}
+                  </div>
+                  {hits.data.metadata.truncated ? (
+                    <p className="mt-3 text-sm text-muted">Showing the best matches.</p>
+                  ) : null}
+                </>
+              ) : (
+                <EmptyState
+                  title={`No matches for “${q}”`}
+                  description="Try fewer or different words, or ask a question on the home page."
+                  action={
+                    <Link
+                      to="/"
+                      search={{ ask: q }}
+                      className="text-sm font-medium text-accent hover:underline"
+                    >
+                      Ask “{q}”
+                    </Link>
+                  }
+                />
+              )
+            ) : typeRows.length ? (
+              <>
+                <p className="mb-2 text-sm text-muted">
+                  {typeRows.length} {typeRows.length === 1 ? 'item' : 'items'}
+                </p>
+                <div className="surface divide-y divide-line overflow-hidden">
+                  {typeRows.map((object) => (
+                    <ObjectRow key={object.id} object={object} />
+                  ))}
+                </div>
+              </>
+            ) : (
+              <EmptyState title={`No ${typeLabel.toLowerCase()} yet`} />
+            )}
+          </div>
+        </>
+      ) : (
+        <div className="mt-8">
+          <Landing
+            onType={(key) => setParams({ type: key })}
+            ownerId={settings.data?.ownerEntityId}
+          />
+        </div>
+      )}
     </div>
   )
 }
