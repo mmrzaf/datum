@@ -1,8 +1,11 @@
+import type { CalendarFeedToken } from '@datum/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import {
   Bot,
+  CalendarClock,
   Check,
+  Copy,
   Database,
   Download,
   KeyRound,
@@ -37,6 +40,7 @@ import {
 import { api, queryClient } from '../lib/api'
 import {
   useCancelJob,
+  useCreateCalendarToken,
   useCreateToken,
   useJobs,
   useLogout,
@@ -248,6 +252,64 @@ function SignOutButton(): React.ReactElement {
       {logout.isPending ? <Spinner /> : <LogOut className="h-3.5 w-3.5" />}
       Sign out
     </Button>
+  )
+}
+
+function CalendarFeedSection(): React.ReactElement {
+  const create = useCreateCalendarToken()
+  const [feed, setFeed] = React.useState<CalendarFeedToken | null>(null)
+  const [error, setError] = React.useState<string | null>(null)
+  const generate = () => {
+    setError(null)
+    create.mutate(undefined, {
+      onSuccess: (token) => setFeed(token),
+      onError: (mutationError) => setError(mutationError.message),
+    })
+  }
+  return (
+    <section className="surface p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="eyebrow">Calendar</div>
+          <h2 className="display mt-1 text-[21px] text-ink">Read-only feed</h2>
+        </div>
+        <CalendarClock className="h-5 w-5 text-faint" />
+      </div>
+      <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
+        Subscribe in a calendar app to see open tasks, promises and obligations as all-day events.
+        The feed is read-only and never changes the record.
+      </p>
+      <div className="mt-4">
+        <Button variant="secondary" size="sm" onClick={generate} disabled={create.isPending}>
+          {create.isPending ? <Spinner /> : <RefreshCw className="h-3.5 w-3.5" />}
+          {feed ? 'Rotate feed link' : 'Create feed link'}
+        </Button>
+      </div>
+      {error ? <p className="mt-2 text-[11.5px] text-danger">{error}</p> : null}
+      {feed ? (
+        <div className="mt-3 rounded-md border border-success/25 bg-success-soft p-3">
+          <p className="text-[11px] text-success">
+            Copy this link now. Rotating revokes the previous calendar link; it also appears as a
+            revocable token under API tokens.
+          </p>
+          <code className="mt-2 block break-all rounded bg-panel-raised px-2 py-2 font-mono text-[10.5px] text-ink">
+            {feed.url}
+          </code>
+          <div className="mt-2 flex justify-end">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                void navigator.clipboard.writeText(feed.url).then(() => toast.success('Copied'))
+              }
+            >
+              <Copy className="h-3.5 w-3.5" />
+              Copy link
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </section>
   )
 }
 
@@ -806,6 +868,8 @@ export function SettingsPage(): React.ReactElement {
               )}
             </div>
           </section>
+
+          <CalendarFeedSection />
         </div>
 
         <aside className="space-y-3">

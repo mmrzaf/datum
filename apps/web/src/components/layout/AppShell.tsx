@@ -1,5 +1,6 @@
 import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router'
 import {
+  CalendarClock,
   Compass,
   Inbox,
   Landmark,
@@ -22,6 +23,7 @@ import { CommandPalette } from './CommandPalette'
 
 const NAV = [
   { to: '/', label: 'Desk', icon: PenLine, exact: true, mobileLabel: 'Desk' },
+  { to: '/brief', label: 'Brief', icon: CalendarClock, mobileLabel: 'Brief' },
   { to: '/explore', label: 'Explore', icon: Compass, mobileLabel: 'Explore' },
   { to: '/foundation', label: 'Foundation', icon: Landmark, mobileLabel: 'History' },
   { to: '/views', label: 'Perspectives', icon: Layers, mobileLabel: 'Views' },

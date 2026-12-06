@@ -4,6 +4,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { Command } from 'cmdk'
 import {
   BookOpen,
+  CalendarClock,
   Compass,
   GitBranch,
   Inbox,
@@ -22,6 +23,7 @@ import { kindLabel } from '../../lib/utils'
 
 const NAV_ITEMS = [
   { to: '/', label: 'Desk', icon: PenLine },
+  { to: '/brief', label: 'Brief', icon: CalendarClock },
   { to: '/explore', label: 'Explore', icon: Compass },
   { to: '/foundation', label: 'Foundation', icon: Landmark },
   { to: '/graph', label: 'Connections', icon: GitBranch },

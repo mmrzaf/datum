@@ -12,6 +12,7 @@ import { z } from 'zod'
 import { AppShell } from './components/layout/AppShell'
 import { Spinner } from './components/ui'
 import { LoginPage, SetupPage } from './pages/auth'
+import { BriefPage } from './pages/Brief'
 import { DeskPage } from './pages/Desk'
 import { NotFoundPage } from './pages/NotFound'
 
@@ -105,6 +106,16 @@ const captureRoute = createRoute({
   component: () => (
     <AppShell>
       <DeskPage />
+    </AppShell>
+  ),
+})
+
+const briefRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'brief',
+  component: () => (
+    <AppShell>
+      <BriefPage />
     </AppShell>
   ),
 })
@@ -345,6 +356,7 @@ const routeTree = rootRoute.addChildren([
   setupRoute,
   loginRoute,
   captureRoute,
+  briefRoute,
   askRoute,
   exploreRoute,
   searchRoute,

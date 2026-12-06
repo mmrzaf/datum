@@ -25,6 +25,9 @@ export const queryKeys = {
   foundations: ['foundations'] as const,
   foundation: (id: string) => ['foundation', id] as const,
   status: ['status'] as const,
+  brief: (window: string) => ['brief', window] as const,
+  dossier: (id: string) => ['dossier', id] as const,
+  provenance: (id: string) => ['provenance', id] as const,
   jobs: ['jobs'] as const,
   settings: ['settings'] as const,
   browse: ['browse'] as const,
@@ -168,6 +171,30 @@ export function useStatus(options: { enabled?: boolean } = {}) {
     queryFn: () => api.status(),
     refetchInterval: 60_000,
     enabled: options.enabled ?? true,
+  })
+}
+
+export function useBrief(window: 'day' | 'week') {
+  return useQuery({
+    queryKey: queryKeys.brief(window),
+    queryFn: () => api.brief(window),
+    refetchInterval: 60_000,
+  })
+}
+
+export function useDossier(id: string, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.dossier(id),
+    queryFn: () => api.dossier(id),
+    enabled: enabled && !!id,
+  })
+}
+
+export function useProvenance(assertionId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.provenance(assertionId ?? ''),
+    queryFn: () => api.provenance(assertionId ?? ''),
+    enabled: !!assertionId,
   })
 }
 
@@ -460,6 +487,13 @@ export function useTokens() {
 export function useCreateToken() {
   return useMutation({
     mutationFn: (body: ApiTokenCreate) => api.createToken(body),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['tokens'] }),
+  })
+}
+
+export function useCreateCalendarToken() {
+  return useMutation({
+    mutationFn: () => api.createCalendarToken(),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['tokens'] }),
   })
 }

@@ -24,6 +24,9 @@ export function invalidateKnowledge(client: QueryClient = queryClient): void {
   for (const key of [
     'browse',
     'status',
+    'brief',
+    'dossier',
+    'provenance',
     'review',
     'finance',
     'commitments',
