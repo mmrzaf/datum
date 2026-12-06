@@ -1,0 +1,356 @@
+import type { GraphEdge, GraphNode, GraphRequest, GraphResponse } from '@datum/contracts'
+import { relationTypeBodySchema } from '@datum/contracts'
+import type { Database } from '@datum/database'
+import type { Kysely } from 'kysely'
+import { sql } from 'kysely'
+import { type ResolvedScope, resolveScope } from './scope'
+import { withReadSnapshot } from './snapshot'
+import { queryScopeCtes } from './visibility'
+
+export interface GraphContext {
+  db: Kysely<Database>
+  ownerEntityId: string
+  timezone: string
+  locale: string
+  baseCurrency: string
+}
+
+function idList(ids: readonly string[]): ReturnType<typeof sql.join> {
+  return sql.join(
+    ids.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  )
+}
+
+interface RelationInfo {
+  relationId: string
+  revisionId: string
+  typeKey: string
+  typeLabel: string
+  requiredRoles: string[]
+}
+
+interface ParticipantRow {
+  relation_revision_id: string
+  relation_id: string
+  object_id: string | null
+  role_key: string
+  ordinal: number
+}
+
+export async function traverseGraph(
+  context: GraphContext,
+  request: GraphRequest,
+): Promise<GraphResponse> {
+  return withReadSnapshot(context.db, { statementTimeoutMs: 15_000 }, async (tx) => {
+    const scope = await resolveScope(tx, request.scope, context)
+    return traverseGraphInSnapshot(tx, request, scope)
+  })
+}
+
+async function traverseGraphInSnapshot(
+  db: Kysely<Database>,
+  request: GraphRequest,
+  scope: ResolvedScope,
+): Promise<GraphResponse> {
+  const nodeLimit = Math.min(request.limits?.nodes ?? 120, 300)
+  const relationLimit = Math.min(request.limits?.relations ?? 240, 500)
+  const depth = request.depth ?? 1
+  const edgeLimit = Math.max(relationLimit * 8, 1_000)
+  const focus = [...new Set(request.from)]
+  const nodes = new Map<string, GraphNode>()
+  const edges = new Map<string, GraphEdge>()
+  const relations = new Map<string, RelationInfo>()
+  const missingRoles = new Map<string, Set<string>>()
+  const warnings: GraphResponse['warnings'] = []
+  if (scope.includeNegative) {
+    warnings.push({
+      code: 'GRAPH_POSITIVE_ONLY',
+      message:
+        'Graph traversal follows positive relation existence only. Negative assertions remain visible in object claims and query evidence, but are not turned into graph facts.',
+    })
+  }
+  let truncated = false
+  let truncationReason: string | undefined
+
+  const markTruncated = (reason: string) => {
+    truncated = true
+    truncationReason ??= reason
+  }
+
+  const focusRows = await sql<{ id: string; kind: GraphNode['kind'] }>`
+    SELECT id, kind FROM objects WHERE id IN (${idList(focus)})
+  `.execute(db)
+  const existingFocus = focusRows.rows.map((row) => row.id)
+  for (const id of focus) {
+    if (!existingFocus.includes(id)) {
+      warnings.push({
+        code: 'FOCUS_NOT_FOUND',
+        message: `Focus object ${id} does not exist; it was omitted from the graph.`,
+      })
+    }
+  }
+  const admittedFocus = existingFocus.slice(0, nodeLimit)
+  if (admittedFocus.length < existingFocus.length) {
+    markTruncated('The node limit is smaller than the set of focus objects')
+  }
+  for (const id of admittedFocus) {
+    nodes.set(id, {
+      id,
+      kind: focusRows.rows.find((row) => row.id === id)?.kind ?? 'entity',
+      label: 'Object',
+      typeKeys: [],
+      typeLabels: [],
+      isFocus: true,
+      degree: 0,
+    })
+  }
+
+  const relationFilter = request.relationTypes?.length
+    ? sql`AND d.key IN (${sql.join(
+        request.relationTypes.map((key) => sql`${key}`),
+        sql`, `,
+      )})`
+    : sql``
+
+  const loadFrontier = async (frontier: string[]): Promise<string[]> => {
+    if (frontier.length === 0 || nodes.size >= nodeLimit) return []
+    const remainingRelations = relationLimit - relations.size
+    if (remainingRelations <= 0) {
+      markTruncated('Relation limit reached')
+      return []
+    }
+    const excluded = relations.size
+      ? sql`AND r.id NOT IN (${idList([...relations.keys()])})`
+      : sql``
+    const rows = await sql<{
+      relation_id: string
+      revision_id: string
+      type_key: string
+      type_label: string
+      body: unknown
+    }>`
+      ${queryScopeCtes(scope)}
+      SELECT r.id AS relation_id, rr.id AS revision_id, d.key AS type_key,
+             dr.label AS type_label, dr.body
+        FROM relations r
+        JOIN visible_relation_revisions vrr ON vrr.relation_id = r.id
+        JOIN relation_revisions rr ON rr.id = vrr.relation_revision_id
+        JOIN definitions d ON d.id = rr.definition_id
+        JOIN definition_revisions dr ON dr.id = rr.definition_revision_id
+        JOIN relation_participants rp ON rp.relation_revision_id = rr.id
+       WHERE rp.object_id IN (${idList(frontier)})
+         ${relationFilter}
+         ${excluded}
+       GROUP BY r.id, rr.id, d.key, dr.label, dr.body
+       ORDER BY d.key ASC, r.id ASC
+       LIMIT ${remainingRelations + 1}
+    `.execute(db)
+
+    const selected: Array<{
+      relationId: string
+      revisionId: string
+      typeKey: string
+      typeLabel: string
+      body: unknown
+    }> = []
+    for (const row of rows.rows) {
+      if (selected.some((item) => item.relationId === row.relation_id)) continue
+      if (selected.length >= remainingRelations) {
+        markTruncated('Relation limit reached')
+        break
+      }
+      if (nodes.size >= nodeLimit) {
+        markTruncated('Node limit reached before all relations could be shown')
+        break
+      }
+      selected.push({
+        relationId: row.relation_id,
+        revisionId: row.revision_id,
+        typeKey: row.type_key,
+        typeLabel: row.type_label,
+        body: typeof row.body === 'string' ? JSON.parse(row.body) : row.body,
+      })
+    }
+    if (!selected.length) return []
+
+    const participants = await sql<ParticipantRow & { role_label: string | null }>`
+      SELECT rp.relation_revision_id, rp.object_id, rp.role_key, rp.ordinal,
+             NULL::text AS role_label
+        FROM relation_participants rp
+       WHERE rp.relation_revision_id IN (${idList(selected.map((item) => item.revisionId))})
+       ORDER BY rp.role_key ASC, rp.ordinal ASC
+    `.execute(db)
+
+    const next: string[] = []
+    for (const item of selected) {
+      if (nodes.size >= nodeLimit) {
+        markTruncated('Node limit reached before all relation hubs could be shown')
+        break
+      }
+      const body = relationTypeBodySchema.safeParse(item.body)
+      const roles = body.success ? body.data.roles : {}
+      const required = Object.entries(roles)
+        .filter(([, role]) => role.cardinality === 'one' || role.cardinality === 'many')
+        .map(([key]) => key)
+      relations.set(item.relationId, {
+        relationId: item.relationId,
+        revisionId: item.revisionId,
+        typeKey: item.typeKey,
+        typeLabel: item.typeLabel,
+        requiredRoles: required,
+      })
+      nodes.set(item.relationId, {
+        id: item.relationId,
+        kind: 'relation',
+        label: item.typeLabel,
+        typeKeys: [item.typeKey],
+        typeLabels: [item.typeLabel],
+        relationTypeKey: item.typeKey,
+        isFocus: false,
+        degree: 0,
+      })
+      const roleLabels = new Map(
+        Object.entries(roles).map(([key, role]) => [key, role.label ?? key]),
+      )
+      const seenRoles = new Set<string>()
+      for (const participant of participants.rows) {
+        if (participant.relation_revision_id !== item.revisionId) continue
+        if (!participant.object_id) continue
+        seenRoles.add(participant.role_key)
+        const target = participant.object_id
+        if (!nodes.has(target)) {
+          if (nodes.size >= nodeLimit) {
+            markTruncated('Node limit reached while adding relation participants')
+            continue
+          }
+          nodes.set(target, {
+            id: target,
+            kind: 'entity',
+            label: 'Object',
+            typeKeys: [],
+            typeLabels: [],
+            isFocus: false,
+            degree: 0,
+          })
+          next.push(target)
+        }
+        const roleLabel = roleLabels.get(participant.role_key) ?? participant.role_key
+        const edgeKey = `${item.relationId}:${participant.role_key}:${target}`
+        if (!edges.has(edgeKey)) {
+          if (edges.size >= edgeLimit) {
+            markTruncated('Edge limit reached; some role bindings are not shown')
+            continue
+          }
+          edges.set(edgeKey, {
+            id: edgeKey,
+            from: item.relationId,
+            to: target,
+            relationId: item.relationId,
+            roleKey: participant.role_key,
+            roleLabel,
+          })
+        }
+      }
+      const missing = required.filter((role) => !seenRoles.has(role))
+      if (missing.length) missingRoles.set(item.relationId, new Set(missing))
+    }
+    return next
+  }
+
+  let frontier = admittedFocus
+  for (let level = 0; level < depth; level += 1) {
+    if (truncated || frontier.length === 0) break
+    frontier = await loadFrontier(frontier)
+  }
+
+  const objectIds = [...nodes.keys()]
+  if (objectIds.length) {
+    const labels = await sql<{ id: string; label: string; kind: GraphNode['kind'] }>`
+      SELECT id, label, kind FROM v_object_label WHERE id IN (${idList(objectIds)})
+    `.execute(db)
+    for (const row of labels.rows) {
+      const node = nodes.get(row.id)
+      if (node) {
+        node.label = row.label
+        node.kind = row.kind
+      }
+    }
+    const entityIds = [...nodes.values()]
+      .filter((node) => node.kind === 'entity')
+      .map((node) => node.id)
+    if (entityIds.length) {
+      const classifications = await sql<{
+        subject_id: string
+        key: string
+        label: string
+      }>`
+        ${queryScopeCtes(scope)}
+        SELECT DISTINCT p.subject_id, d.key, dr.label
+          FROM propositions p
+          JOIN visible_assertions va ON va.proposition_id = p.id
+          JOIN definitions d ON d.id = p.definition_id
+          JOIN definition_revisions dr ON dr.id = p.definition_revision_id
+         WHERE p.kind = 'classification'
+           AND p.subject_id IN (${idList(entityIds)})
+           AND va.polarity = 'positive'
+         ORDER BY dr.label ASC
+      `.execute(db)
+      for (const row of classifications.rows) {
+        const node = nodes.get(row.subject_id)
+        if (!node) continue
+        if (!node.typeKeys.includes(row.key)) {
+          node.typeKeys.push(row.key)
+          node.typeLabels.push(row.label)
+        }
+      }
+    }
+  }
+
+  for (const edge of edges.values()) {
+    const from = nodes.get(edge.from)
+    const to = nodes.get(edge.to)
+    if (from) from.degree += 1
+    if (to) to.degree += 1
+  }
+
+  if (!scope.current) {
+    warnings.push({
+      code: 'CURRENT_LABELS',
+      message:
+        'Node labels are current names. Assertion visibility, relation revisions, types and role bindings honour the knowledge cutoff.',
+    })
+  }
+  if (truncated) {
+    warnings.push({
+      code: 'GRAPH_TRUNCATED',
+      message: truncationReason ?? 'The graph was truncated',
+    })
+  }
+  return {
+    nodes: [...nodes.values()],
+    edges: [...edges.values()],
+    focus: admittedFocus,
+    truncated,
+    ...(truncationReason ? { truncationReason } : {}),
+    limits: { nodes: nodeLimit, relations: relationLimit },
+    depth,
+    scope: {
+      validFrom: scope.validFrom,
+      validTo: scope.validTo,
+      knownAtSeq: scope.knownAtSeq,
+      knownAt: scope.knownAt,
+      current: scope.current,
+      assertions: scope.assertions,
+      includeRetracted: scope.includeRetracted,
+      modality: scope.modalities,
+      includeUnknownValidity: scope.includeUnknownValidity,
+      includeNegative: scope.includeNegative,
+    },
+    incompleteRelations: [...missingRoles.entries()].map(([relationId, roles]) => ({
+      relationId,
+      missingRoles: [...roles].sort(),
+    })),
+    warnings,
+  }
+}

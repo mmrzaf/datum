@@ -1,0 +1,15 @@
+{
+  "name": "@datum/ontology",
+  "version": "1.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "types": "./src/index.ts",
+  "dependencies": {
+    "@datum/contracts": "workspace:*",
+    "@datum/kernel": "workspace:*"
+  }
+}

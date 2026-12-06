@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+message_file="$1"
+subject="$(sed -n '1p' "$message_file")"
+
+case "$subject" in
+	Merge\ * | Revert\ * | fixup!\ * | squash!\ * | amend!\ *) exit 0 ;;
+esac
+
+pattern='^(build|chore|ci|docs|feat|fix|perf|refactor|release|revert|style|test)(\([a-z0-9._/-]+\))?!?: [a-z0-9].*[^.]$'
+if [[ ! "$subject" =~ $pattern ]]; then
+	echo "commit-msg: subject must follow Conventional Commits, for example:" >&2
+	echo "  fix(query): preserve lineage for projected rows" >&2
+	echo "Allowed types: build chore ci docs feat fix perf refactor release revert style test" >&2
+	exit 1
+fi
+
+if ((${#subject} > 72)); then
+	echo "commit-msg: subject is ${#subject} characters; keep it to 72 or fewer" >&2
+	exit 1
+fi

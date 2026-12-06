@@ -1,0 +1,25 @@
+{
+  "name": "@datum/server",
+  "version": "1.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "dependencies": {
+    "@datum/application": "workspace:*",
+    "@datum/contracts": "workspace:*",
+    "@datum/database": "workspace:*",
+    "@datum/intelligence": "workspace:*",
+    "@datum/kernel": "workspace:*",
+    "@datum/query": "workspace:*",
+    "@fastify/cookie": "11.1.5",
+    "@fastify/multipart": "10.1.9",
+    "@fastify/rate-limit": "11.3.0",
+    "@fastify/static": "11.0.0",
+    "fastify": "5.12.8",
+    "fflate": "0.8.3",
+    "kysely": "0.29.9",
+    "pg": "8.23.1",
+    "pino": "10.4.0",
+    "zod": "4.6.7"
+  }
+}

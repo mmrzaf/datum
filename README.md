@@ -1,0 +1,379 @@
+# Datum
+
+Datum is a private, self-hosted personal information system. It saves what you capture first, then
+lets you give it precise meaning: typed objects, role-based relations, attributed claims, valid time,
+sources and evidence. It is deliberately not an autonomous assistant. You approve meaning; exact
+queries and arithmetic never depend on a model.
+
+**Stack:** TypeScript, React 19 SPA, Fastify 5, PostgreSQL 18, Kysely, Zod, TanStack Router/Query,
+Tailwind CSS, d3-force. One application process, one database, an optional OpenAI-compatible model,
+and a PostgreSQL-backed durable job queue. No cloud service is required.
+
+## What it does
+
+- **Capture without ceremony.** Write a note, attach files, save. The original source and a content
+  hash are durable before any interpretation happens. A capture can continue a thread or be linked
+  to the object you were reading, without choosing a mode or filling a form.
+- **Interpret without blocking.** A configured model proposes entities, relations, claims and
+  evidence quotes. Deterministic validation checks every quote against the source. Safe, owner-stated
+  material is recorded automatically; the rest stays visible as a concise decision. The request is a
+  leased PostgreSQL job, so closing the browser or restarting Datum does not abandon it.
+- **Ask only when it matters.** Interpretation may leave one short, contextual question. The answer
+  is stored as a later observation in the same thread, and an unanswered question never blocks
+  capture, navigation or later information.
+- **Bring a life's context in.** Foundation accepts one long, unstructured narrative — a biography,
+  journals, notes or research — and preserves the complete original before reading it. It orients
+  itself to the whole document, reads bounded sections in order with earlier identities and
+  conclusions, and reconciles names, chronology and disagreement across the narrative. A long
+  ordinary capture is routed into the same reader automatically.
+- **Model meaning, not just text.** Create entities and role-based relations directly, or let a model
+  propose them. A runtime ontology of entity types, relation types and properties
+  with stable keys and immutable revisions. Relations have named roles, so n-ary facts are real
+  relations rather than invented pairwise edges.
+- **Keep time and disagreement.** Assertions carry basis, status, modality, polarity, valid time and
+  evidence. Corrections preserve earlier revisions. "What did I believe last month?" and "what was
+  true last month?" are different questions.
+- **Query exactly.** A versioned semantic query AST compiles to parameterized SQL with filters,
+  projections, aggregation, cursors, valid-time and recorded-knowledge snapshots. Each row carries
+  the assertions that produced it, and evidence is limited to those assertions.
+- **Explore the record.** Full-text and trigram search, optional semantic embeddings, role-aware graph
+  traversal, occurrence/validity/recorded/target timelines, saved views, finance and commitment
+  summaries.
+- **Start with the day.** A deterministic Brief reads due work, waiting decisions, recent captures
+  and quiet items worth reopening. It can also be subscribed to as a read-only ICS calendar feed.
+  Entity dossiers gather open promises, money, related tasks and recent sources; any property claim
+  can be opened as a provenance walk through revisions, evidence and competing claims.
+- **Keep it yours.** Portable ZIP export/import, PostgreSQL and artifact backups, API tokens, a
+  source-only packaging command, and no telemetry. A read-only MCP server exposes the same query
+  capabilities without capture or write tools.
+
+## The instrument
+
+The interface is one application, not a dashboard of modules:
+
+- **Desk** (`/`) is a universal composer and the trail of original captures. Questions appear inline
+  and never block saving.
+- **Brief** (`/brief`) is a deterministic daily or weekly reading of due work, open decisions,
+  recently captured material and quiet items worth reopening.
+- **Explore** (`/explore`) is one search over identities, captures, claims and vocabulary, with a
+  contextual inspector beside the results.
+- **Object lenses** (`/objects/:id`) hold claims, a dossier for identities, connections, evidence,
+  history and deliberate actions. **Why this?** opens the provenance of a claim; **Connections**
+  (`/graph`) and **Time** (`/timeline`) are perspectives over the same record.
+- **Foundation** (`/foundation`) is the optional personal bootstrap: one large narrative, preserved
+  first, read in resumable bounded sections, with a whole-document brief, section ledger and
+  consolidated questions. It is available again at any time and is not a mandatory onboarding form.
+  A long Desk capture enters the same reader automatically and reports that choice in place.
+- **Perspectives** (`/views`) are reusable semantic projections.
+- **Decisions** (`/review`) contains only consequential interpretations, conflicts, unresolved
+  identities, new vocabulary and open questions.
+- **Ask** is a mode of the same composer, not a separate product. It is bounded and read-only.
+
+A model is optional. When configured, capture is still stored first; safe, owner-stated material can
+be recorded automatically, the remainder waits for judgment, and a concise question can be left for
+later. The endpoint may be loopback or a network address: Settings reports which, and never
+labels a remote endpoint as local. See [interaction design](docs/06-application/ux.md).
+
+## Quick start (native development)
+
+Prerequisites: Node.js 24+, pnpm 12+, Docker (for the development database) or an existing PostgreSQL
+18 instance.
+
+```bash
+pnpm install
+cp .env.example .env
+pnpm db:up          # Docker PostgreSQL on 127.0.0.1:55432
+pnpm migrate
+pnpm dev            # API on 127.0.0.1:3000, Vite on localhost:5173
+```
+
+Open <http://localhost:5173> and complete first-run setup. The API origin used by the Vite proxy is
+`http://127.0.0.1:3000` unless `APP_ORIGIN` says otherwise.
+
+Useful commands:
+
+```bash
+pnpm typecheck          # strict TypeScript across the workspace
+pnpm lint               # Biome check (format, lint and assist)
+pnpm lint:fix           # apply safe Biome fixes
+pnpm test               # unit + PostgreSQL integration tests
+pnpm test:e2e           # Playwright browser workflow
+pnpm build              # server bundles, web SPA, CLI
+pnpm verify             # typecheck + lint + tests + build
+pnpm verify:full        # verify + browser workflows
+pnpm audit              # production dependency audit
+```
+
+Repository standards are documented in [`CONTRIBUTING.md`](CONTRIBUTING.md) and
+[`docs/07-engineering/code-quality.md`](docs/07-engineering/code-quality.md). The integration and E2E
+suites create isolated databases (`datum_test`, `datum_e2e`) on the development PostgreSQL instance.
+They never touch `datum`.
+
+## Production deployment
+
+`compose.yaml` runs PostgreSQL 18 and the Datum image, applies migrations at startup, and binds the
+app to loopback only. Tagged releases are published to `ghcr.io/mmrzaf/datum`.
+
+```bash
+cp .env.example .env
+# Required changes in .env:
+#   DATUM_VERSION=1.0.0
+#   POSTGRES_PASSWORD=<long, URL-safe password>
+#   APP_ORIGIN=https://datum.example.org   (or http://127.0.0.1:3000 for local use)
+#   COOKIE_SECURE=true                     (when served over TLS)
+docker compose pull
+docker compose up -d
+docker compose ps
+curl http://127.0.0.1:3000/healthz
+```
+
+To build the image from source instead of pulling it:
+
+```bash
+docker compose -f compose.yaml -f compose.build.yaml up -d --build
+```
+
+For an offline installation, download the image archive and checksum from the matching GitHub
+release, verify the archive, load it, then start compose:
+
+```bash
+sha256sum -c datum-1.0.0-image.tar.gz.sha256
+docker load < datum-1.0.0-image.tar.gz
+docker compose up -d
+```
+
+`DATUM_VERSION` pins the deployed release; do not deploy `latest`. Open `APP_ORIGIN`, create the
+owner, and keep the `.env` file private. The PostgreSQL and application data live in the named
+volumes `datum_pgdata` and `datum_artifacts`. PostgreSQL is not published to the host.
+
+For remote access, put an authenticated TLS reverse proxy in front of `127.0.0.1:3000` and set
+`APP_ORIGIN`/`COOKIE_SECURE` to match. Do not expose the database or the model endpoint.
+
+The complete schema is created by the single `001_initial` migration. Fresh installations need no
+baseline step; `pnpm migrate` applies the schema and seeds the core ontology.
+
+### Model endpoint
+
+Datum works fully without AI. To enable interpretation and Ask, point it at an OpenAI-compatible
+endpoint (Ollama, llama.cpp server, LM Studio, vLLM, or another compatible service):
+
+```dotenv
+DATUM_AI_PROVIDER=openai
+DATUM_AI_BASE_URL=http://127.0.0.1:11434/v1
+DATUM_AI_MODEL=qwen3:8b
+DATUM_EMBEDDING_MODEL=nomic-embed-text   # optional; enables semantic search
+```
+
+When Datum runs in Docker and the model runs on the host, use
+`DATUM_AI_BASE_URL=http://host.docker.internal:11434/v1`. The compose file maps
+`host.docker.internal` to the host gateway on Linux.
+
+Interpretation runs in the background after a successful capture when a model is configured; it never
+blocks the save. Ask is a bounded, read-only tool loop: the model can search and query canonical
+records, but cannot write, approve ontology changes or execute arbitrary SQL/HTTP. `DATUM_AI_BASE_URL`
+is explicit: a non-loopback URL means captured text is sent to that address. The status surface reports
+the endpoint as loopback, network or unverified; it never assumes a remote endpoint is private.
+There is no automatic cloud fallback. Keep `.env` private; it is ignored by Git and Docker builds.
+
+`pnpm eval:model` runs a synthetic extraction evaluation against the configured endpoint and a
+disposable `DATABASE_URL_TEST`; it never reads your records. The release report records the result.
+
+## CLI
+
+The CLI is a thin SDK client and authenticates with a read or propose API token created in
+**Settings → API tokens**. Tokens cannot approve changes, delete data or directly edit claims.
+
+```bash
+pnpm build:cli
+export DATUM_URL=http://127.0.0.1:3000
+export DATUM_TOKEN=datum_...
+
+node apps/cli/dist/main.js status
+node apps/cli/dist/main.js capture "Met Daniel; he works on embedded systems."
+node apps/cli/dist/main.js search "embedded systems"
+node apps/cli/dist/main.js inspect <object-id>
+node apps/cli/dist/main.js query '{"version":1,"patterns":[...],"select":[...]}'
+node apps/cli/dist/main.js ask "Who do I know who works on embedded systems?"
+node apps/cli/dist/main.js export ./datum-export.zip
+node apps/cli/dist/main.js mcp        # read-only MCP server on stdio
+```
+
+`capture --file <path>` reads text from a file; `--no-interpret` stores without model
+interpretation.
+
+## Backup and restore
+
+Two workflows are supported.
+
+**Host-run application** (the default scripts use `DATABASE_URL` from `.env`; backups default to
+`$HOME/backups/datum`, outside the source tree):
+
+```bash
+scripts/backup.sh
+# writes $HOME/backups/datum/datum-<UTC timestamp>/ with datum.dump, artifacts.tar.gz,
+# manifest.txt and SHA256SUMS
+
+scripts/restore.sh ~/backups/datum/datum-<UTC timestamp>
+# asks for confirmation; restores into DATABASE_URL and ARTIFACT_ROOT
+
+# Isolated restore rehearsal into another database and artifact directory:
+scripts/restore.sh ~/backups/datum/datum-<UTC timestamp> \
+  postgres://datum:password@127.0.0.1:55432/datum_restore_test \
+  /tmp/datum-restore-artifacts
+```
+
+**Docker Compose application** (run from the directory that holds `compose.yaml`; same backup
+layout, checksums and manifest):
+
+```bash
+scripts/backup.sh --compose
+scripts/restore.sh ~/backups/datum/datum-<UTC timestamp> --compose
+# stops the app, restores the database and artifact volume, starts the app again
+```
+
+Always rehearse a restore into an isolated instance. A backup that has never been restored is
+unproven. Both modes were rehearsed end to end: a populated stack (captures, an attachment, model
+interpretations) was backed up, destroyed together with its volumes, restored, and compared
+table by table and byte by byte.
+
+Portable export is separate from physical backup: **Settings → Export** (or the CLI) produces a
+versioned ZIP of canonical records, definitions, sources and evidence, and can replace the current
+contents on import after explicit confirmation.
+
+`pnpm package:source` creates a source-only archive and refuses to include `.env`, databases,
+backups, uploaded artifacts, build output or test output.
+
+## Configuration
+
+All settings are validated at startup; invalid configuration stops the process with a specific
+message. The complete list is in `.env.example`.
+
+| Variable                                                                  | Purpose                                                                          |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                                            | PostgreSQL connection string. Required.                                          |
+| `APP_ORIGIN`                                                              | Public origin for cookies, CSRF origin checks and links.                         |
+| `HOST`, `PORT`                                                            | Listen address (default `127.0.0.1:3000`).                                       |
+| `DATUM_TIMEZONE`, `DATUM_LOCALE`, `DATUM_CURRENCY`                        | First-run owner defaults.                                                        |
+| `ARTIFACT_ROOT`                                                           | Private directory for uploaded files.                                            |
+| `DATUM_AI_*`, `DATUM_EMBEDDING_MODEL`                                     | Optional OpenAI-compatible model endpoint.                                       |
+| `DATUM_QUERY_TIMEOUT_MS`, `DATUM_QUERY_MAX_ROWS`, `DATUM_GRAPH_MAX_NODES` | Query and graph budgets.                                                         |
+| `DATUM_MAX_REQUEST_BYTES`                                                 | JSON request limit; uploads have a separate multipart limit.                     |
+| `COOKIE_SECURE`                                                           | Force `Secure` session cookies; defaults to on for HTTPS origins.                |
+| `AUTO_MIGRATE`                                                            | Apply pending migrations at startup; compose uses explicit `migrate.js` instead. |
+| `LOG_LEVEL`                                                               | Pino log level.                                                                  |
+
+First-run setup creates one owner account and one owner entity. Datum is intentionally single-owner;
+there are no shared workspaces, invitations or per-record ACLs.
+
+## Security model
+
+- The browser session is an HttpOnly, SameSite=Strict cookie. Unsafe requests require a matching
+  `Origin`. Login is rate-limited.
+- API tokens are stored as SHA-256 hashes, scoped to `read` and/or `propose`, and can be revoked.
+  Password changes revoke every other session and all tokens.
+- All SQL is parameterized through Kysely or `sql` templates. The query compiler exposes no raw SQL
+  from clients.
+- Uploads are limited and content-addressed; downloads are authenticated, marked `no-store`, and
+  path-checked inside `ARTIFACT_ROOT`.
+- The app binds to loopback by default. The compose file has no database port publication.
+- Settings reports whether the configured model endpoint is loopback, a network address or
+  unverified. A non-loopback endpoint receives captured text; Datum does not call it private.
+- Browser drafts expire after two weeks and are erased on sign-out. Saved sources remain canonical.
+- The read-only MCP server uses a normal read-scoped token and exposes no write, proposal or deletion
+  tool.
+- There is no telemetry. Logs stay on the host; secrets are not logged.
+
+## Project layout
+
+```text
+apps/
+  server/        Fastify composition root, auth, routes, export/import, jobs
+  web/           React SPA (TanStack Router/Query, Tailwind, d3-force graph)
+  cli/           bundled SDK client and read-only MCP server
+packages/
+  contracts/     Zod schemas, DTOs, IDs, temporal and query AST types
+  kernel/        pure semantics: decimals, units, ontology rules, conflicts, evidence
+  ontology/      the 73-definition core vocabulary and seed validation
+  database/      Kysely schema types, migrations, catalog loading, settings
+  query/         semantic query compiler, search, graph, timelines, projections
+  application/   capture, commands, identity, deletion, finance, commitments, detail views
+  intelligence/  provider adapter, extraction/review/integration, embeddings, Ask loop
+  sdk/           typed HTTP client used by the CLI and browser
+tests/
+  unit/          pure invariants and property-based tests
+  integration/   real PostgreSQL scenarios, API, import/export, embeddings
+  e2e/           Playwright browser workflows
+docs/            product/architecture handbook and decision register
+```
+
+Key implementation documents:
+
+- [`docs/README.md`](docs/README.md) — handbook index and implementation status
+- [`docs/01-architecture/system.md`](docs/01-architecture/system.md) — boundaries and data flow
+- [`docs/03-data/postgresql.md`](docs/03-data/postgresql.md) — physical model
+- [`docs/04-query/query-contract.md`](docs/04-query/query-contract.md) — query AST
+- [`docs/07-engineering/operations.md`](docs/07-engineering/operations.md) — deployment and recovery
+- [`docs/09-decisions/decisions.md`](docs/09-decisions/decisions.md) — what was decided and why
+- [`docs/08-delivery/release-report.md`](docs/08-delivery/release-report.md) — what shipped, defects
+  corrected, verification evidence and remaining limits
+
+## Verification
+
+The repository was verified with:
+
+- strict TypeScript typecheck across all packages, apps and tests;
+- Biome lint/format;
+- 156 unit and PostgreSQL integration tests, including durable job retry/cancel/recovery, temporal
+  corrections, evidence lineage, aggregate multiplicity, finance arithmetic, merge/unmerge/split,
+  relation revisions, deletion cascades, idempotency, archive tampering, embedding ranking, narrative
+  segmentation, contextual identity reuse, interrupted foundation reading, owner-intention projections,
+  whole-word label grounding, brief/resurfacing, calendar rendering, provenance and dossiers;
+- 27 Playwright workflows covering setup, fire-and-forget capture, attachments, contextual capture,
+  inline clarification, automatic integration, interpretation failure and retry, automatic long-capture
+  routing, a long narrative through Foundation, unified search and inspector, graph, timeline, manual
+  entity/relation creation, payment recording, task completion, saved perspectives, vocabulary
+  create/revise, read-only conversation, token issuance, the daily brief, a dossier and provenance
+  walk, a calendar feed link, phone layout, accessible navigation, a transient session failure,
+  serious/critical axe checks and sign-out;
+- production Docker build and container startup, migration, first-run setup and static asset serving;
+- backup → restore into an isolated database and artifact directory, with checksum verification and
+  pre-restore archive validation;
+- CLI capture/search/query against the running API using a scoped token.
+
+## Known limits
+
+- Single owner, single deployment. No multi-tenant access control.
+- Semantic search uses an exact cosine scan computed in PostgreSQL over `real[]` vectors; there is no
+  approximate-nearest-neighbour index. This is appropriate for a personal corpus, not for millions
+  of embeddings. Vectors are not sent to the application for every query.
+- AI features require an external OpenAI-compatible model process; Datum does not bundle weights.
+  Extraction quality depends on that model. Deterministic validation still gates integration.
+- Foundation reading is bounded by a configurable maximum section count. A narrative above it is
+  preserved and must be split into related narratives. Completed sections survive cancellation, model
+  failure and restart; the durable job resumes automatically, and re-reading is review-only.
+- Live extraction quality depends on the configured model. `pnpm eval:model` measures a synthetic
+  corpus; the release report records the result actually obtained. The original source, section
+  boundaries, evidence and safe-subset policy are verified independently.
+- Explicit background work is durable in PostgreSQL. Search indexing is refreshed immediately after a
+  committed write; a failed refresh marks the derived index dirty and Settings can rebuild it.
+- Attachments are stored as files under `ARTIFACT_ROOT` and rely on host disk permissions/encryption
+  for at-rest confidentiality.
+- The direct relation editor handles one participant per role. Relations with multi-valued roles are
+  revised through the SDK/API so every participant is preserved explicitly; the UI states this.
+- Saved views store a fixed semantic AST. Typed saved-view parameters and in-screen continuation are
+  not exposed; API/SDK query cursors remain available.
+- The Brief and resurfacing list are deterministic heuristics over existing summaries, not an
+  importance model. Opening a source records local reading state only; it is not exported and does
+  not change canonical knowledge.
+- The calendar feed is read-only and has no attendee or write-back integration. Its URL is a
+  calendar-only credential and should be treated as a secret; rotate or revoke it in Settings.
+- The UI is tested in Chromium at desktop and responsive widths, with automated axe checks for
+  serious/critical WCAG A/AA issues and keyboard focus handling. A full screen-reader certification
+  and cross-browser matrix are not claimed.
+- MCP is read-only and stdio-only. The HTTP API, typed SDK, CLI and MCP share the same capabilities;
+  there is no write or proposal tool over MCP.
+
+## License
+
+Private project. No license has been granted for redistribution. The package manifests are marked
+`UNLICENSED`.

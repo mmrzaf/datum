@@ -1,13 +1,15 @@
 {
   "name": "datum",
-  "private": true,
   "version": "1.0.0",
+  "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "packageManager": "pnpm@12.18.0",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
+    "prepare": "bash scripts/setup-hooks.sh",
     "dev": "node scripts/dev.mjs",
     "dev:server": "tsx watch --clear-screen=false apps/server/src/main.ts",
     "dev:web": "vite --config apps/web/vite.config.ts",
@@ -19,7 +21,9 @@
     "seed": "tsx apps/server/src/cli/seed.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "biome check .",
-    "format": "biome check --write .",
+    "lint:fix": "biome check --write .",
+    "format": "biome format --write .",
+    "format:check": "biome format .",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:unit": "vitest run tests/unit",
@@ -30,7 +34,10 @@
     "db:reset": "docker compose -f compose.dev.yaml down -v && docker compose -f compose.dev.yaml up -d --wait",
     "build:cli": "pnpm --filter @datum/cli run build",
     "package:source": "bash scripts/package-source.sh",
-    "eval:model": "tsx scripts/evaluate-model.ts"
+    "eval:model": "tsx scripts/evaluate-model.ts",
+    "audit": "pnpm audit --prod",
+    "verify": "pnpm typecheck && pnpm lint && pnpm test && pnpm build",
+    "verify:full": "pnpm verify && pnpm test:e2e"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.10.2",

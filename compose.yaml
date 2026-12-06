@@ -1,0 +1,60 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: datum
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: datum
+    volumes:
+      - datum_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U datum -d datum"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    security_opt:
+      - no-new-privileges:true
+
+  datum:
+    image: ${DATUM_IMAGE:-ghcr.io/mmrzaf/datum}:${DATUM_VERSION:?set DATUM_VERSION in .env}
+    restart: unless-stopped
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+      WEB_DIST: /app/web
+      APP_VERSION: ${DATUM_VERSION:?set DATUM_VERSION in .env}
+      DATABASE_URL: postgres://datum:${POSTGRES_PASSWORD}@postgres:5432/datum
+      ARTIFACT_ROOT: /app/data/artifacts
+      AUTO_MIGRATE: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - datum_artifacts:/app/data/artifacts
+    command: ["sh", "-c", "node dist/migrate.js && exec node dist/server.js"]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  datum_pgdata:
+  datum_artifacts:

@@ -1,0 +1,17 @@
+{
+  "name": "@datum/query",
+  "version": "1.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "types": "./src/index.ts",
+  "dependencies": {
+    "@datum/contracts": "workspace:*",
+    "@datum/database": "workspace:*",
+    "@datum/kernel": "workspace:*",
+    "zod": "4.6.7"
+  }
+}
