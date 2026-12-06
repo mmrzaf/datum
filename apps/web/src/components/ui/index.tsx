@@ -204,7 +204,7 @@ export function EmptyState({
       className={cn('flex flex-col items-center justify-center px-6 py-14 text-center', className)}
     >
       {icon ? <div className="mb-3 text-faint">{icon}</div> : null}
-      <h3 className="display text-[19px] text-ink">{title}</h3>
+      <h2 className="display text-[19px] text-ink">{title}</h2>
       {description ? (
         <p className="mt-1.5 max-w-sm text-[13px] leading-relaxed text-muted">{description}</p>
       ) : null}
@@ -425,13 +425,16 @@ export function SelectTrigger({
   children,
   className,
   ariaLabel,
+  id,
 }: {
   children: React.ReactNode
   className?: string
   ariaLabel?: string
+  id?: string
 }): React.ReactElement {
   return (
     <SelectPrimitive.Trigger
+      id={id}
       aria-label={ariaLabel}
       className={cn(
         'flex h-9 w-full items-center justify-between gap-2 rounded-md border border-line bg-panel-raised px-3 text-[13.5px] text-ink transition-colors hover:border-line-strong focus:border-brass focus:outline-none focus:ring-2 focus:ring-brass/15 data-[placeholder]:text-faint',
@@ -560,7 +563,7 @@ export function Segmented<T extends string>({
             'rounded-[5px] px-2.5 py-1 text-[12px] font-medium transition-colors',
             value === option.value
               ? 'bg-panel-raised text-ink shadow-sm'
-              : 'text-muted hover:text-ink',
+              : 'text-ink-soft hover:text-ink',
           )}
         >
           {option.label}

@@ -536,9 +536,9 @@ export function SettingsPage(): React.ReactElement {
                 />
               </div>
               <div>
-                <Label>Timezone</Label>
+                <Label htmlFor="settings-timezone">Timezone</Label>
                 <Select value={timezone} onValueChange={setTimezone}>
-                  <SelectTrigger ariaLabel="Timezone">
+                  <SelectTrigger id="settings-timezone" ariaLabel="Timezone">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -551,9 +551,9 @@ export function SettingsPage(): React.ReactElement {
                 </Select>
               </div>
               <div>
-                <Label>Locale</Label>
+                <Label htmlFor="settings-locale">Locale</Label>
                 <Select value={locale} onValueChange={setLocale}>
-                  <SelectTrigger ariaLabel="Locale">
+                  <SelectTrigger id="settings-locale" ariaLabel="Locale">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -563,6 +563,10 @@ export function SettingsPage(): React.ReactElement {
                     <SelectItem value="es">Español</SelectItem>
                   </SelectContent>
                 </Select>
+                <FieldHint>
+                  How you write dates and numbers. Datum reads your captures with it; the interface
+                  stays in English.
+                </FieldHint>
               </div>
               <div>
                 <Label>Base currency</Label>
