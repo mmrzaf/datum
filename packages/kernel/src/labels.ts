@@ -12,6 +12,11 @@ export function normalizeLabel(label: string): string {
     .trim()
 }
 
+/**
+ * A looser form for comparing two pieces of text in memory (accents and punctuation dropped).
+ * Never use it against the stored `normalized` alias column, which keeps accents: query that
+ * with `normalizeLabel`.
+ */
 export function foldLabel(label: string): string {
   return normalizeLabel(label)
     .normalize('NFD')
