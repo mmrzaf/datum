@@ -532,8 +532,15 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
       prefix: '/',
       wildcard: false,
       index: false,
-      cacheControl: true,
-      maxAge: config.nodeEnv === 'production' ? '1h' : 0,
+      cacheControl: false,
+      setHeaders: (reply, filePath) => {
+        const relative = path.relative(webDist, filePath)
+        const immutable = relative.startsWith(`assets${path.sep}`)
+        reply.header(
+          'cache-control',
+          immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+        )
+      },
     })
   }
   app.setNotFoundHandler((request, reply) => {
