@@ -1,8 +1,25 @@
 # Release report
 
-**Current release:** Datum 1.2.3. The sections below the 1.2.3 summary describe 1.2.2, 1.2.1, 1.2.0,
-1.1.1, 1.1.0 and 1.0.0 and are kept as the record of those releases; surface names in the 1.0.0 record
-(Desk, Perspectives, Decisions) are the 1.0.0 names.
+**Current release:** Datum 1.2.4. The sections below the 1.2.4 summary describe 1.2.3, 1.2.2, 1.2.1,
+1.2.0, 1.1.1, 1.1.0 and 1.0.0 and are kept as the record of those releases; surface names in the 1.0.0
+record (Desk, Perspectives, Decisions) are the 1.0.0 names.
+
+## 1.2.4
+
+**An owned organization is still an organization.** `core.ownership` now accepts `core.organization`
+in the owned party role, alongside `core.asset`. A factory or company can be owned without also being
+typed as an asset or a project.
+
+The production factory entity was retyped to `core.organization` only. The `core.project` and
+`core.asset` classifications were retracted, not deleted; the existing ownership relation was revised
+under the new definition and remains current. The object reports one type and nine connections.
+
+| Check (1.2.4 working tree)    | Result                                                         |
+| ----------------------------- | -------------------------------------------------------------- |
+| `pnpm typecheck`, `pnpm lint` | Passed.                                                        |
+| `pnpm test`                   | **220 passed** in 34 files.                                    |
+| `pnpm build`                  | Web, server and CLI passed.                                    |
+| Production object             | `typeKeys: ["core.organization"]`; ownership relation present. |
 
 ## 1.2.3
 
@@ -41,13 +58,13 @@ closes, and caps the whole correction at five minutes. A timeout reports that no
 owner, including temporary entities. “Remove invalid items” therefore catches the
 `core.assessment` case that previously reached approval.
 
-| Check (1.2.2 working tree)    | Result                                                                     |
-| ----------------------------- | -------------------------------------------------------------------------- |
-| `pnpm typecheck`, `pnpm lint` | Passed.                                                                    |
-| `pnpm test`                   | **219 passed** in 34 files.                                                |
-| `pnpm test:e2e`               | **27 passed**, including the phone-sized review check.                     |
-| `pnpm build`                  | Web, server and CLI passed.                                                |
-| Production cleanup            | Two stale Azin Forge proposals rejected; orphan assessment entity deleted. |
+| Check (1.2.2 working tree)    | Result                                                                    |
+| ----------------------------- | ------------------------------------------------------------------------- |
+| `pnpm typecheck`, `pnpm lint` | Passed.                                                                   |
+| `pnpm test`                   | **219 passed** in 34 files.                                               |
+| `pnpm test:e2e`               | **27 passed**, including the phone-sized review check.                    |
+| `pnpm build`                  | Web, server and CLI passed.                                               |
+| Production cleanup            | Two stale follow-up proposals rejected; orphan assessment entity deleted. |
 
 ## 1.2.1
 

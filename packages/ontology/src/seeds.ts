@@ -602,10 +602,14 @@ const relationTypes: DefinitionSeed[] = [
   defineRelationType({
     key: 'core.ownership',
     label: 'Ownership',
-    description: 'An agent owns or holds an asset.',
+    description: 'An agent owns or holds an asset, including a company or factory.',
     roles: {
       owner: { label: 'Owner', accepts: ['core.agent'], cardinality: 'one' },
-      asset: { label: 'Asset', accepts: ['core.asset'], cardinality: 'one' },
+      asset: {
+        label: 'Asset',
+        accepts: ['core.asset', 'core.organization'],
+        cardinality: 'one',
+      },
     },
     temporal: true,
   }),
