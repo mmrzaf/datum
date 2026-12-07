@@ -32,19 +32,19 @@ async function idsByLabel(labels: string[]): Promise<Map<string, string>> {
 }
 
 function repeatedExtraction(employeeId: string, employerId: string): ExtractionResult {
-  const quote = 'Saman works at Azin Forge.'
+  const quote = 'Sam works at Acme Factory.'
   return {
     summary: quote,
     entities: [
       {
-        tempId: 'saman',
+        tempId: 'worker',
         label: 'Repeat Person',
         types: ['core.person'],
         existingId: employeeId,
         confidence: 0.9,
       },
       {
-        tempId: 'azin',
+        tempId: 'factory',
         label: 'Repeat Employer',
         types: ['core.organization'],
         existingId: employerId,
@@ -102,7 +102,7 @@ async function pendingProposal(sourceRevisionId: string, extraction: ExtractionR
 describe('repeated captures', () => {
   it('does not save the same relation or claim twice', async () => {
     const captured = await captureSource(world.context, {
-      text: 'Saman works at Azin Forge.',
+      text: 'Sam works at Acme Factory.',
       sourceKind: 'capture',
       interpret: false,
       idempotencyKey: 'repeat-capture-source',
