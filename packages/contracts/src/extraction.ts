@@ -161,6 +161,18 @@ export function isBlockingDiagnostic(code: string): boolean {
   )
 }
 
+/** Quality notes about the shape of the graph; they never block a clear capture. */
+const ADVISORY_DIAGNOSTICS = new Set([
+  'MISSING_CONNECTION',
+  'UNLINKED_MENTION',
+  'GENERIC_RELATION',
+  'DUPLICATE_RELATION',
+])
+
+export function isAdvisoryDiagnostic(code: string): boolean {
+  return ADVISORY_DIAGNOSTICS.has(code)
+}
+
 export interface ExtractionReview {
   requiresReview: boolean
   reasons: string[]

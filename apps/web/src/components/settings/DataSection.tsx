@@ -1,4 +1,4 @@
-import { Download, Upload } from 'lucide-react'
+import { Download, Link2, Upload } from 'lucide-react'
 import * as React from 'react'
 import { toast } from 'sonner'
 import { api, queryClient } from '../../lib/api'
@@ -8,6 +8,7 @@ import { FoundationImportSection } from './FoundationImportSection'
 export function DataSection(): React.ReactElement {
   const [exporting, setExporting] = React.useState(false)
   const [importing, setImporting] = React.useState(false)
+  const [deduping, setDeduping] = React.useState(false)
   const [importPreview, setImportPreview] = React.useState<unknown>(null)
   const [importFile, setImportFile] = React.useState<File | null>(null)
   const [importConfirm, setImportConfirm] = React.useState('')
@@ -62,9 +63,49 @@ export function DataSection(): React.ReactElement {
     }
   }
 
+  const dedupeRelations = async () => {
+    setDeduping(true)
+    try {
+      const report = await api.dedupeRelations()
+      toast.success(
+        report.mergedRelations
+          ? `Merged ${report.mergedRelations} duplicate connection${report.mergedRelations === 1 ? '' : 's'}`
+          : 'No duplicate connections found',
+        {
+          description: report.skippedGroups
+            ? `${report.skippedGroups} group${report.skippedGroups === 1 ? '' : 's'} skipped because they carry properties.`
+            : undefined,
+        },
+      )
+      void queryClient.invalidateQueries()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error))
+    } finally {
+      setDeduping(false)
+    }
+  }
+
   return (
     <>
       <section className="surface p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-ink">Connections</h2>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={deduping}
+            onClick={() => void dedupeRelations()}
+          >
+            {deduping ? <Spinner className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
+            Clean duplicates
+          </Button>
+        </div>
+        <p className="mt-2 max-w-2xl text-sm text-muted">
+          Duplicate links with the same type, participants and validity are merged into one
+          survivor. Their evidence is kept and the extra links are retracted, not deleted.
+        </p>
+      </section>
+      <section className="surface mt-6 p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold text-ink">Export and import</h2>
           <div className="flex gap-2">

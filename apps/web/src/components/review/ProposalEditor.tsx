@@ -109,6 +109,37 @@ export function ProposalEditor({
     })
   }
 
+  const roleDefaults = (type: string): ExtractedRelation['roles'] => {
+    const definition = relationTypes.find((item) => item.key === type)
+    return Object.fromEntries(
+      (definition?.roles ?? []).map((role) => [role.key, { kind: 'me' as const }]),
+    )
+  }
+
+  const updateRelationType = (index: number, type: string) => {
+    updateRelation(index, { type, roles: roleDefaults(type) })
+  }
+
+  const addRelation = () => {
+    const definition = relationTypes[0]
+    if (!definition) return
+    setDraft({
+      ...draft,
+      relations: [
+        ...draft.relations,
+        {
+          type: definition.key,
+          roles: roleDefaults(definition.key),
+          properties: [],
+          basis: 'stated',
+          modality: 'actual',
+          polarity: 'positive',
+          evidence: [],
+        },
+      ],
+    })
+  }
+
   const updateRelationRole = (index: number, role: string, ref: ExtractionRef) => {
     setDraft({
       ...draft,
@@ -184,88 +215,105 @@ export function ProposalEditor({
         </div>
       </section>
 
-      {draft.relations.length ? (
-        <section>
+      <section>
+        <div className="flex items-center justify-between gap-2">
           <div className="section-title mb-2">Relations</div>
-          <div className="space-y-2">
-            {draft.relations.map((relation, index) => (
-              <div key={relationKeys[index]} className="space-y-2 rounded border border-line p-2.5">
-                <div className="flex items-center gap-2">
-                  <div className="min-w-0 flex-1">
-                    <Select
-                      value={relation.type}
-                      onValueChange={(type) => updateRelation(index, { type })}
-                    >
-                      <SelectTrigger ariaLabel={`Relation ${index + 1} type`}>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {!relationTypes.some((definition) => definition.key === relation.type) ? (
-                          <SelectItem value={relation.type}>{relation.type} (unknown)</SelectItem>
-                        ) : null}
-                        {relationTypes.map((definition) => (
-                          <SelectItem key={definition.key} value={definition.key}>
-                            {definition.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-danger"
-                    aria-label={`Remove relation ${relation.type}`}
-                    onClick={() =>
-                      setDraft({
-                        ...draft,
-                        relations: draft.relations.filter((_, item) => item !== index),
-                      })
-                    }
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={addRelation}
+            disabled={!relationTypes.length}
+          >
+            Add relation
+          </Button>
+        </div>
+        {!draft.relations.length ? (
+          <FieldHint>
+            No connections yet. Add one if the source states how these things are related.
+          </FieldHint>
+        ) : null}
+        <div className="space-y-2">
+          {draft.relations.map((relation, index) => (
+            <div key={relationKeys[index]} className="space-y-2 rounded border border-line p-2.5">
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <Select
+                    value={relation.type}
+                    onValueChange={(type) => updateRelationType(index, type)}
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
+                    <SelectTrigger ariaLabel={`Relation ${index + 1} type`}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {!relationTypes.some((definition) => definition.key === relation.type) ? (
+                        <SelectItem value={relation.type}>{relation.type} (unknown)</SelectItem>
+                      ) : null}
+                      {relationTypes.map((definition) => (
+                        <SelectItem key={definition.key} value={definition.key}>
+                          {definition.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
-                <div className="space-y-1.5">
-                  {Object.entries(relation.roles).map(([role, target]) => (
-                    <div key={role} className="flex items-center gap-2">
-                      <span className="w-24 shrink-0 font-mono text-xs text-faint">{role}</span>
-                      {'value' in target ? (
-                        <span className="text-sm text-ink-soft">
-                          {valueLabel(target.value, labels)}
-                        </span>
-                      ) : (
-                        <RefSelect
-                          value={target}
-                          labels={labels}
-                          entityIds={tempIds}
-                          ariaLabel={`${relation.type} ${role}`}
-                          onChange={(ref) => updateRelationRole(index, role, ref)}
-                        />
-                      )}
-                    </div>
-                  ))}
-                </div>
-                {relation.evidence.length ? (
-                  <EvidenceEditor
-                    evidence={relation.evidence}
-                    onRemove={(evidenceIndex) =>
-                      updateRelation(index, {
-                        evidence: relation.evidence.filter((_, item) => item !== evidenceIndex),
-                      })
-                    }
-                  />
-                ) : (
-                  <FieldHint>
-                    No evidence quote. The relation can still be approved, but it will be marked as
-                    unsupported.
-                  </FieldHint>
-                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-danger"
+                  aria-label={`Remove relation ${relation.type}`}
+                  onClick={() =>
+                    setDraft({
+                      ...draft,
+                      relations: draft.relations.filter((_, item) => item !== index),
+                    })
+                  }
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
               </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
+              <div className="space-y-1.5">
+                {Object.entries(relation.roles).map(([role, target]) => (
+                  <div key={role} className="flex items-center gap-2">
+                    <span className="w-24 shrink-0 font-mono text-xs text-faint">{role}</span>
+                    {'value' in target ? (
+                      <span className="text-sm text-ink-soft">
+                        {valueLabel(target.value, labels)}
+                      </span>
+                    ) : (
+                      <RefSelect
+                        value={target}
+                        labels={labels}
+                        entityIds={tempIds}
+                        ariaLabel={`${relation.type} ${role}`}
+                        onChange={(ref) => updateRelationRole(index, role, ref)}
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+              {relation.evidence.length ? (
+                <EvidenceEditor
+                  evidence={relation.evidence}
+                  onRemove={(evidenceIndex) =>
+                    updateRelation(index, {
+                      evidence: relation.evidence.filter((_, item) => item !== evidenceIndex),
+                    })
+                  }
+                />
+              ) : (
+                <FieldHint>
+                  No evidence quote. The relation can still be approved, but it will be marked as
+                  unsupported.
+                </FieldHint>
+              )}
+            </div>
+          ))}
+        </div>
+        <FieldHint>
+          Add a relation only when the source states the connection. Choose the type, then set each
+          role to the right person or thing.
+        </FieldHint>
+      </section>
 
       {draft.claims.length ? (
         <section>

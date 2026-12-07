@@ -32,6 +32,7 @@ import {
 } from './foundation-store'
 import { integrateExtraction } from './integrate'
 import { type AiProvider, AiProviderError, type ChatMessage } from './provider'
+import { auditRelations } from './relation-audit'
 import { hasReviewableContent, remapReviewExtraction, splitSafeExtraction } from './split'
 
 export async function saveBrief(
@@ -724,13 +725,21 @@ export async function processSegment(
       extractionContext,
       roster: settings.roster,
     })
+    const firstPass = await extractSegment(
+      provider,
+      system,
+      foundationSegmentUserPrompt(segmentText),
+      signal,
+    )
+    const audited = await auditRelations(context, provider, {
+      sourceText: segmentText,
+      extraction: firstPass,
+      extractionContext,
+      signal,
+    })
     const extraction = await prepareFoundationProposal(
       context,
-      withEvidenceSpans(
-        await extractSegment(provider, system, foundationSegmentUserPrompt(segmentText), signal),
-        segmentText,
-        segment.start_offset,
-      ),
+      withEvidenceSpans(audited, segmentText, segment.start_offset),
       {
         runId: run.id,
         sourceRevisionId: run.source_revision_id,

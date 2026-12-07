@@ -98,6 +98,12 @@ export interface DefinitionSummaryView {
   revision: number
   aliases: string[]
   parents: string[]
+  roles?: Array<{
+    key: string
+    label: string
+    accepts: string[]
+    cardinality: string
+  }>
   usedBy: number
   updatedAt: string
 }

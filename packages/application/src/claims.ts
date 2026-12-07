@@ -22,6 +22,16 @@ import {
 } from './assertions'
 import type { ChangeRecorder, Executor } from './changeset'
 import type { ServiceContext } from './context'
+import { reviseAssertion } from './revisions'
+
+const BASIS_RANK: Record<string, number> = {
+  observed: 6,
+  stated: 5,
+  imported: 4,
+  reported: 3,
+  inferred: 2,
+  assumed: 1,
+}
 
 export interface ClaimQualifiers {
   basis?: EpistemicBasis
@@ -223,15 +233,24 @@ export async function recordPropertyClaim(
     value,
   })
   const qualifiers = resolveQualifiers(context, options.qualifiers)
+  const evidence = await prepareEvidence(
+    db,
+    options.qualifiers.evidence ?? [],
+    options.defaultSourceRevisionId,
+  )
   if (options.dedupe) {
     const normalized = normalizeValidity(qualifiers.validity)
-    const duplicate = await sql<{ assertion_id: string; revision_id: string }>`
-      SELECT a.id AS assertion_id, ar.id AS revision_id
+    const duplicate = await sql<{
+      assertion_id: string
+      revision_id: string
+      revision: number
+      status: string
+      basis: string
+    }>`
+      SELECT a.id AS assertion_id, ar.id AS revision_id, ar.revision, ar.status, ar.basis
         FROM assertions a
         JOIN assertion_revisions ar ON ar.assertion_id = a.id AND ar.revision = a.current_revision
        WHERE a.current_proposition_id = ${proposition.propositionId}
-         AND ar.status = ${qualifiers.status}
-         AND ar.modality = ${qualifiers.modality}
          AND ar.polarity = ${qualifiers.polarity}
          AND ar.asserted_by_id IS NOT DISTINCT FROM ${qualifiers.assertedById}::uuid
          AND ar.validity_kind = ${normalized.kind}
@@ -243,9 +262,38 @@ export async function recordPropertyClaim(
     `.execute(db)
     const existing = duplicate.rows[0]
     if (existing) {
+      const nextRank = BASIS_RANK[qualifiers.basis] ?? 0
+      const currentRank = BASIS_RANK[existing.basis] ?? 0
+      const stronger =
+        nextRank > currentRank ||
+        (existing.status !== 'accepted' && qualifiers.status === 'accepted')
+      await reviseAssertion(db, catalog, recorder, {
+        assertionId: existing.assertion_id,
+        expectedRevision: existing.revision,
+        ...(stronger
+          ? {
+              basis: qualifiers.basis,
+              status: qualifiers.status,
+              modality: qualifiers.modality,
+              polarity: qualifiers.polarity,
+              validity: qualifiers.validity,
+            }
+          : {}),
+        evidence: evidence.map((item) => ({
+          sourceRevisionId: item.sourceRevisionId,
+          excerpt: item.excerpt,
+          relation: item.relation,
+          ...(item.start !== null && item.end !== null ? { start: item.start, end: item.end } : {}),
+        })),
+        appendEvidence: true,
+        changesetId: options.changesetId,
+        note: stronger
+          ? 'Merged a stronger statement into the existing claim'
+          : 'Added evidence to the existing claim',
+      })
       recorder.warn(
         'DUPLICATE_CLAIM',
-        `${definition.label} is already saved with the same value; no duplicate was added.`,
+        `${definition.label} is already saved with the same value; its evidence was merged instead of adding a duplicate.`,
       )
       return {
         assertionId: existing.assertion_id,
@@ -254,11 +302,6 @@ export async function recordPropertyClaim(
       }
     }
   }
-  const evidence = await prepareEvidence(
-    db,
-    options.qualifiers.evidence ?? [],
-    options.defaultSourceRevisionId,
-  )
   const result = await recordAssertion(db, {
     propositionId: proposition.propositionId,
     qualifiers,

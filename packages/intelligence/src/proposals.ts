@@ -13,6 +13,7 @@ import {
 } from '@datum/contracts'
 import { loadCatalog } from '@datum/database'
 import { formatValue } from '@datum/kernel'
+import { refreshSearchDocuments } from '@datum/query'
 import { sql } from 'kysely'
 import { reviseExtraction } from './extraction'
 import { reviewExtraction } from './extraction-review'
@@ -574,6 +575,9 @@ export async function approveProposal(
   })
   if (row.ingestion_run_id) {
     await refreshFoundationRunStats(context, row.ingestion_run_id).catch(() => undefined)
+    // The run creates most identities before the consolidated review exists; a
+    // full refresh makes every one of them discoverable, not only the final batch.
+    await refreshSearchDocuments(context.db).catch(() => undefined)
   }
   return {
     changesetId: integrated.changesetId,

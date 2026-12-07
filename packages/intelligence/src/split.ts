@@ -7,6 +7,7 @@ import type {
   ExtractionResult,
   ExtractionValue,
 } from '@datum/contracts'
+import { isAdvisoryDiagnostic } from '@datum/contracts'
 
 export interface SafeSplit {
   safe: ExtractionResult
@@ -35,7 +36,9 @@ export function isRecordableStatement(item: {
 
 function diagnosticItems(diagnostics: readonly ExtractionDiagnostic[]): Set<string> {
   const items = new Set<string>()
-  for (const diagnostic of diagnostics) if (diagnostic.item) items.add(diagnostic.item)
+  for (const diagnostic of diagnostics) {
+    if (diagnostic.item && !isAdvisoryDiagnostic(diagnostic.code)) items.add(diagnostic.item)
+  }
   return items
 }
 

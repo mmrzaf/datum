@@ -291,7 +291,11 @@ function fakeProvider(options: { failOn?: number } = {}): FakeProvider {
     async chat(request) {
       const user =
         [...request.messages].reverse().find((message) => message.role === 'user')?.content ?? ''
+      const system = request.messages.find((message) => message.role === 'system')?.content ?? ''
       provider.prompts.push(user)
+      if (system.includes('relation auditor')) {
+        return { content: JSON.stringify(empty()), toolCalls: [] }
+      }
       if (user.includes('cross-section JSON extraction object')) {
         const synthesis = empty()
         synthesis.summary = 'Connected Mira with Project Atlas across sections.'
@@ -736,6 +740,11 @@ describe('foundation narrative ingestion', () => {
     )
     expect(approved.stats.review.claims).toBe(0)
     expect(approved.stats.review.relations).toBe(0)
+    const indexed = await sql<{ entities: string; documents: string }>`
+      SELECT (SELECT count(*)::text FROM entities) AS entities,
+             (SELECT count(*)::text FROM search_documents WHERE kind = 'entity') AS documents
+    `.execute(handle.db)
+    expect(indexed.rows[0]?.documents).toBe(indexed.rows[0]?.entities)
     const after = await sql<{ count: string }>`
       SELECT count(*)::text AS count FROM identity_aliases WHERE lower(label) = 'mira'
     `.execute(handle.db)

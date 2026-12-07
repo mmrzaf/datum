@@ -2,6 +2,13 @@ import { z } from 'zod'
 import type { ObjectSummary } from './api-object'
 import { valueSchema } from './value'
 
+export interface RelationDedupeReport {
+  groups: number
+  mergedRelations: number
+  skippedGroups: number
+  warnings: string[]
+}
+
 export interface JobSummary {
   id: string
   kind: string
