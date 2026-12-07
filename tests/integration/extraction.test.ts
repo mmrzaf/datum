@@ -470,6 +470,35 @@ describe('AI interpretation pipeline', () => {
     expect(stored.relations[0]?.type).toBe('core.classmate')
   })
 
+  it('accepts a quote that dropped Markdown emphasis from a timeline line', async () => {
+    const { review } = await reviewExtraction(
+      world.context,
+      '- **Around 2022:** Took the konkur.',
+      extraction({
+        entities: [{ tempId: 'konkur', label: 'Konkur', types: ['core.event'], confidence: 0.9 }],
+        relations: [
+          {
+            type: 'core.participation',
+            roles: {
+              participant: { kind: 'me' },
+              event: { kind: 'temp', id: 'konkur' },
+            },
+            properties: [],
+            basis: 'stated',
+            modality: 'actual',
+            polarity: 'positive',
+            confidence: 0.9,
+            evidence: [{ quote: 'Around 2022: Took the konkur', relation: 'supports' }],
+          },
+        ],
+        claims: [],
+      }),
+    )
+    expect(review.diagnostics.some((diagnostic) => diagnostic.code === 'EVIDENCE_NOT_FOUND')).toBe(
+      false,
+    )
+  })
+
   it('flags an unrecorded connection without blocking a clear capture', async () => {
     const { review } = await reviewExtraction(
       world.context,
