@@ -100,7 +100,7 @@ function assertionRoleExtraction(): ExtractionResult {
     entities: [
       {
         tempId: 'opinion',
-        label: 'Opinion of Hossein',
+        label: 'Opinion of the manager',
         types: ['core.entity'],
         confidence: 0.8,
       },
@@ -117,7 +117,7 @@ function assertionRoleExtraction(): ExtractionResult {
         modality: 'actual',
         polarity: 'positive',
         confidence: 0.8,
-        evidence: [{ quote: 'I think Hossein is insincere', relation: 'supports' }],
+        evidence: [{ quote: 'I think my manager is insincere', relation: 'supports' }],
       },
     ],
     claims: [],
@@ -381,7 +381,7 @@ describe('AI interpretation pipeline', () => {
   })
 
   it('rejects an assertion-only role filled by an entity', async () => {
-    const source = 'I think Hossein is insincere.'
+    const source = 'I think my manager is insincere.'
     const { review } = await reviewExtraction(world.context, source, assertionRoleExtraction())
     expect(review.diagnostics).toContainEqual(
       expect.objectContaining({
@@ -395,6 +395,41 @@ describe('AI interpretation pipeline', () => {
     expect(pruned.removed.relations).toBe(1)
     expect(pruned.extraction.relations).toHaveLength(0)
     expect(pruned.remainingBlocking).toHaveLength(0)
+  })
+
+  it('allows an organization to be the owned party in an ownership relation', async () => {
+    const { review } = await reviewExtraction(
+      world.context,
+      'Sam owns the Acme factory.',
+      extraction({
+        entities: [
+          { tempId: 'owner', label: 'Sam', types: ['core.person'], confidence: 0.9 },
+          {
+            tempId: 'factory',
+            label: 'Acme factory',
+            types: ['core.organization'],
+            confidence: 0.9,
+          },
+        ],
+        relations: [
+          {
+            type: 'core.ownership',
+            roles: {
+              owner: { kind: 'temp', id: 'owner' },
+              asset: { kind: 'temp', id: 'factory' },
+            },
+            properties: [],
+            basis: 'stated',
+            modality: 'actual',
+            polarity: 'positive',
+            confidence: 0.9,
+            evidence: [{ quote: 'Sam owns the Acme factory', relation: 'supports' }],
+          },
+        ],
+        claims: [],
+      }),
+    )
+    expect(review.diagnostics.filter((item) => item.code === 'ROLE_TYPE_MISMATCH')).toHaveLength(0)
   })
 
   it('treats a value outside a property allowed list as a blocking review item', async () => {
