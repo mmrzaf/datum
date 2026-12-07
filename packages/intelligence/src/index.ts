@@ -17,13 +17,17 @@ export {
 export { previewFromExtraction, reviewExtraction } from './extraction-review'
 export * from './foundation'
 export { refreshFoundationRunStats } from './foundation-consolidate'
-export { prepareFoundationProposal } from './foundation-identity'
+export { mergeDuplicateIdentities, prepareFoundationProposal } from './foundation-identity'
 export * from './foundation-plan'
 export {
   foundationRunDetail,
   foundationRunSummary,
   listFoundationRuns,
 } from './foundation-report'
+export {
+  bootstrapFoundationRoster,
+  validateFoundationRoster,
+} from './foundation-roster'
 export {
   createFoundationRun,
   FOUNDATION_PROMPT_VERSION,
@@ -38,5 +42,6 @@ export * from './integrate'
 export * from './mentions'
 export * from './proposals'
 export * from './provider'
+export { pruneInvalidExtraction } from './review-prune'
 export * from './split'
 export * from './writing'

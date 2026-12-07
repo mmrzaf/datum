@@ -1,11 +1,12 @@
 import { newId, type ServiceContext } from '@datum/application'
-import type { FoundationRunSummary, FoundationStats } from '@datum/contracts'
+import type { FoundationRoster, FoundationRunSummary, FoundationStats } from '@datum/contracts'
 import { sql } from 'kysely'
 import {
   DEFAULT_FOUNDATION_SETTINGS,
   type FoundationSettings,
   planFoundationSegments,
 } from './foundation-plan'
+import { bootstrapFoundationRoster } from './foundation-roster'
 import type { AiProvider } from './provider'
 
 export const FOUNDATION_PROMPT_VERSION = 'datum-foundation-v1'
@@ -109,6 +110,7 @@ export function settingsOf(value: unknown): FoundationSettings {
       Math.min(500, Number(raw.maxSegments ?? DEFAULT_FOUNDATION_SETTINGS.maxSegments)),
     ),
     reviewOnly: raw.reviewOnly === true,
+    roster: raw.roster === true,
   }
 }
 
@@ -185,6 +187,7 @@ export async function createFoundationRun(
     contextObjectIds?: string[]
     generation?: number
     previousRunId?: string
+    roster?: FoundationRoster
   },
 ): Promise<{ runId: string; segments: number }> {
   const source = await sql<{
@@ -213,6 +216,7 @@ export async function createFoundationRun(
   const settings = {
     ...DEFAULT_FOUNDATION_SETTINGS,
     ...options.settings,
+    roster: Boolean(options.roster?.entities.length),
     contextObjectIds: options.contextObjectIds ?? [],
   }
   const plan = planFoundationSegments(text, settings)
@@ -228,6 +232,7 @@ export async function createFoundationRun(
     1
   const runId = newId()
   const initialStats = emptyStats(plan.characters, plan.segments.length)
+  initialStats.entities = options.roster?.entities.length ?? 0
   const status = options.provider ? 'queued' : 'waiting_model'
   await context.db.transaction().execute(async (tx) => {
     await tx
@@ -268,6 +273,42 @@ export async function createFoundationRun(
           content_hash: segment.contentHash,
         })
         .execute()
+    }
+    if (options.previousRunId) {
+      await sql`
+        UPDATE proposals
+           SET status = 'superseded',
+               reviewed_at = now(),
+               reviewed_by = ${context.ownerEntityId},
+               note = 'Superseded by a new reading generation.'
+         WHERE status = 'pending'
+           AND ingestion_run_id IN (
+             SELECT id FROM ingestion_runs
+              WHERE source_revision_id = ${options.sourceRevisionId}
+                AND id <> ${runId}
+           )
+      `.execute(tx)
+      await sql`
+        UPDATE clarifications
+           SET status = 'superseded'
+         WHERE status = 'open'
+           AND ingestion_run_id IN (
+             SELECT id FROM ingestion_runs
+              WHERE source_revision_id = ${options.sourceRevisionId}
+                AND id <> ${runId}
+           )
+      `.execute(tx)
+    }
+    if (options.roster) {
+      await bootstrapFoundationRoster(
+        tx,
+        { ...context, db: tx },
+        {
+          runId,
+          sourceRevisionId: options.sourceRevisionId,
+          roster: options.roster,
+        },
+      )
     }
   })
   return { runId, segments: plan.segments.length }

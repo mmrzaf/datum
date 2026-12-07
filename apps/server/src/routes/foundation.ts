@@ -3,6 +3,7 @@ import {
   DatumError,
   type FoundationResponse,
   type FoundationRunListResponse,
+  foundationReprocessRequestSchema,
   foundationRequestSchema,
 } from '@datum/contracts'
 import {
@@ -12,6 +13,7 @@ import {
   foundationRunSummary,
   listFoundationRuns,
   loadFoundationRun,
+  validateFoundationRoster,
 } from '@datum/intelligence'
 import type { FastifyInstance } from 'fastify'
 import { sql } from 'kysely'
@@ -31,6 +33,7 @@ export function registerFoundationRoutes(app: FastifyInstance, services: ServerS
     const auth = requireScope(request, 'propose')
     const context = await loadServiceContext(services, auth.userId)
     const body = parseBody(foundationRequestSchema, request)
+    if (body.roster) await validateFoundationRoster(context, body.roster)
     const key = idempotencyKey(request)
     const captured = await captureSource(context, {
       text: body.text,
@@ -51,6 +54,7 @@ export function registerFoundationRoutes(app: FastifyInstance, services: ServerS
         ...(body.title ? { title: body.title } : {}),
         provider: services.provider,
         ...(body.contextObjectIds?.length ? { contextObjectIds: body.contextObjectIds } : {}),
+        ...(body.roster ? { roster: body.roster } : {}),
       })
       run = await findFoundationRunBySource(context, captured.sourceRevisionId, 1)
     }
@@ -157,6 +161,8 @@ export function registerFoundationRoutes(app: FastifyInstance, services: ServerS
   app.post('/api/foundations/:id/reprocess', async (request) => {
     const auth = requireScope(request, 'propose')
     const context = await loadServiceContext(services, auth.userId)
+    const body = parseBody(foundationReprocessRequestSchema, request) ?? {}
+    if (body.roster) await validateFoundationRoster(context, body.roster)
     const params = request.params as { id: string }
     const previous = await runOrThrow(context, params.id)
     if (previous.status === 'queued' || previous.status === 'running') {
@@ -180,6 +186,7 @@ export function registerFoundationRoutes(app: FastifyInstance, services: ServerS
       settings: { reviewOnly: true },
       generation: previous.generation + 1,
       previousRunId: previous.id,
+      ...(body.roster ? { roster: body.roster } : {}),
     })
     await queueFoundationRun(services, context, created.runId)
     const run = await runOrThrow(context, created.runId)

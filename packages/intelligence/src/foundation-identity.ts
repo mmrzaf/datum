@@ -6,7 +6,7 @@ import {
   type Value,
   valueSchema,
 } from '@datum/contracts'
-import { foldLabel, isSubtypeOf, locateQuote } from '@datum/kernel'
+import { foldLabel, isSubtypeOf, labelTokens, locateQuote } from '@datum/kernel'
 import { sql } from 'kysely'
 
 export interface IdentityProfile {
@@ -194,6 +194,8 @@ export async function prepareFoundationProposal(
     sourceRevisionId?: string
     segmentText?: string
     ordinal?: number
+    /** The owner supplied a closed roster; an exact roster name is sufficient. */
+    authoritativeRoster?: boolean
   } = {},
 ): Promise<ExtractionResult> {
   const catalog = await loadCatalog(context.db)
@@ -356,6 +358,19 @@ export async function prepareFoundationProposal(
       const keys = foldedSet([profile.label, ...profile.aliases])
       return intersectionSize(nameKeys, keys) > 0
     })
+    if (options.authoritativeRoster && !entity.existingId) {
+      const rosterMatches = candidatesForName.filter((profile) => profile.firstOrdinal === 0)
+      if (rosterMatches.length) {
+        const compatible = rosterMatches.filter((profile) =>
+          compatibleTypes(entity.types, profile.typeKeys),
+        )
+        const match = compatible[0]
+        if (compatible.length === 1 && match) {
+          return { id: match.id, reasons: ['canonical roster'] }
+        }
+        return null
+      }
+    }
     const pool = entity.existingId
       ? candidatesForName.filter((profile) => profile.id === entity.existingId)
       : candidatesForName
@@ -698,5 +713,375 @@ export async function prepareFoundationProposal(
     entities,
     claims,
     relations: newRelations,
+  }
+}
+
+const IDENTIFYING_ASSOCIATION = /^core\.(family|friendship|employment|education|residence):/
+const FAMILY_ROLE =
+  /^(?:younger|older|elder|big|little)?\s*(?:mother|father|sister|brother|parent|sibling|son|daughter|child|spouse|partner|wife|husband)$/
+
+type ExtractedEntity = ExtractionResult['entities'][number]
+type ExtractedClaim = ExtractionResult['claims'][number]
+type ExtractedRelation = ExtractionResult['relations'][number]
+
+export interface MergeDuplicateIdentitiesOptions {
+  /** Folded name or alias to an identity already established by this run. */
+  existingByKey?: ReadonlyMap<string, string>
+  existingLabels?: ReadonlyMap<string, string>
+  existingTypes?: ReadonlyMap<string, readonly string[]>
+}
+
+export interface RunIdentityOptions {
+  existingByKey: Map<string, string>
+  existingLabels: Map<string, string>
+  existingTypes: Map<string, string[]>
+}
+
+export async function loadRunIdentityOptions(
+  context: ServiceContext,
+  runId: string,
+): Promise<RunIdentityOptions> {
+  const rows = await context.db
+    .selectFrom('ingestion_run_entities')
+    .select(['entity_id', 'label', 'aliases', 'type_keys'])
+    .where('run_id', '=', runId)
+    .execute()
+  const existingByKey = new Map<string, string>()
+  const existingLabels = new Map<string, string>()
+  const existingTypes = new Map<string, string[]>()
+  const ambiguousKeys = new Set<string>()
+  for (const row of rows) {
+    existingLabels.set(row.entity_id, row.label)
+    existingTypes.set(row.entity_id, row.type_keys)
+    for (const name of [row.label, ...row.aliases]) {
+      const key = foldLabel(name)
+      if (key.length < 2 || ambiguousKeys.has(key)) continue
+      const current = existingByKey.get(key)
+      if (current && current !== row.entity_id) {
+        ambiguousKeys.add(key)
+        existingByKey.delete(key)
+        continue
+      }
+      existingByKey.set(key, row.entity_id)
+    }
+  }
+  return { existingByKey, existingLabels, existingTypes }
+}
+
+function sectionOrdinal(tempId: string): number | null {
+  const match = /^s(\d+)_/.exec(tempId)
+  return match?.[1] ? Number(match[1]) : null
+}
+
+function ownerRoleKey(label: string): string | null {
+  const folded = foldLabel(label).replace(/^the\s+/, '')
+  const stripped = folded.startsWith("owner's ") ? folded.slice("owner's ".length) : folded
+  return FAMILY_ROLE.test(stripped) ? stripped : null
+}
+
+function identityKeys(entity: ExtractedEntity): Set<string> {
+  const keys = new Set<string>()
+  const add = (value: string) => {
+    const key = foldLabel(value)
+    if (key.length >= 2) keys.add(key)
+  }
+  add(entity.label)
+  const role = ownerRoleKey(entity.label)
+  if (role) keys.add(`relation:${role}`)
+  for (const alias of entity.aliases ?? []) {
+    add(alias)
+    const aliasRole = ownerRoleKey(alias)
+    if (aliasRole) keys.add(`relation:${aliasRole}`)
+  }
+  return keys
+}
+
+function typesConflict(left: ExtractedEntity, right: ExtractedEntity): boolean {
+  if (!left.types.length || !right.types.length) return false
+  return !left.types.some((type) => right.types.includes(type))
+}
+
+function typeMatchesExisting(
+  entity: ExtractedEntity,
+  existingTypes: readonly string[] | undefined,
+): boolean {
+  if (!entity.types.length || !existingTypes?.length) return true
+  return entity.types.some((type) => existingTypes.includes(type))
+}
+
+function associationsConflict(
+  left: ReadonlyMap<string, ReadonlySet<string>>,
+  right: ReadonlyMap<string, ReadonlySet<string>>,
+): boolean {
+  for (const [key, labels] of left) {
+    if (!IDENTIFYING_ASSOCIATION.test(key)) continue
+    const other = right.get(key)
+    if (!other?.size || !labels.size) continue
+    if (![...labels].some((label) => other.has(label))) return true
+  }
+  return false
+}
+
+function sharesAssociation(
+  left: ReadonlyMap<string, ReadonlySet<string>>,
+  right: ReadonlyMap<string, ReadonlySet<string>>,
+): boolean {
+  for (const [key, labels] of left) {
+    const other = right.get(key)
+    if (!other?.size || !labels.size) continue
+    if ([...labels].some((label) => other.has(label))) return true
+  }
+  return false
+}
+
+function claimKey(claim: ExtractedClaim): string {
+  return canonicalJson({
+    subject: claim.subject,
+    property: claim.property,
+    value: claim.value,
+    basis: claim.basis,
+    modality: claim.modality,
+    polarity: claim.polarity,
+    validity: claim.validity ?? null,
+    assertedBy: claim.assertedBy ?? null,
+    context: claim.context ?? null,
+  })
+}
+
+function relationKey(relation: ExtractedRelation): string {
+  return canonicalJson({
+    type: relation.type,
+    roles: relation.roles,
+    properties: relation.properties,
+    basis: relation.basis,
+    modality: relation.modality,
+    polarity: relation.polarity,
+    validity: relation.validity ?? null,
+    assertedBy: relation.assertedBy ?? null,
+    context: relation.context ?? null,
+  })
+}
+
+/**
+ * Collapse identities that the section readers described in more than one way.
+ * This runs after the sections are merged, when the whole document can see that
+ * "Dr. Hassan Baniasadi" in section four and section six is the person already
+ * established in section eight. It deliberately keeps same-name identities apart
+ * when their types or identifying associations disagree, so a project named
+ * Orion and a band named Orion do not become one thing.
+ */
+export function mergeDuplicateIdentities(
+  extraction: ExtractionResult,
+  options: MergeDuplicateIdentitiesOptions = {},
+): {
+  extraction: ExtractionResult
+  duplicateEntities: number
+  duplicateClaims: number
+  duplicateRelations: number
+} {
+  const entities = extraction.entities.map((entity) => ({
+    ...entity,
+    types: [...entity.types],
+    ...(entity.aliases ? { aliases: [...entity.aliases] } : {}),
+  }))
+  const labelsById = new Map<string, string>()
+  for (const entity of entities) {
+    labelsById.set(entity.tempId, entity.label)
+    if (entity.existingId) labelsById.set(entity.existingId, entity.label)
+  }
+  for (const [id, label] of options.existingLabels ?? []) labelsById.set(id, label)
+  labelsById.set('owner', 'Owner')
+
+  for (const entity of entities) {
+    if (entity.existingId) continue
+    const ids = new Set<string>()
+    for (const key of identityKeys(entity)) {
+      const id = options.existingByKey?.get(key)
+      if (id) ids.add(id)
+    }
+    if (ids.size !== 1) continue
+    const [id] = ids
+    if (!id || !typeMatchesExisting(entity, options.existingTypes?.get(id))) continue
+    entity.existingId = id
+  }
+
+  const associations = new Map<string, Map<string, Set<string>>>()
+  const associationsOf = (entity: ExtractedEntity): Map<string, Set<string>> => {
+    const cached = associations.get(entity.tempId)
+    if (cached) return cached
+    const value = extractionAssociations(entity.tempId, extraction, labelsById)
+    associations.set(entity.tempId, value)
+    return value
+  }
+
+  const canMerge = (left: ExtractedEntity, right: ExtractedEntity): boolean => {
+    if (left.existingId && right.existingId && left.existingId !== right.existingId) return false
+    if (typesConflict(left, right)) return false
+    const leftAssociations = associationsOf(left)
+    const rightAssociations = associationsOf(right)
+    if (associationsConflict(leftAssociations, rightAssociations)) return false
+    const personLike = left.types.includes('core.person') || right.types.includes('core.person')
+    if (!personLike || left.existingId || right.existingId) return true
+    const leftRole = ownerRoleKey(left.label)
+    const rightRole = ownerRoleKey(right.label)
+    if (leftRole && leftRole === rightRole) return true
+    if (Math.max(labelTokens(left.label).length, labelTokens(right.label).length) >= 2) return true
+    if (sharesAssociation(leftAssociations, rightAssociations)) return true
+    const leftOrdinal = sectionOrdinal(left.tempId)
+    const rightOrdinal = sectionOrdinal(right.tempId)
+    return (
+      leftOrdinal !== null && rightOrdinal !== null && Math.abs(leftOrdinal - rightOrdinal) === 1
+    )
+  }
+
+  const clusters: ExtractedEntity[][] = []
+  const clusterByKey = new Map<string, number>()
+  for (const entity of entities) {
+    const keys = identityKeys(entity)
+    const candidates = new Set<number>()
+    for (const key of keys) {
+      const index = clusterByKey.get(key)
+      if (index !== undefined) candidates.add(index)
+    }
+    let target: number | null = null
+    for (const index of candidates) {
+      const cluster = clusters[index]
+      if (!cluster) continue
+      if (cluster.every((member) => canMerge(member, entity))) {
+        target = index
+        break
+      }
+    }
+    if (target === null) {
+      target = clusters.length
+      clusters.push([])
+    }
+    clusters[target]?.push(entity)
+    for (const key of keys) clusterByKey.set(key, target)
+  }
+
+  const remap = new Map<string, string>()
+  const mergedEntities: ExtractedEntity[] = []
+  let duplicateEntities = 0
+  for (const cluster of clusters) {
+    const established = cluster.filter((entity) => entity.existingId)
+    const canonical =
+      established.find(
+        (entity) =>
+          entity.existingId && options.existingLabels?.get(entity.existingId) === entity.label,
+      ) ??
+      established[0] ??
+      cluster[0]
+    if (!canonical) continue
+    for (const member of cluster) {
+      if (member.tempId === canonical.tempId) continue
+      remap.set(member.tempId, canonical.tempId)
+      duplicateEntities += 1
+    }
+    if (cluster.length === 1) {
+      mergedEntities.push(canonical)
+      continue
+    }
+    const aliases = new Set<string>(canonical.aliases ?? [])
+    const types = new Set<string>(canonical.types)
+    let description = canonical.description
+    let confidence = canonical.confidence
+    let existingId = canonical.existingId
+    for (const member of cluster) {
+      if (member === canonical) continue
+      if (member.label !== canonical.label) aliases.add(member.label)
+      for (const alias of member.aliases ?? []) aliases.add(alias)
+      for (const type of member.types) types.add(type)
+      description ??= member.description
+      if (
+        member.confidence !== undefined &&
+        (confidence === undefined || member.confidence > confidence)
+      ) {
+        confidence = member.confidence
+      }
+      existingId ??= member.existingId
+    }
+    aliases.delete(canonical.label)
+    mergedEntities.push({
+      tempId: canonical.tempId,
+      label: canonical.label,
+      types: [...types],
+      ...(aliases.size ? { aliases: [...aliases].sort().slice(0, 10) } : {}),
+      ...(description ? { description } : {}),
+      ...(confidence !== undefined ? { confidence } : {}),
+      ...(existingId ? { existingId } : {}),
+      ...(canonical.identityEvidence ? { identityEvidence: canonical.identityEvidence } : {}),
+      ...(canonical.identityReason ? { identityReason: canonical.identityReason } : {}),
+    })
+  }
+
+  const mapRef = (ref: ExtractionResult['relations'][number]['assertedBy']): typeof ref => {
+    if (ref?.kind !== 'temp') return ref
+    const id = remap.get(ref.id)
+    return id ? { ...ref, id } : ref
+  }
+  const mapValue = (
+    value: ExtractionResult['relations'][number]['properties'][number]['value'],
+  ): typeof value => {
+    if (value.kind !== 'tempReference') return value
+    const id = remap.get(value.id)
+    return id ? { ...value, id } : value
+  }
+
+  const claims: ExtractedClaim[] = []
+  const claimKeys = new Set<string>()
+  let duplicateClaims = 0
+  for (const claim of extraction.claims) {
+    const mapped: ExtractedClaim = {
+      ...claim,
+      subject: mapRef(claim.subject) ?? claim.subject,
+      value: mapValue(claim.value),
+      ...(claim.assertedBy ? { assertedBy: mapRef(claim.assertedBy) ?? claim.assertedBy } : {}),
+      ...(claim.context ? { context: mapRef(claim.context) ?? claim.context } : {}),
+    }
+    const key = claimKey(mapped)
+    if (claimKeys.has(key)) {
+      duplicateClaims += 1
+      continue
+    }
+    claimKeys.add(key)
+    claims.push(mapped)
+  }
+
+  const relations: ExtractedRelation[] = []
+  const relationKeys = new Set<string>()
+  let duplicateRelations = 0
+  for (const relation of extraction.relations) {
+    const mapped: ExtractedRelation = {
+      ...relation,
+      roles: Object.fromEntries(
+        Object.entries(relation.roles).map(([role, target]) => [
+          role,
+          'value' in target ? { value: mapValue(target.value) } : (mapRef(target) ?? target),
+        ]),
+      ),
+      properties: relation.properties.map((property) => ({
+        ...property,
+        value: mapValue(property.value),
+      })),
+      ...(relation.assertedBy
+        ? { assertedBy: mapRef(relation.assertedBy) ?? relation.assertedBy }
+        : {}),
+      ...(relation.context ? { context: mapRef(relation.context) ?? relation.context } : {}),
+    }
+    const key = relationKey(mapped)
+    if (relationKeys.has(key)) {
+      duplicateRelations += 1
+      continue
+    }
+    relationKeys.add(key)
+    relations.push(mapped)
+  }
+
+  return {
+    extraction: { ...extraction, entities: mergedEntities, claims, relations },
+    duplicateEntities,
+    duplicateClaims,
+    duplicateRelations,
   }
 }

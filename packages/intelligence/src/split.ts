@@ -86,11 +86,13 @@ export function splitSafeExtraction(
   extraction: ExtractionResult,
   diagnostics: readonly ExtractionDiagnostic[],
   confidenceThreshold: number,
+  blockedEntities: ReadonlySet<string> = new Set(),
 ): SafeSplit | null {
   const items = diagnosticItems(diagnostics)
   const entitiesByName = new Map(extraction.entities.map((entity) => [entity.tempId, entity]))
   const validEntities = new Set<string>()
   for (const entity of extraction.entities) {
+    if (blockedEntities.has(entity.tempId)) continue
     if (items.has(`entity:${entity.tempId}`)) continue
     if ((entity.confidence ?? 1) < confidenceThreshold) continue
     validEntities.add(entity.tempId)
