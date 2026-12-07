@@ -37,6 +37,9 @@ export interface ResolvedEvidence {
   relation: 'supports' | 'contradicts' | 'qualifies'
 }
 
+/** Sentinel for evidence that applies to the whole source rather than a span. */
+export const WHOLE_SOURCE_EXCERPT = 'Whole source'
+
 export interface RecordAssertionOptions {
   assertionId?: string
   propositionId: string
@@ -86,7 +89,7 @@ export async function prepareEvidence(
       })
       continue
     }
-    if (input.excerpt && source.content_text) {
+    if (input.excerpt && input.excerpt !== WHOLE_SOURCE_EXCERPT && source.content_text) {
       const located = locateQuote(source.content_text, input.excerpt)
       if (!located) {
         const error = new Error('The evidence quote could not be found in the source')
@@ -106,7 +109,7 @@ export async function prepareEvidence(
       sourceRevisionId,
       start: null,
       end: null,
-      excerpt: input.excerpt ?? 'Whole source',
+      excerpt: input.excerpt ?? WHOLE_SOURCE_EXCERPT,
       relation: input.relation ?? 'supports',
     })
   }

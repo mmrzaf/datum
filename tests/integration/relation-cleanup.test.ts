@@ -1,4 +1,4 @@
-import { runCommands } from '@datum/application'
+import { captureSource, runCommands } from '@datum/application'
 import type { DatabaseHandle } from '@datum/database'
 import { dedupeRelations } from '@datum/intelligence'
 import { sql } from 'kysely'
@@ -279,5 +279,71 @@ describe('relation cleanup', () => {
        WHERE d.key = 'core.employment' AND ar.status <> 'retracted'
     `.execute(handle.db)
     expect(current.rows[0]?.count).toBe('2')
+  })
+
+  it('merges a whole-source evidence record with a located span', async () => {
+    const captured = await captureSource(world.context, {
+      text: 'Cleanup Person is friends with Cleanup Friend.',
+      sourceKind: 'capture',
+      interpret: false,
+      idempotencyKey: 'dedupe-whole-source-capture',
+    })
+    await runCommands(world.context, {
+      idempotencyKey: 'dedupe-whole-source-entities',
+      commands: [
+        { kind: 'createEntity', label: 'Cleanup Person', typeKeys: ['core.person'] },
+        { kind: 'createEntity', label: 'Cleanup Friend', typeKeys: ['core.person'] },
+      ],
+    })
+    const ids = await idsByLabel(['Cleanup Person', 'Cleanup Friend'])
+    const person = ids.get('Cleanup Person')
+    const friend = ids.get('Cleanup Friend')
+    expect(person).toBeTruthy()
+    expect(friend).toBeTruthy()
+    if (!person || !friend) return
+
+    for (const [key, excerpt] of [
+      ['dedupe-whole-source-a', undefined],
+      ['dedupe-whole-source-b', 'Cleanup Person is friends with Cleanup Friend'],
+    ] as const) {
+      await runCommands(world.context, {
+        idempotencyKey: key,
+        commands: [
+          {
+            kind: 'recordRelation',
+            typeKey: 'core.friendship',
+            roles: {
+              person: { entityId: person },
+              friend: { entityId: friend },
+            },
+            basis: 'stated',
+            status: 'accepted',
+            modality: 'actual',
+            polarity: 'positive',
+            evidence: [
+              {
+                sourceRevisionId: captured.sourceRevisionId,
+                ...(excerpt ? { excerpt } : {}),
+              },
+            ],
+          },
+        ],
+      })
+    }
+
+    const report = await dedupeRelations(world.context)
+    expect(report.groups).toBe(1)
+    expect(report.mergedRelations).toBe(1)
+
+    const evidence = await sql<{ count: string }>`
+      SELECT count(*)::text AS count
+        FROM evidence e
+        JOIN assertion_revisions ar ON ar.id = e.assertion_revision_id
+        JOIN assertions a ON a.id = ar.assertion_id
+       WHERE ar.revision = a.current_revision
+         AND ar.status <> 'retracted'
+         AND e.excerpt IN ('Whole source', 'Cleanup Person is friends with Cleanup Friend')
+    `.execute(handle.db)
+    expect(evidence.rows[0]?.count).toBe('2')
   })
 })
