@@ -1,9 +1,22 @@
 # Release report
 
-**Current release:** Datum 1.3.5. The sections below the 1.3.5 summary describe 1.3.4, 1.3.3, 1.3.2,
-1.3.1, 1.3.0, 1.2.5, 1.2.4, 1.2.3, 1.2.2, 1.2.1, 1.2.0, 1.1.1, 1.1.0 and 1.0.0 and are kept as the
-record of those releases; surface names in the 1.0.0 record (Desk, Perspectives, Decisions) are the
-1.0.0 names.
+**Current release:** Datum 1.3.6. The sections below the 1.3.6 summary describe 1.3.5, 1.3.4, 1.3.3,
+1.3.2, 1.3.1, 1.3.0, 1.2.5, 1.2.4, 1.2.3, 1.2.2, 1.2.1, 1.2.0, 1.1.1, 1.1.0 and 1.0.0 and are kept
+as the record of those releases; surface names in the 1.0.0 record (Desk, Perspectives, Decisions)
+are the 1.0.0 names.
+
+## 1.3.6
+
+**Education programme titles merge cleanly.** Duplicate cleanup compares education `core.role_title`
+values after removing generic qualifiers such as "student", "studies" and "programme", so
+"Industrial Engineering" and "Industrial Engineering student" are one programme instead of two
+relations. Employment titles are left exact: "Engineer" and "Senior Engineer" remain different roles.
+
+| Check (1.3.6 working tree)    | Result                      |
+| ----------------------------- | --------------------------- |
+| `pnpm typecheck`, `pnpm lint` | Passed.                     |
+| `pnpm test`                   | **237 passed** in 36 files. |
+| `pnpm build`                  | Web, server and CLI passed. |
 
 ## 1.3.5
 
