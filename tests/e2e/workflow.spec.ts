@@ -633,11 +633,13 @@ test('captures comfortably from a phone-sized screen', async ({ page }) => {
     .getByRole('textbox', { name: 'Write or ask anything' })
     .fill('A note written on a phone.')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page.getByText('A note written on a phone.').first()).toBeVisible()
+  await expect(page.getByText('Saved', { exact: true }).first()).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('textbox', { name: 'Write or ask anything' })).toHaveValue('')
 
   await page
     .getByRole('textbox', { name: 'Write or ask anything' })
     .fill('Needs review: David says the workshop costs €500.')
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.getByRole('link', { name: 'Review what was found' }).first().click({
     timeout: 15_000,
