@@ -1,9 +1,24 @@
 # Release report
 
-**Current release:** Datum 1.3.4. The sections below the 1.3.4 summary describe 1.3.3, 1.3.2, 1.3.1,
-1.3.0, 1.2.5, 1.2.4, 1.2.3, 1.2.2, 1.2.1, 1.2.0, 1.1.1, 1.1.0 and 1.0.0 and are kept as the record
-of those releases; surface names in the 1.0.0 record (Desk, Perspectives, Decisions) are the 1.0.0
-names.
+**Current release:** Datum 1.3.5. The sections below the 1.3.5 summary describe 1.3.4, 1.3.3, 1.3.2,
+1.3.1, 1.3.0, 1.2.5, 1.2.4, 1.2.3, 1.2.2, 1.2.1, 1.2.0, 1.1.1, 1.1.0 and 1.0.0 and are kept as the
+record of those releases; surface names in the 1.0.0 record (Desk, Perspectives, Decisions) are the
+1.0.0 names.
+
+## 1.3.5
+
+**Evidence matching lives in the kernel.** Quote location now builds a Markdown-free view of the
+source with emphasis markers, list bullets and collapsed whitespace, and maps each matched character
+back to its original code point span. Review and integration therefore accept the same quote, and
+the offsets stored in the graph still point at the real source text. Evidence recorded as
+`Whole source` is recognised as the whole-source sentinel when an assertion is revised, so duplicate
+relation cleanup no longer fails on older evidence and can merge the remaining copies.
+
+| Check (1.3.5 working tree)    | Result                      |
+| ----------------------------- | --------------------------- |
+| `pnpm typecheck`, `pnpm lint` | Passed.                     |
+| `pnpm test`                   | **236 passed** in 36 files. |
+| `pnpm build`                  | Web, server and CLI passed. |
 
 ## 1.3.4
 
