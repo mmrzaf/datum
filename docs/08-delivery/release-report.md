@@ -1,8 +1,38 @@
 # Release report
 
-**Current release:** Datum 1.2.1. The sections below the 1.2.1 summary describe 1.2.0, 1.1.1, 1.1.0
-and 1.0.0 and are kept as the record of those releases; surface names in the 1.0.0 record (Desk,
+**Current release:** Datum 1.2.2. The sections below the 1.2.2 summary describe 1.2.1, 1.2.0, 1.1.1,
+1.1.0 and 1.0.0 and are kept as the record of those releases; surface names in the 1.0.0 record (Desk,
 Perspectives, Decisions) are the 1.0.0 names.
+
+## 1.2.2
+
+**A receipt for every save.** The composer now keeps a receipt under the box after a note is saved:
+the note is stored, the reading state, and links to the note or to whatever needs review. **Save** and
+**Ask** are always separate buttons; a trailing question mark no longer changes what a send does.
+
+**No duplicate knowledge from repeated notes.** Approving a repeated capture now skips a relation or
+claim that is already current with the same participants, value, validity and epistemic qualifiers.
+The skip is recorded as a non-blocking notice. The source is still stored and the existing claim
+keeps its original evidence.
+
+**Review that works on a phone.** A finding fills the screen on a phone, keeps the approve/discard
+buttons in a sticky footer, shows what will be added, and collapses diagnostics by code. The blocking
+list shows the first three with a show-all control instead of repeating the whole diagnostics list.
+
+**A bounded correction.** “Fix it” shows elapsed time and a Cancel action, aborts when the connection
+closes, and caps the whole correction at five minutes. A timeout reports that nothing changed.
+
+**Assertion-only roles.** The reviewer now rejects an assertion-only role filled by an entity or the
+owner, including temporary entities. “Remove invalid items” therefore catches the
+`core.assessment` case that previously reached approval.
+
+| Check (1.2.2 working tree)    | Result                                                                     |
+| ----------------------------- | -------------------------------------------------------------------------- |
+| `pnpm typecheck`, `pnpm lint` | Passed.                                                                    |
+| `pnpm test`                   | **219 passed** in 34 files.                                                |
+| `pnpm test:e2e`               | **27 passed**, including the phone-sized review check.                     |
+| `pnpm build`                  | Web, server and CLI passed.                                                |
+| Production cleanup            | Two stale Azin Forge proposals rejected; orphan assessment entity deleted. |
 
 ## 1.2.1
 
