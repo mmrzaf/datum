@@ -418,6 +418,15 @@ export function ExplorePage(): React.ReactElement {
     ? (hits.data?.hits ?? []).filter((hit) => hit.kind === 'entity').map((hit) => hit.id)
     : typeRows.map((row) => row.id)
   const hasScope = !!q || !!typeKey || !!search.focus || view !== 'list'
+  const searchRef = React.useRef<HTMLInputElement>(null)
+
+  React.useEffect(() => {
+    if (hasScope) return
+    // Focus on arrival, but never steal focus from an open dialog or a control
+    // the owner has already reached.
+    const active = document.activeElement
+    if (!active || active === document.body) searchRef.current?.focus()
+  }, [hasScope])
   const graphRoots = search.focus
     ? [search.focus]
     : entityIds.length
@@ -459,12 +468,11 @@ export function ExplorePage(): React.ReactElement {
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-faint" />
           <input
+            ref={searchRef}
             value={text}
             onChange={(event) => setText(event.target.value)}
             placeholder="Search everything…"
             aria-label="Search"
-            // biome-ignore lint/a11y/noAutofocus: search is the purpose of this page
-            autoFocus={!hasScope}
             className="h-12 w-full rounded-xl border border-line bg-panel pl-12 pr-10 text-base sm:text-lg text-ink outline-none transition-colors placeholder:text-faint focus:border-accent"
           />
           {text ? (

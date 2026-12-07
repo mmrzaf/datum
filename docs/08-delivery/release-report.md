@@ -1,8 +1,24 @@
 # Release report
 
-**Current release:** Datum 1.2.4. The sections below the 1.2.4 summary describe 1.2.3, 1.2.2, 1.2.1,
-1.2.0, 1.1.1, 1.1.0 and 1.0.0 and are kept as the record of those releases; surface names in the 1.0.0
-record (Desk, Perspectives, Decisions) are the 1.0.0 names.
+**Current release:** Datum 1.2.5. The sections below the 1.2.5 summary describe 1.2.4, 1.2.3, 1.2.2,
+1.2.1, 1.2.0, 1.1.1, 1.1.0 and 1.0.0 and are kept as the record of those releases; surface names in
+the 1.0.0 record (Desk, Perspectives, Decisions) are the 1.0.0 names.
+
+## 1.2.5
+
+**Explore no longer steals focus.** The Explore search box focused on arrival only when nothing else
+held focus. A late mount could previously take focus after the finder closed, so the header trigger
+did not get it back. The box now focuses only when the page itself has focus, and never over an open
+dialog or a control the owner already reached.
+
+The browser CI caught this on the 1.2.4 run. The focus test passes again, and the phone-sized review
+check remains green.
+
+| Check (1.2.5 working tree)    | Result                                                  |
+| ----------------------------- | ------------------------------------------------------- |
+| `pnpm typecheck`, `pnpm lint` | Passed.                                                 |
+| `pnpm test:e2e`               | **27 passed**, including finder focus and phone review. |
+| `pnpm verify`                 | Passed.                                                 |
 
 ## 1.2.4
 
