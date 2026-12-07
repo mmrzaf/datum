@@ -357,9 +357,16 @@ export async function reviewExtraction(
             )
           }
         }
-        if (role.acceptsKinds?.length && term.kind === 'existing' && term.id) {
-          const objectKind = existingTypes.get(term.id)?.kind
-          if (!objectKind || !role.acceptsKinds.includes(objectKind as never)) {
+        if (role.acceptsKinds?.length) {
+          // A temporary entity, or the owner, becomes an entity object. An existing
+          // reference keeps whatever kind the stored object has.
+          const objectKind =
+            term.kind === 'existing' && term.id
+              ? existingTypes.get(term.id)?.kind
+              : term.kind === 'temp' || term.kind === 'me'
+                ? 'entity'
+                : undefined
+          if (objectKind && !role.acceptsKinds.includes(objectKind as never)) {
             diagnostic(
               diagnostics,
               'ROLE_TYPE_MISMATCH',

@@ -221,19 +221,57 @@ export function FixByText({
   const revise = useReviseProposal()
   const prune = usePruneInvalidProposal()
   const [text, setText] = React.useState('')
+  const [startedAt, setStartedAt] = React.useState<number | null>(null)
+  const [elapsed, setElapsed] = React.useState(0)
+  const abortRef = React.useRef<AbortController | null>(null)
+
+  React.useEffect(() => {
+    if (!revise.isPending || startedAt === null) {
+      setElapsed(0)
+      return
+    }
+    const update = () => setElapsed(Math.floor((Date.now() - startedAt) / 1000))
+    update()
+    const timer = window.setInterval(update, 1_000)
+    return () => window.clearInterval(timer)
+  }, [revise.isPending, startedAt])
+
+  React.useEffect(() => () => abortRef.current?.abort(), [])
+
   const send = (override?: string) => {
     const instruction = override ?? text.trim()
     if (!instruction || revise.isPending) return
+    const controller = new AbortController()
+    abortRef.current = controller
+    setStartedAt(Date.now())
     revise.mutate(
-      { id: proposalId, instruction },
+      { id: proposalId, instruction, signal: controller.signal },
       {
         onSuccess: () => {
           setText('')
-          toast.success('Updated')
+          toast.success('Proposal updated', {
+            description: 'Check the changes, then approve or discard.',
+          })
         },
-        onError: (error) => toast.error(error.message),
+        onError: (error) => {
+          if (error.name === 'AbortError') {
+            toast.message('Correction cancelled', {
+              description: 'The proposal was not changed.',
+            })
+            return
+          }
+          toast.error(error.message)
+        },
+        onSettled: () => {
+          abortRef.current = null
+          setStartedAt(null)
+        },
       },
     )
+  }
+
+  const cancel = () => {
+    abortRef.current?.abort()
   }
   return (
     <div className="rounded-lg border border-line bg-panel-sunken/50 p-3">
@@ -261,6 +299,15 @@ export function FixByText({
           {revise.isPending ? 'Fixing…' : 'Fix it'}
         </Button>
       </div>
+      {revise.isPending ? (
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+          <span>Rewriting the proposal… {elapsed}s</span>
+          <button type="button" onClick={cancel} className="text-accent hover:underline">
+            Cancel
+          </button>
+          <span>Nothing changes until you approve.</span>
+        </div>
+      ) : null}
       {broken ? (
         <button
           type="button"

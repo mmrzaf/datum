@@ -4,6 +4,7 @@ import {
   type EpistemicBasis,
   type Modality,
   normalizeUnit,
+  normalizeValidity,
   type Polarity,
   type Validity,
   type Value,
@@ -11,6 +12,7 @@ import {
 } from '@datum/contracts'
 import type { CatalogSnapshot } from '@datum/database'
 import { isSubtypeOf, unitsCompatible } from '@datum/kernel'
+import { sql } from 'kysely'
 import {
   entityTypeKeys,
   prepareEvidence,
@@ -138,6 +140,8 @@ export async function recordPropertyClaim(
     value: Value
     qualifiers: ClaimQualifiers
     defaultSourceRevisionId?: string
+    /** Skip an exact claim that is already current, instead of asserting it twice. */
+    dedupe?: boolean
   },
 ): Promise<{ assertionId: string; revisionId: string; warnings: string[] }> {
   const definition = catalog.requireKey(options.propertyKey)
@@ -218,12 +222,43 @@ export async function recordPropertyClaim(
     definitionKey: options.propertyKey,
     value,
   })
+  const qualifiers = resolveQualifiers(context, options.qualifiers)
+  if (options.dedupe) {
+    const normalized = normalizeValidity(qualifiers.validity)
+    const duplicate = await sql<{ assertion_id: string; revision_id: string }>`
+      SELECT a.id AS assertion_id, ar.id AS revision_id
+        FROM assertions a
+        JOIN assertion_revisions ar ON ar.assertion_id = a.id AND ar.revision = a.current_revision
+       WHERE a.current_proposition_id = ${proposition.propositionId}
+         AND ar.status = ${qualifiers.status}
+         AND ar.modality = ${qualifiers.modality}
+         AND ar.polarity = ${qualifiers.polarity}
+         AND ar.asserted_by_id IS NOT DISTINCT FROM ${qualifiers.assertedById}::uuid
+         AND ar.validity_kind = ${normalized.kind}
+         AND ar.valid_from_date IS NOT DISTINCT FROM ${normalized.fromDate}::date
+         AND ar.valid_to_date IS NOT DISTINCT FROM ${normalized.toDate}::date
+         AND ar.approximate = ${normalized.approximate}
+       ORDER BY ar.created_at
+       LIMIT 1
+    `.execute(db)
+    const existing = duplicate.rows[0]
+    if (existing) {
+      recorder.warn(
+        'DUPLICATE_CLAIM',
+        `${definition.label} is already saved with the same value; no duplicate was added.`,
+      )
+      return {
+        assertionId: existing.assertion_id,
+        revisionId: existing.revision_id,
+        warnings,
+      }
+    }
+  }
   const evidence = await prepareEvidence(
     db,
     options.qualifiers.evidence ?? [],
     options.defaultSourceRevisionId,
   )
-  const qualifiers = resolveQualifiers(context, options.qualifiers)
   const result = await recordAssertion(db, {
     propositionId: proposition.propositionId,
     qualifiers,

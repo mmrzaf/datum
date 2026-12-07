@@ -128,6 +128,50 @@ async function existingEntity(context: ServiceContext, id: string): Promise<bool
   return !!row
 }
 
+/**
+ * A repeated capture often states the same relation again. Return the existing relation when
+ * every role is bound to the same object and neither side carries a temporal distinction.
+ */
+async function findDuplicateRelation(
+  context: ServiceContext,
+  typeKey: string,
+  objectRoles: Record<string, string>,
+  validity: Validity | undefined,
+): Promise<string | null> {
+  const roles = Object.entries(objectRoles)
+  if (!roles.length) return null
+  if (validity && validity.kind !== 'unknown') return null
+  const wanted = roles.map(([roleKey, objectId]) => sql`(${roleKey}::text, ${objectId}::uuid)`)
+  const row = await sql<{ id: string }>`
+    SELECT r.id
+      FROM relations r
+      JOIN definitions d ON d.id = r.definition_id
+      JOIN relation_revisions rr ON rr.relation_id = r.id AND rr.revision = r.current_revision
+      JOIN propositions p ON p.relation_revision_id = rr.id AND p.kind = 'relation'
+      JOIN assertions a ON a.current_proposition_id = p.id
+      JOIN assertion_revisions ar ON ar.assertion_id = a.id AND ar.revision = a.current_revision
+     WHERE d.key = ${typeKey}
+       AND ar.validity_kind = 'unknown'
+       AND ar.status <> 'retracted'
+       AND ar.polarity = 'positive'
+       AND (SELECT count(*) FROM relation_participants rp WHERE rp.relation_revision_id = rr.id) = ${roles.length}
+       AND NOT EXISTS (
+         SELECT 1
+           FROM (VALUES ${sql.join(wanted, sql`, `)}) AS wanted(role_key, object_id)
+          WHERE NOT EXISTS (
+            SELECT 1
+              FROM relation_participants rp
+             WHERE rp.relation_revision_id = rr.id
+               AND rp.role_key = wanted.role_key
+               AND rp.object_id = wanted.object_id
+          )
+       )
+     ORDER BY r.created_at
+     LIMIT 1
+  `.execute(context.db)
+  return row.rows[0]?.id ?? null
+}
+
 export async function integrateExtraction(
   context: ServiceContext,
   options: {
@@ -319,6 +363,30 @@ export async function integrateExtraction(
         )
         continue
       }
+      const objectRoles: Record<string, string> = {}
+      let allObjectRoles = true
+      for (const [roleKey, target] of Object.entries(roles)) {
+        if ('value' in target) {
+          allObjectRoles = false
+          break
+        }
+        objectRoles[roleKey] = target.entityId
+      }
+      if (allObjectRoles && relation.properties.length === 0) {
+        const duplicate = await findDuplicateRelation(
+          txContext,
+          relation.type,
+          objectRoles,
+          relation.validity,
+        )
+        if (duplicate) {
+          recorder.warn(
+            'DUPLICATE_RELATION',
+            `A ${relation.type} with the same participants is already saved; no duplicate was added.`,
+          )
+          continue
+        }
+      }
       const assertedBy = resolveRef(relation.assertedBy, temp, context.ownerEntityId)
       const contextId = resolveRef(relation.context, temp, context.ownerEntityId)
       await createRelation(tx, txContext, catalog, recorder, {
@@ -356,6 +424,7 @@ export async function integrateExtraction(
         subjectId,
         propertyKey: claim.property,
         value: resolveValue(claim.value, temp, context.ownerEntityId),
+        dedupe: true,
         qualifiers: {
           basis: claim.basis,
           status: statusFor(claim.basis, assertedBy, context.ownerEntityId),

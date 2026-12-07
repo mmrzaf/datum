@@ -286,8 +286,16 @@ export class DatumClient {
     return this.put<ProposalDetail>(`/api/proposals/${id}`, body)
   }
 
-  reviseProposal(id: string, instruction: string): Promise<ProposalDetail> {
-    return this.post<ProposalDetail>(`/api/proposals/${id}/revise`, { instruction })
+  reviseProposal(
+    id: string,
+    instruction: string,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<ProposalDetail> {
+    return this.request<ProposalDetail>(`/api/proposals/${id}/revise`, {
+      method: 'POST',
+      body: JSON.stringify({ instruction }),
+      ...(options.signal ? { signal: options.signal } : {}),
+    })
   }
 
   pruneInvalidProposal(id: string): Promise<ProposalDetail> {

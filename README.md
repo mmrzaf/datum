@@ -119,7 +119,7 @@ app to loopback only. Tagged releases are published to `ghcr.io/<owner>/datum`.
 ```bash
 cp .env.example .env
 # Required changes in .env:
-#   DATUM_VERSION=1.2.1
+#   DATUM_VERSION=1.2.2
 #   POSTGRES_PASSWORD=<long, URL-safe password>
 #   APP_ORIGIN=https://datum.example.org   (or http://127.0.0.1:3000 for local use)
 #   COOKIE_SECURE=true                     (when served over TLS)
@@ -139,8 +139,8 @@ For an offline installation, download the image archive and checksum from the ma
 release, verify the archive, load it, then start compose:
 
 ```bash
-sha256sum -c datum-1.2.1-image.tar.gz.sha256
-docker load < datum-1.2.1-image.tar.gz
+sha256sum -c datum-1.2.2-image.tar.gz.sha256
+docker load < datum-1.2.2-image.tar.gz
 docker compose up -d
 ```
 

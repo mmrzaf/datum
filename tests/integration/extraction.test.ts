@@ -7,6 +7,7 @@ import {
   approveProposal,
   getProposal,
   interpretSource,
+  pruneInvalidExtraction,
   reviewExtraction,
   reviseProposal,
   updateProposal,
@@ -92,6 +93,35 @@ function extraction(overrides: Partial<ExtractionResult> = {}): ExtractionResult
     warnings: [],
     ...overrides,
   }
+}
+
+function assertionRoleExtraction(): ExtractionResult {
+  return extraction({
+    entities: [
+      {
+        tempId: 'opinion',
+        label: 'Opinion of Hossein',
+        types: ['core.entity'],
+        confidence: 0.8,
+      },
+    ],
+    relations: [
+      {
+        type: 'core.assessment',
+        roles: {
+          assessor: { kind: 'me' },
+          subject: { kind: 'temp', id: 'opinion' },
+        },
+        properties: [],
+        basis: 'stated',
+        modality: 'actual',
+        polarity: 'positive',
+        confidence: 0.8,
+        evidence: [{ quote: 'I think Hossein is insincere', relation: 'supports' }],
+      },
+    ],
+    claims: [],
+  })
 }
 
 function providerReturning(value: ExtractionResult): AiProvider {
@@ -348,6 +378,23 @@ describe('AI interpretation pipeline', () => {
     )
     expect(unknownReferences.length).toBeGreaterThanOrEqual(2)
     expect(review.requiresReview).toBe(true)
+  })
+
+  it('rejects an assertion-only role filled by an entity', async () => {
+    const source = 'I think Hossein is insincere.'
+    const { review } = await reviewExtraction(world.context, source, assertionRoleExtraction())
+    expect(review.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: 'ROLE_TYPE_MISMATCH',
+        message: expect.stringContaining('core.assessment.subject'),
+      }),
+    )
+    expect(review.requiresReview).toBe(true)
+
+    const pruned = await pruneInvalidExtraction(world.context, source, assertionRoleExtraction())
+    expect(pruned.removed.relations).toBe(1)
+    expect(pruned.extraction.relations).toHaveLength(0)
+    expect(pruned.remainingBlocking).toHaveLength(0)
   })
 
   it('treats a value outside a property allowed list as a blocking review item', async () => {

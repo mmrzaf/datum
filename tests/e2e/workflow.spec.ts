@@ -634,6 +634,22 @@ test('captures comfortably from a phone-sized screen', async ({ page }) => {
     .fill('A note written on a phone.')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByText('A note written on a phone.').first()).toBeVisible()
+
+  await page
+    .getByRole('textbox', { name: 'Write or ask anything' })
+    .fill('Needs review: David says the workshop costs €500.')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('link', { name: 'Review what was found' }).first().click({
+    timeout: 15_000,
+  })
+  const review = page.getByRole('dialog')
+  await expect(review).toBeVisible()
+  const box = await review.boundingBox()
+  expect(box?.width ?? 0).toBeGreaterThan(380)
+  expect(box?.height ?? 0).toBeGreaterThan(800)
+  const approve = review.getByRole('button', { name: /Add findings|Add as unverified/ })
+  await expect(approve).toBeInViewport()
+
   await page.goto('/explore')
   await page.getByRole('button', { name: 'Write' }).click()
   await expect(page.getByRole('dialog', { name: 'New note' })).toBeVisible()
