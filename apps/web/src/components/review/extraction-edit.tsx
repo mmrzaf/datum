@@ -7,7 +7,7 @@ import type {
 import { X } from 'lucide-react'
 import * as React from 'react'
 import { toast } from 'sonner'
-import { useReviseProposal } from '../../lib/hooks'
+import { usePruneInvalidProposal, useReviseProposal } from '../../lib/hooks'
 import { cn } from '../../lib/utils'
 import {
   Button,
@@ -219,6 +219,7 @@ export function FixByText({
   broken: boolean
 }): React.ReactElement {
   const revise = useReviseProposal()
+  const prune = usePruneInvalidProposal()
   const [text, setText] = React.useState('')
   const send = (override?: string) => {
     const instruction = override ?? text.trim()
@@ -268,6 +269,21 @@ export function FixByText({
           className="mt-2 text-sm text-accent hover:underline disabled:opacity-50"
         >
           Or let Datum fix the blocking items itself
+        </button>
+      ) : null}
+      {broken ? (
+        <button
+          type="button"
+          disabled={prune.isPending || revise.isPending}
+          onClick={() =>
+            prune.mutate(proposalId, {
+              onSuccess: () => toast.success('Invalid items removed'),
+              onError: (error) => toast.error(error.message),
+            })
+          }
+          className="mt-2 block text-sm text-muted hover:text-ink hover:underline disabled:opacity-50"
+        >
+          {prune.isPending ? 'Removing invalid items…' : 'Or remove the invalid items instead'}
         </button>
       ) : null}
     </div>

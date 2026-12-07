@@ -117,7 +117,7 @@ app to loopback only. Tagged releases are published to `ghcr.io/<owner>/datum`.
 ```bash
 cp .env.example .env
 # Required changes in .env:
-#   DATUM_VERSION=1.1.1
+#   DATUM_VERSION=1.2.0
 #   POSTGRES_PASSWORD=<long, URL-safe password>
 #   APP_ORIGIN=https://datum.example.org   (or http://127.0.0.1:3000 for local use)
 #   COOKIE_SECURE=true                     (when served over TLS)
@@ -137,8 +137,8 @@ For an offline installation, download the image archive and checksum from the ma
 release, verify the archive, load it, then start compose:
 
 ```bash
-sha256sum -c datum-1.1.1-image.tar.gz.sha256
-docker load < datum-1.1.1-image.tar.gz
+sha256sum -c datum-1.2.0-image.tar.gz.sha256
+docker load < datum-1.2.0-image.tar.gz
 docker compose up -d
 ```
 
@@ -191,6 +191,7 @@ export DATUM_TOKEN=datum_...
 
 node apps/cli/dist/main.js status
 node apps/cli/dist/main.js capture "Met Daniel; he works on embedded systems."
+node apps/cli/dist/main.js foundation ./datum-foundation.md --roster ./datum-foundation.roster.json
 node apps/cli/dist/main.js search "embedded systems"
 node apps/cli/dist/main.js inspect <object-id>
 node apps/cli/dist/main.js query '{"version":1,"patterns":[...],"select":[...]}'
@@ -200,7 +201,9 @@ node apps/cli/dist/main.js mcp        # read-only MCP server on stdio
 ```
 
 `capture --file <path>` reads text from a file; `--no-interpret` stores without model
-interpretation.
+interpretation. `foundation <file> --roster <roster.json>` bootstraps the owner’s canonical entity
+roster before reading the narrative, so the model attaches statements to fixed identities instead of
+inventing entities from prose.
 
 ## Backup and restore
 

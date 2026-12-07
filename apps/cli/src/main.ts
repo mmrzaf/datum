@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFile, writeFile } from 'node:fs/promises'
 import { parseArgs } from 'node:util'
+import type { FoundationRequest } from '@datum/contracts'
 import { DatumApiError, DatumClient } from '@datum/sdk'
 import { runMcpServer } from './mcp'
 
@@ -9,6 +10,7 @@ const HELP = `Datum CLI
 Usage:
   datum capture <text> [--no-interpret]
   datum capture --file <path>
+  datum foundation <file> [--roster <path>] [--title <title>]
   datum search <query>
   datum query <json-or-file>
   datum inspect <object-id>
@@ -39,6 +41,8 @@ async function main(): Promise<void> {
     allowPositionals: true,
     options: {
       file: { type: 'string' },
+      roster: { type: 'string' },
+      title: { type: 'string' },
       'no-interpret': { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -58,6 +62,25 @@ async function main(): Promise<void> {
           text,
           sourceKind: 'capture',
           interpret: !values['no-interpret'],
+        },
+        crypto.randomUUID(),
+      )
+      console.log(JSON.stringify(result, null, 2))
+      return
+    }
+    case 'foundation': {
+      const file = rest[0] ?? values.file
+      if (!file) throw new Error('A Foundation narrative file is required')
+      const text = await readFile(file, 'utf8')
+      if (!text.trim()) throw new Error('The Foundation narrative is empty')
+      const roster = values.roster
+        ? (JSON.parse(await readFile(values.roster, 'utf8')) as FoundationRequest['roster'])
+        : undefined
+      const result = await api.startFoundation(
+        {
+          text,
+          ...(values.title ? { title: values.title } : {}),
+          ...(roster ? { roster } : {}),
         },
         crypto.randomUUID(),
       )

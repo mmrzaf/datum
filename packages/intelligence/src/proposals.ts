@@ -1,5 +1,6 @@
 import type { ServiceContext } from '@datum/application'
 import {
+  DatumError,
   type ExtractionRef,
   type ExtractionResult,
   type ExtractionValue,
@@ -16,9 +17,14 @@ import { sql } from 'kysely'
 import { reviseExtraction } from './extraction'
 import { reviewExtraction } from './extraction-review'
 import { refreshFoundationRunStats } from './foundation-consolidate'
-import { prepareFoundationProposal } from './foundation-identity'
+import {
+  loadRunIdentityOptions,
+  mergeDuplicateIdentities,
+  prepareFoundationProposal,
+} from './foundation-identity'
 import { integrateExtraction } from './integrate'
 import type { AiProvider } from './provider'
+import { pruneInvalidExtraction } from './review-prune'
 
 interface ProposalRow {
   id: string
@@ -444,6 +450,57 @@ export async function reviseProposal(
   return proposal
 }
 
+/**
+ * Removes every blocking item from a pending proposal without inventing replacements. Dropped items
+ * remain visible as non-blocking diagnostics, and the original extraction is retained for recovery.
+ */
+export async function pruneInvalidProposal(
+  context: ServiceContext,
+  proposalId: string,
+): Promise<ProposalDetail> {
+  const row = (await loadProposals(context, proposalId))[0]
+  if (!row) throw new DatumError('NOT_FOUND', 'Proposal not found')
+  if (row.status !== 'pending' || isAutoApplying(row)) {
+    throw new DatumError('CONFLICT', `Proposal is already ${row.status}`)
+  }
+  const extraction = extractionResultSchema.parse(parseJson(row.extraction))
+  const sourceText = await evidenceTextFor(context, row)
+  const pruned = await pruneInvalidExtraction(context, sourceText, extraction)
+  if (pruned.remainingBlocking.length) {
+    throw new DatumError('CONFLICT', 'Some blocking items could not be removed automatically', {
+      details: pruned.remainingBlocking,
+    })
+  }
+  const { review } = await reviewExtraction(context, sourceText, pruned.extraction)
+  const totalRemoved = pruned.removed.entities + pruned.removed.relations + pruned.removed.claims
+  const original = parseJson(row.original_extraction ?? row.extraction)
+  await context.db
+    .updateTable('proposals')
+    .set({
+      extraction: JSON.stringify(pruned.extraction),
+      original_extraction: JSON.stringify(original),
+      diagnostics: JSON.stringify([...review.diagnostics, ...pruned.removedItems]),
+      review: JSON.stringify({
+        requiresReview: review.requiresReview,
+        reasons: [
+          ...review.reasons,
+          ...(totalRemoved
+            ? [
+                `Datum removed ${totalRemoved} malformed item(s) before approval; the source is unchanged.`,
+              ]
+            : []),
+        ],
+        ...(correctionsOf(row).length ? { corrections: correctionsOf(row) } : {}),
+      }),
+    })
+    .where('id', '=', proposalId)
+    .where('status', '=', 'pending')
+    .execute()
+  const proposal = await getProposal(context, proposalId)
+  if (!proposal) throw new DatumError('NOT_FOUND', 'Proposal not found')
+  return proposal
+}
+
 export async function approveProposal(
   context: ServiceContext,
   proposalId: string,
@@ -469,10 +526,14 @@ export async function approveProposal(
     Object.assign(error, { code: 'CONFLICT' })
     throw error
   }
-  const extraction = await withoutCreatedSuggestions(
+  const cleaned = await withoutCreatedSuggestions(
     context,
     extractionResultSchema.parse(parseJson(row.extraction)),
   )
+  const extraction = row.ingestion_run_id
+    ? mergeDuplicateIdentities(cleaned, await loadRunIdentityOptions(context, row.ingestion_run_id))
+        .extraction
+    : cleaned
   const prepared = row.ingestion_run_id
     ? await prepareFoundationProposal(context, extraction, {
         runId: row.ingestion_run_id,

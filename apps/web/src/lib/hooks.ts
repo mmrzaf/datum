@@ -456,6 +456,16 @@ export function useReviseProposal() {
   })
 }
 
+export function usePruneInvalidProposal() {
+  return useMutation({
+    mutationFn: (id: string) => api.pruneInvalidProposal(id),
+    onSuccess: (proposal) => {
+      queryClient.setQueryData(queryKeys.proposal(proposal.id), proposal)
+      invalidateKnowledge()
+    },
+  })
+}
+
 export function useRejectProposal() {
   return useMutation({
     mutationFn: ({ id, note }: { id: string; note?: string }) => api.rejectProposal(id, note),

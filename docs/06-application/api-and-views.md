@@ -37,13 +37,35 @@ Define runtime request/response schemas in `contracts`, not route-specific dupli
 | `POST /api/foundations/:id/resume`    | Continue from the first unfinished section                                 |
 | `POST /api/foundations/:id/reprocess` | Create a review-only new generation over the same preserved source         |
 
-The start request contains `text`, an optional `title`, optional context object IDs, timezone and
-locale. Its response returns the source, revision, thread and run IDs plus the planned section count.
-The request is idempotent under `Idempotency-Key`; replay returns the existing source and run rather
-than duplicating them. The API never streams model text for Foundation. Progress and results are
-pollable durable state, so closing the browser does not stop the requested reading. The SDK exposes
-the same operations as `startFoundation`, `foundations`, `foundation`, `cancelFoundation`,
-`resumeFoundation` and `reprocessFoundation`.
+The start request contains `text`, an optional `title`, optional context object IDs, timezone,
+locale, and an optional `roster`. A roster is `{version: 1, entities: [...]}`; each entity has a
+label, one or more entity types, up to ten aliases and an optional description, plus an optional
+stable key. The roster is validated before the source is captured, then created or reused in one
+atomic changeset before the first section is read. `POST /api/foundations/:id/reprocess` accepts the
+same optional roster body. The roster identities become authoritative for that reading; new names
+remain review material.
+
+```json
+{
+  "version": 1,
+  "entities": [
+    {
+      "key": "mira",
+      "label": "Mira",
+      "types": ["core.person"],
+      "aliases": ["Mira"],
+      "description": "The owner's sister."
+    }
+  ]
+}
+```
+
+The response returns the source, revision, thread and run IDs plus the planned section count. The
+request is idempotent under `Idempotency-Key`; replay returns the existing source and run rather than
+duplicating them. The API never streams model text for Foundation. Progress and results are pollable
+durable state, so closing the browser does not stop the requested reading. The SDK exposes the same
+operations as `startFoundation`, `foundations`, `foundation`, `cancelFoundation`, `resumeFoundation`
+and `reprocessFoundation`.
 
 A normal `POST /api/captures` with roughly 30,000 characters or more returns `interpretation:
 "foundation"` and a `foundationRunId`; the source is already stored and the run is queued. This is the
@@ -139,7 +161,10 @@ contract. A capture can carry `threadId` and `contextObjectIds`; Home shows the
 resulting state without requiring a separate review workflow. A foundation run is a different,
 explicitly requested workflow: one source, many bounded section checkpoints and one consolidated
 review. Its proposals carry `ingestionRunId` so the Inbox can link back to the narrative rather than
-showing one card per section.
+showing one card per section. Pending review can be corrected textually with
+`POST /api/proposals/:id/revise`, or cleaned deterministically with
+`POST /api/proposals/:id/prune-invalid`: only blocking items are removed, every removal is retained
+as a non-blocking diagnostic, and the original extraction remains available.
 
 Use TanStack Router for focused IDs and shareable local routes and TanStack Query for cache/invalidation. Projection tables are rendered by the web app from the query result contract. API responses and client caches follow the same authorization boundary. On change set commit invalidate affected objects/views based on returned dependency keys or conservative scope invalidation. Do not keep independent mutable copies of domain state in components. Separate ephemeral UI state (layout, filters, selection) from canonical records. Query result cursors, scope and catalog version remain tied to the request. Avoid shared CDN caching of personal records.
 

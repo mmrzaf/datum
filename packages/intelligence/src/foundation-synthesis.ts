@@ -12,6 +12,7 @@ import {
   extractionValueGuide,
   parseExtractionResult,
 } from './extraction-prompt'
+import { mergeDuplicateIdentities } from './foundation-identity'
 import { type FoundationBriefView, mergeFoundationExtractions } from './foundation-plan'
 import { withEvidenceSpans } from './foundation-segment'
 import { errorMessage, parseJson, type RunRecord } from './foundation-store'
@@ -267,14 +268,15 @@ export async function synthesizeRun(
     }
   }
   const merged = mergeFoundationExtractions(inputs)
+  const identities = mergeDuplicateIdentities(merged.extraction)
   const extractionContext = await buildExtractionContext(context, text)
   const brief = parseJson<FoundationBriefView>(run.brief)
   const system = synthesisSystemPrompt({
     title: run.title,
     brief,
     sections: sectionInfo.text,
-    entities: entityIndexText(merged.extraction),
-    facts: existingFactsText(merged.extraction),
+    entities: entityIndexText(identities.extraction),
+    facts: existingFactsText(identities.extraction),
     extractionContext,
     text,
   })
@@ -298,7 +300,7 @@ export async function synthesizeRun(
     })
     try {
       const parsed = parseExtractionResult(response.content)
-      const injected = injectIndexedEntities(parsed, merged.extraction)
+      const injected = injectIndexedEntities(parsed, identities.extraction)
       return {
         extraction: withEvidenceSpans(injected, text, 0),
         info: {

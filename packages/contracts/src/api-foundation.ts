@@ -1,6 +1,35 @@
 import { z } from 'zod'
 import type { ClarificationView, ProposalSummary } from './api-capture'
 import type { ObjectSummary } from './api-object'
+import { definitionKeySchema } from './ids'
+
+/**
+ * A roster is the owner's canonical list of identities for a Foundation
+ * bootstrap. Entities are created or reused before the narrative is read, so a
+ * section reader can attach statements to fixed IDs instead of inventing new
+ * identities from prose.
+ */
+export const foundationRosterEntitySchema = z.object({
+  key: z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .regex(/^[a-z0-9][a-z0-9-]*$/)
+    .optional(),
+  label: z.string().trim().min(1).max(300),
+  types: z.array(definitionKeySchema).min(1).max(8),
+  aliases: z.array(z.string().trim().min(1).max(300)).max(10).default([]),
+  description: z.string().trim().max(5_000).optional(),
+})
+
+export const foundationRosterSchema = z.object({
+  version: z.literal(1).default(1),
+  entities: z.array(foundationRosterEntitySchema).min(1).max(200),
+})
+
+export type FoundationRosterEntity = z.infer<typeof foundationRosterEntitySchema>
+export type FoundationRoster = z.infer<typeof foundationRosterSchema>
 
 /**
  * A foundation reading is one large narrative read in bounded segments. The
@@ -13,9 +42,17 @@ export const foundationRequestSchema = z.object({
   contextObjectIds: z.array(z.uuid()).max(20).optional(),
   clientTimezone: z.string().max(64).optional(),
   locale: z.string().max(20).optional(),
+  roster: foundationRosterSchema.optional(),
 })
 
+export const foundationReprocessRequestSchema = z
+  .object({
+    roster: foundationRosterSchema.optional(),
+  })
+  .optional()
+
 export type FoundationRequest = z.infer<typeof foundationRequestSchema>
+export type FoundationReprocessRequest = z.infer<typeof foundationReprocessRequestSchema>
 
 export type FoundationStatus =
   | 'queued'

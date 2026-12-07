@@ -80,6 +80,29 @@ Prefer a single model with good structured-output capability first; evaluate mod
 Foundation is not ordinary capture repeated in chunks. One large source is preserved, then read as a
 single document with bounded memory and explicit checkpoints.
 
+### Roster-first bootstrap
+
+A Foundation import may include an optional canonical roster: the owner’s list of identities with a
+stable key, label, entity types, aliases and a short description. When supplied, Datum creates or
+reuses every roster entity in one atomic changeset **before** the first section is read. Each entity
+is registered in the run’s identity directory with no section mention yet.
+
+The roster is authoritative for the reading:
+
+- An exact roster label or alias is sufficient to use its UUID. The section prompt says so explicitly.
+- A name outside the roster may propose a new entity, but that entity and every statement that
+  depends on it stay in the review proposal. New entities are never auto-integrated during a
+  roster-backed reading.
+- The roster is validated before the source is captured: keys and names must be unique, each name
+  must point to at most one existing identity, types must be entity types, type changes must be
+  compatible with an existing identity, and the owner cannot be imported as a roster entity.
+- Reusing a roster is idempotent. A later generation reuses the same identities and adds only missing
+  aliases, types or a first description.
+
+Without a roster the connected reader behaves as before. The roster is the stronger path for a
+one-time personal Foundation because it removes duplicate identity creation at the source instead of
+repairing it after reading.
+
 ### Reading strategy
 
 1. **Plan by structure, not fixed windows.** A repeated Markdown heading level defines the document's
@@ -106,7 +129,8 @@ single document with bounded memory and explicit checkpoints.
    relationship, employer, place, alias, explicit reference or narrative continuity. A conflicting
    identifying association keeps the identities separate. The linker never searches the whole
    knowledge base by name, never accepts a model-supplied UUID outside the run or an earlier reading
-   of the same source, and preserves ambiguity as separate provisional identities.
+   of the same source, and preserves ambiguity as separate provisional identities. A supplied roster
+   is the explicit exception: its exact names are the owner’s decision and are reused directly.
 6. **Validate and split.** Segment output uses the same extraction contract and deterministic review.
    Evidence quotes must be verbatim in that section; absolute spans are filled before storage. Safe
    owner-stated/observed actual positive material can commit; the remainder stays in a pending
@@ -119,7 +143,9 @@ single document with bounded memory and explicit checkpoints.
 8. **Reconcile globally.** After reading, the run merges remaining review material into a small number
    of readable proposals, removes exact duplicates, records duplicate claims/relations, groups
    possible same-name identities and reports conflicts. At most a few consolidated questions are
-   persisted. An identity is never merged automatically by name.
+   persisted. An identity is never merged automatically by name. A proposal can also be cleaned
+   deterministically: blocking items that cannot be made valid are removed, each removal is recorded
+   as a non-blocking diagnostic, and the pre-clean extraction stays available for recovery.
 
 9. **Synthesize the whole document.** For a narrative within the whole-document budget, a second
    review-only pass receives the complete text, the section map and summaries, and the merged entity

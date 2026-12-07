@@ -290,6 +290,10 @@ export class DatumClient {
     return this.post<ProposalDetail>(`/api/proposals/${id}/revise`, { instruction })
   }
 
+  pruneInvalidProposal(id: string): Promise<ProposalDetail> {
+    return this.post<ProposalDetail>(`/api/proposals/${id}/prune-invalid`)
+  }
+
   approveProposal(id: string): Promise<{
     changesetId: string
     affectedObjects: Array<{ id: string; kind: string; label: string }>

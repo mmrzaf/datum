@@ -16,6 +16,7 @@ import {
   approveProposal,
   getProposal,
   listProposals,
+  pruneInvalidProposal,
   rejectProposal,
   reviseProposal,
   updateProposal,
@@ -179,6 +180,13 @@ export function registerCaptureRoutes(app: FastifyInstance, services: ServerServ
     const body = parseBody(proposalReviseRequestSchema, request)
     if (!services.provider) throw new DatumError('AI_UNAVAILABLE', 'No model is configured')
     return reviseProposal(context, services.provider, params.id, body.instruction)
+  })
+
+  app.post('/api/proposals/:id/prune-invalid', async (request) => {
+    const auth = requireWrite(request)
+    const context = await loadServiceContext(services, auth.userId)
+    const params = request.params as { id: string }
+    return pruneInvalidProposal(context, params.id)
   })
 
   app.post('/api/proposals/:id/approve', async (request) => {

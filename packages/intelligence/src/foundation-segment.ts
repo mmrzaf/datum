@@ -487,7 +487,16 @@ export async function applySegmentProposal(
     })
     return []
   }
-  if (!review.requiresReview) {
+  const blocked = settings.roster
+    ? new Set(
+        extraction.entities.filter((entity) => !entity.existingId).map((entity) => entity.tempId),
+      )
+    : new Set<string>()
+  const rosterReviewReasons =
+    settings.roster && blocked.size
+      ? ['New identities are held for review because this reading uses a canonical roster.']
+      : []
+  if (!review.requiresReview && blocked.size === 0) {
     const integrated = await integrateExtraction(context, {
       proposalId: proposal.id,
       sourceRevisionId: run.source_revision_id,
@@ -515,14 +524,14 @@ export async function applySegmentProposal(
     })
     return integrated.affectedObjects.map((object) => object.id)
   }
-  const split = splitSafeExtraction(extraction, diagnostics, context.confidenceThreshold)
+  const split = splitSafeExtraction(extraction, diagnostics, context.confidenceThreshold, blocked)
   if (!split) {
     await context.db
       .updateTable('proposals')
       .set({
         review: JSON.stringify({
           requiresReview: true,
-          reasons: review.reasons,
+          reasons: [...review.reasons, ...rosterReviewReasons],
         }),
       })
       .where('id', '=', proposal.id)
@@ -560,7 +569,9 @@ export async function applySegmentProposal(
       diagnostics: JSON.stringify(remaining.review.diagnostics),
       review: JSON.stringify({
         requiresReview: !approved,
-        reasons: remaining.review.reasons,
+        reasons: approved
+          ? remaining.review.reasons
+          : [...remaining.review.reasons, ...rosterReviewReasons],
       }),
       ...(approved
         ? {
@@ -711,6 +722,7 @@ export async function processSegment(
       nextPreview,
       contextObjects: contextRows.rows,
       extractionContext,
+      roster: settings.roster,
     })
     const extraction = await prepareFoundationProposal(
       context,
@@ -724,6 +736,7 @@ export async function processSegment(
         sourceRevisionId: run.source_revision_id,
         segmentText,
         ordinal: segment.ordinal,
+        authoritativeRoster: settings.roster,
       },
     )
     const { review } = await reviewExtraction(context, segmentText, extraction)

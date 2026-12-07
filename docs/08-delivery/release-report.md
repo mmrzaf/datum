@@ -1,8 +1,39 @@
 # Release report
 
-**Current release:** Datum 1.1.1. The sections below the 1.1.1 summary describe 1.1.0 and 1.0.0
-and are kept as the record of those releases; surface names in the 1.0.0 record (Desk, Perspectives,
-Decisions) are the 1.0.0 names.
+**Current release:** Datum 1.2.0. The sections below the 1.2.0 summary describe 1.1.1, 1.1.0 and
+1.0.0 and are kept as the record of those releases; surface names in the 1.0.0 record (Desk,
+Perspectives, Decisions) are the 1.0.0 names.
+
+## 1.2.0
+
+**Roster-first Foundation import.** A Foundation request can carry a canonical entity roster:
+stable keys, labels, entity types, aliases and descriptions. Datum validates the roster before the
+source is captured, then creates or reuses every identity in one atomic changeset before the first
+section is read. The roster is authoritative for the reading: an exact name or alias is enough to use
+its UUID, and the section reader cannot create a new identity for a roster name. Names outside the
+roster remain in review, and the run records which identities were bootstrapped. The import is
+idempotent across generations and rejects duplicate names, type conflicts, owner entries and names
+that already point to more than one identity. `datum foundation <file> --roster <roster.json>` is the
+CLI path; `POST /api/foundations` and the reprocess endpoint accept the same roster body.
+
+**Deterministic review cleanup.** A pending proposal can now be cleaned with
+`POST /api/proposals/:id/prune-invalid` (also exposed in the review UI). Only blocking items are
+removed; each removal becomes a non-blocking diagnostic, the original extraction is retained for
+recovery, and the source is never changed. The “let Datum fix it” model path remains available, but a
+malformed model response is no longer the only way to reach an approvable proposal.
+
+**Identity consolidation.** A consolidated Foundation review now merges duplicate labels and aliases
+against identities established by the run, with type and identifying-association safeguards for
+genuinely distinct same-name things. A new reading generation supersedes pending proposals and open
+questions from earlier generations of the same source.
+
+| Check (1.2.0 working tree) | Result                                                                 |
+| -------------------------- | ---------------------------------------------------------------------- |
+| `pnpm verify`              | Passed: typecheck, Biome, tests, web/server/CLI build.                 |
+| `pnpm test`                | **217 passed** in 33 files (unit and PostgreSQL integration).          |
+| Real Foundation roster     | 12/12 sections; 49 roster identities; clean consolidated review.       |
+| Review cleanup             | 16 malformed items removed deterministically; approval succeeded.      |
+| Production roster check    | 53 roster identities; no ambiguity or type conflict against live data. |
 
 ## 1.1.1
 

@@ -8,6 +8,7 @@ import type {
 import { foldLabel } from '@datum/kernel'
 import { sql } from 'kysely'
 import { reviewExtraction } from './extraction-review'
+import { loadRunIdentityOptions, mergeDuplicateIdentities } from './foundation-identity'
 import {
   batchFoundationExtraction,
   mergeFoundationExtractions,
@@ -211,6 +212,7 @@ export async function consolidateRun(
   }
   const merged = mergeFoundationExtractions(inputs)
   let extraction = merged.extraction
+  let duplicateEntities = merged.duplicateEntities
   let duplicateClaims = merged.duplicateClaims
   let duplicateRelations = merged.duplicateRelations
   if (synthesis) {
@@ -219,6 +221,14 @@ export async function consolidateRun(
     duplicateClaims += synthesized.duplicateClaims
     duplicateRelations += synthesized.duplicateRelations
   }
+  const identities = mergeDuplicateIdentities(
+    extraction,
+    await loadRunIdentityOptions(context, run.id),
+  )
+  extraction = identities.extraction
+  duplicateEntities += identities.duplicateEntities
+  duplicateClaims += identities.duplicateClaims
+  duplicateRelations += identities.duplicateRelations
   const batches = batchFoundationExtraction(extraction)
   const sourceText = run.content_text ?? ''
   const prepared: Array<{
@@ -256,7 +266,7 @@ export async function consolidateRun(
       .execute()
     return {
       proposals: 0,
-      duplicateEntities: merged.duplicateEntities,
+      duplicateEntities,
       duplicateClaims,
       duplicateRelations,
     }
@@ -292,7 +302,7 @@ export async function consolidateRun(
   })
   return {
     proposals: prepared.length,
-    duplicateEntities: merged.duplicateEntities,
+    duplicateEntities,
     duplicateClaims,
     duplicateRelations,
   }

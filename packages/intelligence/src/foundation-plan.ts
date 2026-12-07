@@ -14,12 +14,15 @@ export interface FoundationSettings {
   segmentCharacters: number
   maxSegments: number
   reviewOnly: boolean
+  /** The run was bootstrapped from an owner-supplied canonical entity roster. */
+  roster: boolean
 }
 
 export const DEFAULT_FOUNDATION_SETTINGS: FoundationSettings = {
   segmentCharacters: 6_500,
   maxSegments: 240,
   reviewOnly: false,
+  roster: false,
 }
 
 export interface FoundationSegmentPlan {

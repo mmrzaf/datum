@@ -37,6 +37,7 @@ export interface FoundationSegmentPromptInput {
   nextPreview: string | null
   contextObjects: Array<{ id: string; label: string; kind: string }>
   extractionContext: ExtractionContext
+  roster: boolean
 }
 
 function briefText(brief: FoundationBriefView): string {
@@ -145,6 +146,16 @@ ${directoryText(input.directory)}
 OTHER KNOWN IDENTITIES (context only; use only if this segment clearly refers to one)
 ${knownIdentitiesText(input.knownIdentities)}
 
+${
+  input.roster
+    ? `CANONICAL FOUNDATION ROSTER
+This narrative was imported with the owner's canonical entity roster. The identities in the directory
+above are authoritative. For any exact roster label or alias, use its existing UUID; that name match is
+sufficient. Do not create a new entity whose label or alias is already in the roster. A name that is not
+in the roster may be proposed as a new entity and will be reviewed separately.
+`
+    : ''
+}
 READING SO FAR
 ${priorText(input.prior)}
 
@@ -193,11 +204,23 @@ HISTORICAL AND EPISTEMIC RULES
   Some material may remain unclassified; that is normal.
 
 IDENTITY AND REFERENCE RULES
-- Recurring people and things may appear under different names, nicknames, pronouns or descriptions.
-  Use an existing ID only when this segment clearly, specifically refers to that identity. A shared
-  name, a similar job or a compatible type is not enough. Set identityEvidence to a verbatim quote
-  from THIS segment that establishes the reference (for example a role, a shared relationship, an
-  employer, a place or a distinguishing fact) and identityReason to one short sentence.
+${
+  input.roster
+    ? `- The canonical roster is authoritative. For an exact roster name or alias, use its existing
+  UUID; no additional evidence is needed. Do not create a new entity for a name or alias that is in
+  the roster.
+- For a name that is not in the roster, use an existing ID only when this segment clearly,
+  specifically refers to that identity. A shared name, a similar job or a compatible type is not
+  enough. Set identityEvidence to a verbatim quote from THIS segment that establishes the reference
+  (for example a role, a shared relationship, an employer, a place or a distinguishing fact) and
+  identityReason to one short sentence.`
+    : `- Recurring people and things may appear under different names, nicknames, pronouns or
+  descriptions. Use an existing ID only when this segment clearly, specifically refers to that
+  identity. A shared name, a similar job or a compatible type is not enough. Set identityEvidence to
+  a verbatim quote from THIS segment that establishes the reference (for example a role, a shared
+  relationship, an employer, a place or a distinguishing fact) and identityReason to one short
+  sentence.`
+}
 - When two established identities could match, or the reference is only weakly supported, create a
   new temp entity instead. Datum will keep both identities separate and ask later; it will never
   merge them by name.
