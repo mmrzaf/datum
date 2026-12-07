@@ -281,6 +281,71 @@ describe('relation cleanup', () => {
     expect(current.rows[0]?.count).toBe('2')
   })
 
+  it('merges education programmes that differ only by a generic qualifier', async () => {
+    await runCommands(world.context, {
+      idempotencyKey: 'dedupe-programme-entities',
+      commands: [
+        { kind: 'createEntity', label: 'Programme Student', typeKeys: ['core.person'] },
+        { kind: 'createEntity', label: 'Programme University', typeKeys: ['core.organization'] },
+      ],
+    })
+    const ids = await idsByLabel(['Programme Student', 'Programme University'])
+    const student = ids.get('Programme Student')
+    const university = ids.get('Programme University')
+    expect(student).toBeTruthy()
+    expect(university).toBeTruthy()
+    if (!student || !university) return
+
+    for (const [key, title] of [
+      ['dedupe-programme-a', 'Industrial Engineering'],
+      ['dedupe-programme-b', 'Industrial Engineering student'],
+    ] as const) {
+      await runCommands(world.context, {
+        idempotencyKey: key,
+        commands: [
+          {
+            kind: 'recordRelation',
+            typeKey: 'core.education',
+            roles: {
+              student: { entityId: student },
+              institution: { entityId: university },
+            },
+            properties: [{ propertyKey: 'core.role_title', value: { kind: 'text', value: title } }],
+            basis: 'stated',
+            status: 'accepted',
+            modality: 'actual',
+            polarity: 'positive',
+          },
+        ],
+      })
+    }
+
+    const report = await dedupeRelations(world.context)
+    expect(report.groups).toBe(1)
+    expect(report.mergedRelations).toBe(1)
+
+    const current = await sql<{ relations: string; titles: string }>`
+      SELECT
+        (SELECT count(*)::text
+           FROM relations r
+           JOIN definitions d ON d.id = r.definition_id
+           JOIN relation_revisions rr ON rr.relation_id = r.id AND rr.revision = r.current_revision
+           JOIN propositions p ON p.relation_revision_id = rr.id AND p.kind = 'relation'
+           JOIN assertions a ON a.current_proposition_id = p.id
+           JOIN assertion_revisions ar ON ar.assertion_id = a.id AND ar.revision = a.current_revision
+          WHERE d.key = 'core.education' AND ar.status <> 'retracted') AS relations,
+        (SELECT count(*)::text
+           FROM propositions p
+           JOIN definitions d ON d.id = p.definition_id
+           JOIN assertions a ON a.current_proposition_id = p.id
+           JOIN assertion_revisions ar ON ar.assertion_id = a.id AND ar.revision = a.current_revision
+          WHERE p.kind = 'property' AND d.key = 'core.role_title'
+            AND ar.status <> 'retracted') AS titles
+    `.execute(handle.db)
+    expect(current.rows[0]?.relations).toBe('1')
+    expect(current.rows[0]?.titles).toBe('1')
+  })
+
   it('merges a whole-source evidence record with a located span', async () => {
     const captured = await captureSource(world.context, {
       text: 'Cleanup Person is friends with Cleanup Friend.',

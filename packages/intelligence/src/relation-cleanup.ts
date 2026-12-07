@@ -82,14 +82,47 @@ function signature(relation: RelationRow): string {
   return JSON.stringify([relation.typeKey, normalized])
 }
 
-/** Properties that identify a distinct role or programme; descriptions are mergeable. */
+const GENERIC_PROGRAMME_QUALIFIERS = new Set([
+  'student',
+  'studies',
+  'study',
+  'program',
+  'programme',
+  'degree',
+])
+
+/**
+ * Properties that identify a distinct role or programme; descriptions are
+ * mergeable. Education programme titles ignore generic qualifiers such as
+ * "student", so "Industrial Engineering" and "Industrial Engineering student"
+ * describe the same programme. Employment titles are never normalized because
+ * "Engineer" and "Senior Engineer" are different roles.
+ */
+function identityValue(typeKey: string, propertyKey: string, payload: unknown): string {
+  if (typeKey !== 'core.education' || propertyKey !== 'core.role_title') {
+    return JSON.stringify(payload)
+  }
+  const parsed = valueSchema.safeParse(payload)
+  if (!parsed.success || parsed.data.kind !== 'text') return JSON.stringify(payload)
+  const normalized = parsed.data.value
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .split(' ')
+    .filter((word) => word && !GENERIC_PROGRAMME_QUALIFIERS.has(word))
+    .join(' ')
+  return normalized || JSON.stringify(payload)
+}
+
 function identityProperties(relation: RelationRow): Map<string, string> {
   const map = new Map<string, string>()
   for (const property of relation.properties) {
     if (property.propertyKey === 'core.description' || property.propertyKey === 'core.note') {
       continue
     }
-    map.set(property.propertyKey, JSON.stringify(property.payload))
+    map.set(
+      property.propertyKey,
+      identityValue(relation.typeKey, property.propertyKey, property.payload),
+    )
   }
   return map
 }
@@ -352,7 +385,12 @@ export async function dedupeRelations(context: ServiceContext): Promise<Relation
       const duplicates = partition.slice(1)
       const survivorPropertyKeys = new Set(
         survivor.properties.map(
-          (property) => `${property.propertyKey}|${JSON.stringify(property.payload)}`,
+          (property) =>
+            `${property.propertyKey}|${identityValue(
+              survivor.typeKey,
+              property.propertyKey,
+              property.payload,
+            )}`,
         ),
       )
       for (const duplicate of duplicates) {
@@ -364,7 +402,11 @@ export async function dedupeRelations(context: ServiceContext): Promise<Relation
             )
             continue
           }
-          const key = `${property.propertyKey}|${JSON.stringify(parsed.data)}`
+          const key = `${property.propertyKey}|${identityValue(
+            survivor.typeKey,
+            property.propertyKey,
+            parsed.data,
+          )}`
           if (!survivorPropertyKeys.has(key)) {
             survivorPropertyKeys.add(key)
             commands.push({
