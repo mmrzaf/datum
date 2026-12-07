@@ -157,4 +157,127 @@ describe('relation cleanup', () => {
     `.execute(handle.db)
     expect(descriptions.rows[0]?.count).toBe('2')
   })
+
+  it('unions validity when merging the same relation across periods', async () => {
+    await runCommands(world.context, {
+      idempotencyKey: 'dedupe-validity-entities',
+      commands: [
+        { kind: 'createEntity', label: 'Validity Person', typeKeys: ['core.person'] },
+        { kind: 'createEntity', label: 'Validity School', typeKeys: ['core.organization'] },
+      ],
+    })
+    const ids = await idsByLabel(['Validity Person', 'Validity School'])
+    const student = ids.get('Validity Person')
+    const school = ids.get('Validity School')
+    expect(student).toBeTruthy()
+    expect(school).toBeTruthy()
+    if (!student || !school) return
+
+    for (const [key, from, to] of [
+      ['dedupe-validity-a', '2022-09', '2023-09'],
+      ['dedupe-validity-b', '2024-09', '2026-12'],
+    ] as const) {
+      await runCommands(world.context, {
+        idempotencyKey: key,
+        commands: [
+          {
+            kind: 'recordRelation',
+            typeKey: 'core.education',
+            roles: {
+              student: { entityId: student },
+              institution: { entityId: school },
+            },
+            basis: 'stated',
+            status: 'accepted',
+            modality: 'actual',
+            polarity: 'positive',
+            validity: {
+              kind: 'interval',
+              from: { kind: 'date', value: from, precision: 'month' },
+              to: { kind: 'date', value: to, precision: 'month' },
+            },
+          },
+        ],
+      })
+    }
+
+    await dedupeRelations(world.context)
+
+    const validity = await sql<{
+      count: string
+      kind: string
+      from: string | null
+      to: string | null
+    }>`
+      SELECT count(*)::text AS count,
+             min(ar.validity_kind) AS kind,
+             min(ar.valid_from::text) AS from,
+             max(ar.valid_to::text) AS to
+        FROM relations r
+        JOIN definitions d ON d.id = r.definition_id
+        JOIN relation_revisions rr ON rr.relation_id = r.id AND rr.revision = r.current_revision
+        JOIN propositions p ON p.relation_revision_id = rr.id AND p.kind = 'relation'
+        JOIN assertions a ON a.current_proposition_id = p.id
+        JOIN assertion_revisions ar ON ar.assertion_id = a.id AND ar.revision = a.current_revision
+       WHERE d.key = 'core.education' AND ar.status <> 'retracted'
+    `.execute(handle.db)
+    expect(validity.rows[0]?.count).toBe('1')
+    expect(validity.rows[0]?.kind).toBe('interval')
+    expect(validity.rows[0]?.from).toContain('2022-09')
+    expect(validity.rows[0]?.to).toContain('2026-12')
+  })
+
+  it('keeps different role titles separate', async () => {
+    await runCommands(world.context, {
+      idempotencyKey: 'dedupe-role-entities',
+      commands: [
+        { kind: 'createEntity', label: 'Role Person', typeKeys: ['core.person'] },
+        { kind: 'createEntity', label: 'Role Company', typeKeys: ['core.organization'] },
+      ],
+    })
+    const ids = await idsByLabel(['Role Person', 'Role Company'])
+    const person = ids.get('Role Person')
+    const company = ids.get('Role Company')
+    expect(person).toBeTruthy()
+    expect(company).toBeTruthy()
+    if (!person || !company) return
+
+    for (const [key, role] of [
+      ['dedupe-role-a', 'CTO'],
+      ['dedupe-role-b', 'Engineer'],
+    ] as const) {
+      await runCommands(world.context, {
+        idempotencyKey: key,
+        commands: [
+          {
+            kind: 'recordRelation',
+            typeKey: 'core.employment',
+            roles: {
+              employee: { entityId: person },
+              employer: { entityId: company },
+            },
+            properties: [{ propertyKey: 'core.role_title', value: { kind: 'text', value: role } }],
+            basis: 'stated',
+            status: 'accepted',
+            modality: 'actual',
+            polarity: 'positive',
+          },
+        ],
+      })
+    }
+
+    const report = await dedupeRelations(world.context)
+    expect(report.groups).toBe(0)
+    const current = await sql<{ count: string }>`
+      SELECT count(*)::text AS count
+        FROM relations r
+        JOIN definitions d ON d.id = r.definition_id
+        JOIN relation_revisions rr ON rr.relation_id = r.id AND rr.revision = r.current_revision
+        JOIN propositions p ON p.relation_revision_id = rr.id AND p.kind = 'relation'
+        JOIN assertions a ON a.current_proposition_id = p.id
+        JOIN assertion_revisions ar ON ar.assertion_id = a.id AND ar.revision = a.current_revision
+       WHERE d.key = 'core.employment' AND ar.status <> 'retracted'
+    `.execute(handle.db)
+    expect(current.rows[0]?.count).toBe('2')
+  })
 })

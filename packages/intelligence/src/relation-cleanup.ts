@@ -79,13 +79,28 @@ function signature(relation: RelationRow): string {
   const normalized = SYMMETRIC.has(relation.typeKey)
     ? pairs.map(([, objectId]) => objectId).sort((a, b) => a.localeCompare(b))
     : pairs
-  return JSON.stringify([
-    relation.typeKey,
-    normalized,
-    relation.validityKind,
-    relation.validFrom ?? null,
-    relation.validTo ?? null,
-  ])
+  return JSON.stringify([relation.typeKey, normalized])
+}
+
+/** Properties that identify a distinct role or programme; descriptions are mergeable. */
+function identityProperties(relation: RelationRow): Map<string, string> {
+  const map = new Map<string, string>()
+  for (const property of relation.properties) {
+    if (property.propertyKey === 'core.description' || property.propertyKey === 'core.note') {
+      continue
+    }
+    map.set(property.propertyKey, JSON.stringify(property.payload))
+  }
+  return map
+}
+
+function compatibleProperties(left: RelationRow, right: RelationRow): boolean {
+  const a = identityProperties(left)
+  const b = identityProperties(right)
+  for (const [key, value] of a) {
+    if (b.has(key) && b.get(key) !== value) return false
+  }
+  return true
 }
 
 function evidenceKey(item: RelationRow['evidence'][number]): string {
@@ -99,6 +114,34 @@ function parseJsonish(value: unknown): unknown {
   } catch {
     return value
   }
+}
+
+function mergedValidity(relations: RelationRow[]): import('@datum/contracts').Validity | undefined {
+  const intervals = relations.filter((relation) => relation.validityKind === 'interval')
+  if (!intervals.length) return undefined
+  const from = intervals
+    .map((relation) => parseJsonish(relation.validFrom))
+    .filter(
+      (value): value is { value: string } =>
+        !!value && typeof value === 'object' && 'value' in value,
+    )
+    .sort((a, b) => a.value.localeCompare(b.value))[0]
+  const openTo = intervals.some((relation) => !relation.validTo)
+  const to = openTo
+    ? undefined
+    : intervals
+        .map((relation) => parseJsonish(relation.validTo))
+        .filter(
+          (value): value is { value: string } =>
+            !!value && typeof value === 'object' && 'value' in value,
+        )
+        .sort((a, b) => a.value.localeCompare(b.value))
+        .at(-1)
+  return {
+    kind: 'interval',
+    ...(from ? { from } : {}),
+    ...(to ? { to } : {}),
+  } as import('@datum/contracts').Validity
 }
 
 /**
@@ -279,123 +322,140 @@ export async function dedupeRelations(context: ServiceContext): Promise<Relation
 
   const commands: Parameters<typeof runCommands>[1]['commands'] = []
   let mergedRelations = 0
+  let mergedGroups = 0
   const skippedGroups = 0
   const warnings: string[] = []
   for (const group of groups.values()) {
     if (group.length < 2) continue
-    group.sort((a, b) => {
-      if (a.status !== b.status) return a.status === 'accepted' ? -1 : 1
-      const basis = (BASIS_RANK[b.basis] ?? 0) - (BASIS_RANK[a.basis] ?? 0)
-      if (basis !== 0) return basis
-      if (a.properties.length !== b.properties.length) {
-        return b.properties.length - a.properties.length
-      }
-      return a.createdAt.getTime() - b.createdAt.getTime()
-    })
-    const survivor = group[0]
-    if (!survivor) continue
-    const duplicates = group.slice(1)
-    const survivorPropertyKeys = new Set(
-      survivor.properties.map(
-        (property) => `${property.propertyKey}|${JSON.stringify(property.payload)}`,
-      ),
-    )
-    for (const duplicate of duplicates) {
-      for (const property of duplicate.properties) {
-        const parsed = valueSchema.safeParse(property.payload)
-        if (!parsed.success) {
-          warnings.push(
-            `Could not copy a ${property.propertyKey} claim from a duplicate ${survivor.typeKey}; its value was invalid.`,
-          )
-          continue
+    const partitions: RelationRow[][] = []
+    for (const relation of group) {
+      const target = partitions.find((partition) =>
+        partition.every((item) => compatibleProperties(item, relation)),
+      )
+      if (target) target.push(relation)
+      else partitions.push([relation])
+    }
+    for (const partition of partitions) {
+      if (partition.length < 2) continue
+      mergedGroups += 1
+      partition.sort((a, b) => {
+        if (a.status !== b.status) return a.status === 'accepted' ? -1 : 1
+        const basis = (BASIS_RANK[b.basis] ?? 0) - (BASIS_RANK[a.basis] ?? 0)
+        if (basis !== 0) return basis
+        if (a.properties.length !== b.properties.length) {
+          return b.properties.length - a.properties.length
         }
-        const key = `${property.propertyKey}|${JSON.stringify(parsed.data)}`
-        if (!survivorPropertyKeys.has(key)) {
-          survivorPropertyKeys.add(key)
-          commands.push({
-            kind: 'recordProperty',
-            subjectId: survivor.relationId,
-            propertyKey: property.propertyKey,
-            value: parsed.data,
-            basis: property.basis as
-              | 'observed'
-              | 'stated'
-              | 'reported'
-              | 'inferred'
-              | 'assumed'
-              | 'imported',
-            status: property.status as 'accepted' | 'unverified' | 'retracted',
-            modality: property.modality as
-              | 'actual'
-              | 'possible'
-              | 'intended'
-              | 'desired'
-              | 'hypothetical'
-              | 'normative'
-              | 'counterfactual',
-            polarity: property.polarity as 'positive' | 'negative',
-            ...(property.assertedById ? { assertedById: property.assertedById } : {}),
-            ...(property.validityKind === 'interval'
-              ? {
-                  validity: {
-                    kind: 'interval' as const,
-                    ...(property.validFrom
-                      ? { from: parseJsonish(property.validFrom) as never }
-                      : {}),
-                    ...(property.validTo ? { to: parseJsonish(property.validTo) as never } : {}),
-                  },
-                }
-              : {}),
-            evidence: property.evidence.map((item) => ({
-              sourceRevisionId: item.sourceRevisionId,
-              ...(item.excerpt ? { excerpt: item.excerpt } : {}),
-              ...(item.start !== null && item.end !== null
-                ? { start: item.start, end: item.end }
+        return a.createdAt.getTime() - b.createdAt.getTime()
+      })
+      const survivor = partition[0]
+      if (!survivor) continue
+      const duplicates = partition.slice(1)
+      const survivorPropertyKeys = new Set(
+        survivor.properties.map(
+          (property) => `${property.propertyKey}|${JSON.stringify(property.payload)}`,
+        ),
+      )
+      for (const duplicate of duplicates) {
+        for (const property of duplicate.properties) {
+          const parsed = valueSchema.safeParse(property.payload)
+          if (!parsed.success) {
+            warnings.push(
+              `Could not copy a ${property.propertyKey} claim from a duplicate ${survivor.typeKey}; its value was invalid.`,
+            )
+            continue
+          }
+          const key = `${property.propertyKey}|${JSON.stringify(parsed.data)}`
+          if (!survivorPropertyKeys.has(key)) {
+            survivorPropertyKeys.add(key)
+            commands.push({
+              kind: 'recordProperty',
+              subjectId: survivor.relationId,
+              propertyKey: property.propertyKey,
+              value: parsed.data,
+              basis: property.basis as
+                | 'observed'
+                | 'stated'
+                | 'reported'
+                | 'inferred'
+                | 'assumed'
+                | 'imported',
+              status: property.status as 'accepted' | 'unverified' | 'retracted',
+              modality: property.modality as
+                | 'actual'
+                | 'possible'
+                | 'intended'
+                | 'desired'
+                | 'hypothetical'
+                | 'normative'
+                | 'counterfactual',
+              polarity: property.polarity as 'positive' | 'negative',
+              ...(property.assertedById ? { assertedById: property.assertedById } : {}),
+              ...(property.validityKind === 'interval'
+                ? {
+                    validity: {
+                      kind: 'interval' as const,
+                      ...(property.validFrom
+                        ? { from: parseJsonish(property.validFrom) as never }
+                        : {}),
+                      ...(property.validTo ? { to: parseJsonish(property.validTo) as never } : {}),
+                    },
+                  }
                 : {}),
-              relation: item.relation as 'supports' | 'contradicts' | 'qualifies',
-            })),
+              evidence: property.evidence.map((item) => ({
+                sourceRevisionId: item.sourceRevisionId,
+                ...(item.excerpt ? { excerpt: item.excerpt } : {}),
+                ...(item.start !== null && item.end !== null
+                  ? { start: item.start, end: item.end }
+                  : {}),
+                relation: item.relation as 'supports' | 'contradicts' | 'qualifies',
+              })),
+            })
+          }
+          commands.push({
+            kind: 'retractAssertion',
+            assertionId: property.assertionId,
+            expectedRevision: property.assertionRevision,
+            reason: `Duplicate property on relation ${duplicate.relationId}; copied to ${survivor.relationId}`,
           })
         }
+      }
+      const seen = new Set(survivor.evidence.map(evidenceKey))
+      const combined = [...survivor.evidence]
+      for (const duplicate of duplicates) {
+        for (const item of duplicate.evidence) {
+          const key = evidenceKey(item)
+          if (seen.has(key)) continue
+          seen.add(key)
+          combined.push(item)
+        }
+      }
+      const validity = mergedValidity(partition)
+      if (combined.length !== survivor.evidence.length || validity) {
         commands.push({
-          kind: 'retractAssertion',
-          assertionId: property.assertionId,
-          expectedRevision: property.assertionRevision,
-          reason: `Duplicate property on relation ${duplicate.relationId}; copied to ${survivor.relationId}`,
+          kind: 'reviseAssertion',
+          assertionId: survivor.assertionId,
+          expectedRevision: survivor.assertionRevision,
+          ...(validity ? { validity } : {}),
+          evidence: combined.map((item) => ({
+            sourceRevisionId: item.sourceRevisionId,
+            ...(item.excerpt ? { excerpt: item.excerpt } : {}),
+            ...(item.start !== null && item.end !== null
+              ? { start: item.start, end: item.end }
+              : {}),
+            relation: item.relation as 'supports' | 'contradicts' | 'qualifies',
+          })),
+          note: 'Merged evidence and validity from duplicate relations',
         })
       }
-    }
-    const seen = new Set(survivor.evidence.map(evidenceKey))
-    const combined = [...survivor.evidence]
-    for (const duplicate of duplicates) {
-      for (const item of duplicate.evidence) {
-        const key = evidenceKey(item)
-        if (seen.has(key)) continue
-        seen.add(key)
-        combined.push(item)
+      for (const duplicate of duplicates) {
+        commands.push({
+          kind: 'retractAssertion',
+          assertionId: duplicate.assertionId,
+          expectedRevision: duplicate.assertionRevision,
+          reason: `Duplicate of relation ${survivor.relationId}`,
+        })
+        mergedRelations += 1
       }
-    }
-    if (combined.length !== survivor.evidence.length) {
-      commands.push({
-        kind: 'reviseAssertion',
-        assertionId: survivor.assertionId,
-        expectedRevision: survivor.assertionRevision,
-        evidence: combined.map((item) => ({
-          sourceRevisionId: item.sourceRevisionId,
-          ...(item.excerpt ? { excerpt: item.excerpt } : {}),
-          ...(item.start !== null && item.end !== null ? { start: item.start, end: item.end } : {}),
-          relation: item.relation as 'supports' | 'contradicts' | 'qualifies',
-        })),
-        note: 'Merged evidence from duplicate relations',
-      })
-    }
-    for (const duplicate of duplicates) {
-      commands.push({
-        kind: 'retractAssertion',
-        assertionId: duplicate.assertionId,
-        expectedRevision: duplicate.assertionRevision,
-        reason: `Duplicate of relation ${survivor.relationId}`,
-      })
-      mergedRelations += 1
     }
   }
 
@@ -410,7 +470,7 @@ export async function dedupeRelations(context: ServiceContext): Promise<Relation
     }
   }
   return {
-    groups: [...groups.values()].filter((group) => group.length > 1).length,
+    groups: mergedGroups,
     mergedRelations,
     skippedGroups,
     warnings,
