@@ -258,10 +258,93 @@ function repairExtractionOutput(value: unknown): unknown {
   return record
 }
 
+function normalizedTempId(id: string): string {
+  return id
+    .replace(/(?:[_-]?ref(?:erence)?)$/i, '')
+    .replace(/[^a-z0-9]/gi, '')
+    .toLowerCase()
+}
+
+/**
+ * Models often append "Ref" to a temporary id (`s2_arashRef`) while the entity
+ * is `s2_arash`. That is not a different identity; repair the suffix instead of
+ * turning a valid connection into an unresolved reference.
+ */
+function repairExtractionRefs(extraction: ExtractionResult): ExtractionResult {
+  const tempIds = new Set(extraction.entities.map((entity) => entity.tempId))
+  const byNormalized = new Map<string, string>()
+  for (const tempId of tempIds) {
+    const normalized = normalizedTempId(tempId)
+    if (!byNormalized.has(normalized)) byNormalized.set(normalized, tempId)
+  }
+  let repaired = 0
+  const repairRef = (ref: unknown): unknown => {
+    if (!ref || typeof ref !== 'object') return ref
+    const record = ref as { kind?: string; id?: string }
+    if (record.kind !== 'temp' || !record.id || tempIds.has(record.id)) return ref
+    const match = byNormalized.get(normalizedTempId(record.id))
+    if (!match) return ref
+    repaired += 1
+    return { ...record, id: match }
+  }
+  const repairValue = (value: unknown): unknown => {
+    if (!value || typeof value !== 'object') return value
+    const record = value as { kind?: string; id?: string }
+    if (record.kind !== 'tempReference' || !record.id || tempIds.has(record.id)) return value
+    const match = byNormalized.get(normalizedTempId(record.id))
+    if (!match) return value
+    repaired += 1
+    return { ...record, id: match }
+  }
+  const relations = extraction.relations.map((relation) => ({
+    ...relation,
+    roles: Object.fromEntries(
+      Object.entries(relation.roles).map(([role, target]) => [
+        role,
+        'value' in target
+          ? { value: repairValue(target.value) as typeof target.value }
+          : (repairRef(target) as typeof target),
+      ]),
+    ),
+    properties: relation.properties.map((property) => ({
+      ...property,
+      value: repairValue(property.value) as typeof property.value,
+    })),
+    ...(relation.assertedBy
+      ? { assertedBy: repairRef(relation.assertedBy) as typeof relation.assertedBy }
+      : {}),
+    ...(relation.context
+      ? { context: repairRef(relation.context) as typeof relation.context }
+      : {}),
+  }))
+  const claims = extraction.claims.map((claim) => ({
+    ...claim,
+    subject: repairRef(claim.subject) as typeof claim.subject,
+    value: repairValue(claim.value) as typeof claim.value,
+    ...(claim.assertedBy
+      ? { assertedBy: repairRef(claim.assertedBy) as typeof claim.assertedBy }
+      : {}),
+    ...(claim.context ? { context: repairRef(claim.context) as typeof claim.context } : {}),
+  }))
+  return {
+    ...extraction,
+    relations,
+    claims,
+    ...(repaired
+      ? {
+          warnings: [
+            ...extraction.warnings,
+            `Repaired ${repaired} temporary reference${repaired === 1 ? '' : 's'} before validation.`,
+          ],
+        }
+      : {}),
+  }
+}
+
 export function parseExtraction(content: string): ExtractionResult {
   const cleaned = stripJsonFences(content)
   const parsed = JSON.parse(cleaned) as unknown
-  return extractionResultSchema.parse(repairExtractionOutput(parsed))
+  return repairExtractionRefs(extractionResultSchema.parse(repairExtractionOutput(parsed)))
 }
 
 export function parseExtractionResult(content: string): ExtractionResult {
