@@ -2,6 +2,7 @@ import { constants } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { type AppStatus, DatumError } from '@datum/contracts'
 import { pingDatabase } from '@datum/database'
+import { dedupeRelations } from '@datum/intelligence'
 import { refreshSearchDocuments } from '@datum/query'
 import type { FastifyInstance } from 'fastify'
 import { sql } from 'kysely'
@@ -99,6 +100,14 @@ export function registerDataRoutes(app: FastifyInstance, services: ServerService
     const auth = requireWrite(request)
     await loadServiceContext(services, auth.userId)
     const report = await refreshSearchDocuments(services.database.db)
+    return report
+  })
+
+  app.post('/api/maintenance/relations/dedupe', async (request) => {
+    const auth = requireWrite(request)
+    const context = await loadServiceContext(services, auth.userId)
+    const report = await dedupeRelations(context)
+    await refreshSearchDocuments(services.database.db)
     return report
   })
 

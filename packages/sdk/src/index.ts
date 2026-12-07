@@ -37,6 +37,7 @@ import type {
   ProposalUpdateRequest,
   ProvenanceView,
   QueryResult,
+  RelationDedupeReport,
   ReviewResponse,
   RunCommandsRequest,
   SavedQueryRequest,
@@ -562,6 +563,10 @@ export class DatumClient {
 
   reindex(): Promise<{ indexed: number }> {
     return this.post<{ indexed: number }>('/api/maintenance/reindex')
+  }
+
+  dedupeRelations(): Promise<RelationDedupeReport> {
+    return this.post<RelationDedupeReport>('/api/maintenance/relations/dedupe')
   }
 
   rebuildEmbeddings(): Promise<{ queued: boolean }> {
