@@ -1,8 +1,22 @@
 # Release report
 
-**Current release:** Datum 1.3.3. The sections below the 1.3.3 summary describe 1.3.2, 1.3.1, 1.3.0,
-1.2.5, 1.2.4, 1.2.3, 1.2.2, 1.2.1, 1.2.0, 1.1.1, 1.1.0 and 1.0.0 and are kept as the record of those
-releases; surface names in the 1.0.0 record (Desk, Perspectives, Decisions) are the 1.0.0 names.
+**Current release:** Datum 1.3.4. The sections below the 1.3.4 summary describe 1.3.3, 1.3.2, 1.3.1,
+1.3.0, 1.2.5, 1.2.4, 1.2.3, 1.2.2, 1.2.1, 1.2.0, 1.1.1, 1.1.0 and 1.0.0 and are kept as the record
+of those releases; surface names in the 1.0.0 record (Desk, Perspectives, Decisions) are the 1.0.0
+names.
+
+## 1.3.4
+
+**Markdown-aware evidence checks.** A quote copied from a Markdown timeline line often drops the
+`**` emphasis markers while keeping the exact words (`Around 2022: Took the konkur` versus
+`- **Around 2022:** Took the konkur`). Review now compares the plain text after removing emphasis
+and list markers, so those relations are accepted instead of being discarded as unsupported.
+
+| Check (1.3.4 working tree)    | Result                      |
+| ----------------------------- | --------------------------- |
+| `pnpm typecheck`, `pnpm lint` | Passed.                     |
+| `pnpm test`                   | **233 passed** in 36 files. |
+| `pnpm build`                  | Web, server and CLI passed. |
 
 ## 1.3.3
 
