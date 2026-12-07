@@ -1,8 +1,23 @@
 # Release report
 
-**Current release:** Datum 1.2.2. The sections below the 1.2.2 summary describe 1.2.1, 1.2.0, 1.1.1,
-1.1.0 and 1.0.0 and are kept as the record of those releases; surface names in the 1.0.0 record (Desk,
-Perspectives, Decisions) are the 1.0.0 names.
+**Current release:** Datum 1.2.3. The sections below the 1.2.3 summary describe 1.2.2, 1.2.1, 1.2.0,
+1.1.1, 1.1.0 and 1.0.0 and are kept as the record of those releases; surface names in the 1.0.0 record
+(Desk, Perspectives, Decisions) are the 1.0.0 names.
+
+## 1.2.3
+
+**Typing during a save is safe.** A slow save no longer clears a new note started while the request
+was still in flight. The composer clears only when the text still matches what was submitted; a new
+draft, title, attachment and thread stay in place, and the receipt still reports the earlier note.
+
+The browser CI caught this race on the new phone-sized test. The test now waits for the save receipt
+and the empty composer before typing again, so a slow model cannot mask the bug.
+
+| Check (1.2.3 working tree)    | Result                                                   |
+| ----------------------------- | -------------------------------------------------------- |
+| `pnpm typecheck`, `pnpm lint` | Passed.                                                  |
+| `pnpm test:e2e`               | **27 passed**, including the phone-sized review check.   |
+| `pnpm verify`                 | Passed on 1.2.2; the 1.2.3 change is the composer guard. |
 
 ## 1.2.2
 
