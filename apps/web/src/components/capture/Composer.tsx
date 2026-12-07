@@ -123,6 +123,10 @@ export const Composer = React.forwardRef<HTMLTextAreaElement, ComposerProps>(fun
     response: CaptureResponse
     text: string
   } | null>(null)
+  const textRef = React.useRef(text)
+  React.useEffect(() => {
+    textRef.current = text
+  }, [text])
   const [attachments, setAttachments] = React.useState<
     Array<{ id: string; filename: string; size: number }>
   >([])
@@ -199,14 +203,20 @@ export const Composer = React.forwardRef<HTMLTextAreaElement, ComposerProps>(fun
       {
         onSuccess: (response) => {
           idempotency.current = null
-          removeDraft(composerDraftKey(contextObject?.id, threadId))
-          setText('')
-          setTitle(undefined)
-          setAttachments([])
-          setThreadId(null)
+          // A slow save must not erase a new note the owner started typing while it ran.
+          const stillCurrent = textRef.current.trim() === trimmed
+          if (stillCurrent) {
+            removeDraft(composerDraftKey(contextObject?.id, threadId))
+            setText('')
+            setTitle(undefined)
+            setAttachments([])
+            setThreadId(null)
+          }
           setReceipt({ response, text: trimmed })
-          onSaved?.(response, trimmed)
-          textareaRef.current?.focus()
+          if (stillCurrent) {
+            onSaved?.(response, trimmed)
+            textareaRef.current?.focus()
+          }
         },
         onError: (error) => {
           toast.error('Not saved', { description: error.message, duration: 8_000 })
