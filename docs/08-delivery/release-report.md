@@ -1,8 +1,21 @@
 # Release report
 
-**Current release:** Datum 1.3.0. The sections below the 1.3.0 summary describe 1.2.5, 1.2.4, 1.2.3,
-1.2.2, 1.2.1, 1.2.0, 1.1.1, 1.1.0 and 1.0.0 and are kept as the record of those releases; surface
-names in the 1.0.0 record (Desk, Perspectives, Decisions) are the 1.0.0 names.
+**Current release:** Datum 1.3.1. The sections below the 1.3.1 summary describe 1.3.0, 1.2.5, 1.2.4,
+1.2.3, 1.2.2, 1.2.1, 1.2.0, 1.1.1, 1.1.0 and 1.0.0 and are kept as the record of those releases;
+surface names in the 1.0.0 record (Desk, Perspectives, Decisions) are the 1.0.0 names.
+
+## 1.3.1
+
+**Duplicate cleanup keeps the knowledge, not just the links.** The relation cleanup now chooses the
+copy with the most property claims as the survivor, copies unique properties from the other copies
+onto it, and retracts the duplicate property asserts with the duplicate relation. It no longer skips
+a group just because one copy has a description or role title.
+
+| Check (1.3.1 working tree)    | Result                      |
+| ----------------------------- | --------------------------- |
+| `pnpm typecheck`, `pnpm lint` | Passed.                     |
+| `pnpm test`                   | **229 passed** in 36 files. |
+| `pnpm build`                  | Web, server and CLI passed. |
 
 ## 1.3.0
 
