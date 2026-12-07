@@ -25,8 +25,10 @@ and a PostgreSQL-backed durable job queue. No cloud service is required.
   journals, notes or research — and preserves the complete original before reading it. It gives
   every section the whole document map, the summaries of completed sections and identities already
   established elsewhere, then runs a review-only whole-document synthesis for relations that span
-  sections. It reconciles names, chronology and disagreement across the narrative. A long ordinary
-  capture is routed into the same reader automatically.
+  sections. It reconciles names, chronology and disagreement across the narrative. A canonical
+  entity roster can be supplied with the narrative so identities are created before reading. A long
+  ordinary capture is routed into the same reader automatically. Use Settings → Data → Foundation
+  narrative, or the CLI with `--roster`.
 - **Model meaning, not just text.** Create entities and role-based relations directly, or let a model
   propose them. A runtime ontology of entity types, relation types and properties
   with stable keys and immutable revisions. Relations have named roles, so n-ary facts are real
@@ -117,7 +119,7 @@ app to loopback only. Tagged releases are published to `ghcr.io/<owner>/datum`.
 ```bash
 cp .env.example .env
 # Required changes in .env:
-#   DATUM_VERSION=1.2.0
+#   DATUM_VERSION=1.2.1
 #   POSTGRES_PASSWORD=<long, URL-safe password>
 #   APP_ORIGIN=https://datum.example.org   (or http://127.0.0.1:3000 for local use)
 #   COOKIE_SECURE=true                     (when served over TLS)
@@ -137,8 +139,8 @@ For an offline installation, download the image archive and checksum from the ma
 release, verify the archive, load it, then start compose:
 
 ```bash
-sha256sum -c datum-1.2.0-image.tar.gz.sha256
-docker load < datum-1.2.0-image.tar.gz
+sha256sum -c datum-1.2.1-image.tar.gz.sha256
+docker load < datum-1.2.1-image.tar.gz
 docker compose up -d
 ```
 

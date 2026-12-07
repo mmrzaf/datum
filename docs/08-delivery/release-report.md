@@ -1,8 +1,22 @@
 # Release report
 
-**Current release:** Datum 1.2.0. The sections below the 1.2.0 summary describe 1.1.1, 1.1.0 and
-1.0.0 and are kept as the record of those releases; surface names in the 1.0.0 record (Desk,
+**Current release:** Datum 1.2.1. The sections below the 1.2.1 summary describe 1.2.0, 1.1.1, 1.1.0
+and 1.0.0 and are kept as the record of those releases; surface names in the 1.0.0 record (Desk,
 Perspectives, Decisions) are the 1.0.0 names.
+
+## 1.2.1
+
+**Foundation import in the web UI.** Settings → Data now has a Foundation narrative form. Choose the
+narrative file, optionally choose the canonical roster `.json`, set a title, and start the reading.
+The form validates the roster before capturing the source, stores the narrative whole, and opens the
+run page. This makes the roster-first path available without the CLI while keeping the same API and
+validation.
+
+| Check (1.2.1 working tree)    | Result                                                     |
+| ----------------------------- | ---------------------------------------------------------- |
+| `pnpm typecheck`, `pnpm lint` | Passed.                                                    |
+| `pnpm build:web`              | Settings chunk includes the Foundation form; build passed. |
+| Release path                  | Patch on top of 1.2.0; no schema or export-format change.  |
 
 ## 1.2.0
 

@@ -43,7 +43,8 @@ label, one or more entity types, up to ten aliases and an optional description, 
 stable key. The roster is validated before the source is captured, then created or reused in one
 atomic changeset before the first section is read. `POST /api/foundations/:id/reprocess` accepts the
 same optional roster body. The roster identities become authoritative for that reading; new names
-remain review material.
+remain review material. In the web app, Settings → Data → Foundation narrative provides the same
+narrative and roster file inputs.
 
 ```json
 {

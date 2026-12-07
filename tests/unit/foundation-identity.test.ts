@@ -51,7 +51,7 @@ describe('foundation identity consolidation', () => {
         tempId: 's4_hassan',
         label: 'Dr. Hassan Baniasadi',
         types: ['core.person'],
-        description: 'Co-founder of Waiotech.',
+        description: 'Co-founder of Northwind.',
       },
       {
         tempId: 's6_hassan',
@@ -65,15 +65,15 @@ describe('foundation identity consolidation', () => {
         types: [],
         existingId,
       },
-      { tempId: 'waiotech', label: 'Waiotech', types: ['core.organization'] },
+      { tempId: 'northwind', label: 'Northwind', types: ['core.organization'] },
     )
     extraction.relations.push(
-      employment('s4_hassan', 'waiotech'),
-      employment('s6_hassan', 'waiotech'),
+      employment('s4_hassan', 'northwind'),
+      employment('s6_hassan', 'northwind'),
     )
     extraction.claims.push(
-      description('s4_hassan', 'Co-founder of Waiotech.'),
-      description('s6_hassan', 'Co-founder of Waiotech.'),
+      description('s4_hassan', 'Co-founder of Northwind.'),
+      description('s6_hassan', 'Co-founder of Northwind.'),
     )
 
     const result = mergeDuplicateIdentities(extraction)
