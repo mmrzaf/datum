@@ -1,8 +1,44 @@
 # Release report
 
-**Current release:** Datum 1.2.5. The sections below the 1.2.5 summary describe 1.2.4, 1.2.3, 1.2.2,
-1.2.1, 1.2.0, 1.1.1, 1.1.0 and 1.0.0 and are kept as the record of those releases; surface names in
-the 1.0.0 record (Desk, Perspectives, Decisions) are the 1.0.0 names.
+**Current release:** Datum 1.3.0. The sections below the 1.3.0 summary describe 1.2.5, 1.2.4, 1.2.3,
+1.2.2, 1.2.1, 1.2.0, 1.1.1, 1.1.0 and 1.0.0 and are kept as the record of those releases; surface
+names in the 1.0.0 record (Desk, Perspectives, Decisions) are the 1.0.0 names.
+
+## 1.3.0
+
+**Relations are now a first-class extraction target.** The ontology gained classmate, colleague,
+manager, founder, contribution and industry relations, with aliases so “works at”, “studied at”,
+“owns”, “classmate” and “co-founded” map to the right type. The extraction catalog now shows those
+aliases to the model instead of hiding them.
+
+**A relation-only audit pass.** After the entity extraction, the same source is read again with the
+entities fixed. The audit returns only missing connections, typed roles and exact quotes; it may
+propose a relation definition when no existing type fits. It cannot add entities or claims, and a
+failed audit keeps the original extraction with a warning. Every ordinary capture and every
+Foundation section runs it.
+
+**Connections to check.** Review proposals now show missing, vague and duplicate relations in a
+visible panel. The editor can add a relation, choose its type and set each role. These notes are
+advisory: a clear capture still auto-applies; a proposal that needs review shows them alongside the
+blocking items.
+
+**Merge-first integration.** A repeated relation is no longer skipped. Evidence is merged into the
+existing existence assertion, and a stronger basis/status (for example reported → stated) upgrades
+it. A generic `related_to` between the same participants is replaced by a specific type. The same
+rule applies to repeated property claims.
+
+**Existing duplicate cleanup.** Settings → Data → Connections → Clean duplicates retracts duplicate
+relations, merges their evidence into one survivor and keeps the history. Foundation approval now
+rebuilds the full search index, so every identity the run created is discoverable, not only the
+final batch.
+
+| Check (1.3.0 working tree)    | Result                                                         |
+| ----------------------------- | -------------------------------------------------------------- |
+| `pnpm typecheck`, `pnpm lint` | Passed.                                                        |
+| `pnpm test`                   | **228 passed** in 36 files.                                    |
+| `pnpm test:e2e`               | **27 passed**, including finder focus and phone review.        |
+| `pnpm build`                  | Web, server and CLI passed.                                    |
+| Production cleanup            | Duplicate relation pass and full reindex applied after deploy. |
 
 ## 1.2.5
 

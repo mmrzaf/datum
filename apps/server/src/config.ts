@@ -28,7 +28,7 @@ const envSchema = z.object({
   COOKIE_SECURE: z.enum(['true', 'false']).optional(),
   TRUST_PROXY: z.string().optional(),
   AUTO_MIGRATE: z.enum(['true', 'false']).default('false'),
-  APP_VERSION: z.string().default('1.2.5'),
+  APP_VERSION: z.string().default('1.3.0'),
 })
 
 export interface AppConfig {
