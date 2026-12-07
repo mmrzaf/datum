@@ -1,8 +1,22 @@
 # Release report
 
-**Current release:** Datum 1.3.1. The sections below the 1.3.1 summary describe 1.3.0, 1.2.5, 1.2.4,
-1.2.3, 1.2.2, 1.2.1, 1.2.0, 1.1.1, 1.1.0 and 1.0.0 and are kept as the record of those releases;
-surface names in the 1.0.0 record (Desk, Perspectives, Decisions) are the 1.0.0 names.
+**Current release:** Datum 1.3.2. The sections below the 1.3.2 summary describe 1.3.1, 1.3.0, 1.2.5,
+1.2.4, 1.2.3, 1.2.2, 1.2.1, 1.2.0, 1.1.1, 1.1.0 and 1.0.0 and are kept as the record of those
+releases; surface names in the 1.0.0 record (Desk, Perspectives, Decisions) are the 1.0.0 names.
+
+## 1.3.2
+
+**Duplicate cleanup understands periods and roles.** Relations with the same type and participants
+are now merged even when their validity intervals differ: the survivor keeps the earliest known
+start and the latest known end, or stays open when any copy was open. Relations with conflicting
+identity properties (for example two different `core.role_title` values) stay separate. This removes
+the repeated education and employment edges without collapsing genuinely different roles.
+
+| Check (1.3.2 working tree)    | Result                      |
+| ----------------------------- | --------------------------- |
+| `pnpm typecheck`, `pnpm lint` | Passed.                     |
+| `pnpm test`                   | **231 passed** in 36 files. |
+| `pnpm build`                  | Web, server and CLI passed. |
 
 ## 1.3.1
 
