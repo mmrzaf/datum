@@ -163,6 +163,28 @@ repairing it after reading.
     review-only mode. It compares against entities and claims already supported by that source and
     does not overwrite accepted knowledge.
 
+### Relation coverage
+
+The first extraction is entity-led and often describes a connection in prose instead of storing
+it. Every ordinary capture and every Foundation section therefore gets a second, relation-only pass.
+It receives the source and the candidate entities, returns only missing connections with exact
+quotes, and may propose a namespaced relation definition with its roles when the catalog has no
+type for a stated connection. It cannot add entities or claims, and it cannot replace a type the
+owner already set. A failed audit keeps the original extraction and adds a warning; it never fails
+the capture.
+
+Deterministic review adds advisory notes for entities with no connection, unrecorded co-mentions in
+relation-bearing sentences, generic `related_to` links and duplicate relations. These notes do not
+block a clear capture. They appear in the proposal's **Connections to check** panel, where the owner
+can add a relation or open the editor.
+
+Relation integration is merge-first. A repeated relation with the same type, participants and
+validity is not stored twice: the existing existence assertion receives the new evidence, and a
+stronger basis or status upgrades it from reported/unverified to stated/accepted. A generic
+`related_to` with the same participants is replaced when a specific type is stated. The same rule
+applies to repeated property claims. `Settings → Data → Connections → Clean duplicates` runs the
+same merge for existing duplicates and retracts the extra assertions instead of deleting history.
+
 ### Historical and epistemic discipline
 
 The foundation prompt applies the ordinary contract plus explicit long-form rules:

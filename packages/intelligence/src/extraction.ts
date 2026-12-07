@@ -11,6 +11,7 @@ import {
 } from './extraction-prompt'
 import { reviewExtraction } from './extraction-review'
 import { type AiProvider, AiProviderError, type ChatMessage } from './provider'
+import { auditRelations } from './relation-audit'
 
 export interface InterpretResult {
   attemptId: string
@@ -360,6 +361,14 @@ ${text}
       extraction.claims.length > 0 ||
       extraction.unresolved.length > 0 ||
       extraction.suggestedDefinitions.length > 0
+    if (meaningful && extraction.entities.length > 0) {
+      extraction = await auditRelations(context, provider, {
+        sourceText: text,
+        extraction,
+        extractionContext,
+        ...(options.signal ? { signal: options.signal } : {}),
+      })
+    }
     if (!meaningful) {
       // A question alone is still worth asking: the owner's answer is what lets the note be read.
       await context.db.transaction().execute(async (tx) => {

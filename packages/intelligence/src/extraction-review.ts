@@ -8,6 +8,7 @@ import type {
   ProposedEntitySummary,
   SuggestedDefinition,
 } from '@datum/contracts'
+import { isAdvisoryDiagnostic } from '@datum/contracts'
 import { loadCatalog } from '@datum/database'
 import { foldLabel, isSubtypeOf, locateQuote } from '@datum/kernel'
 import { sql } from 'kysely'
@@ -97,6 +98,226 @@ export function existingReferenceIds(extraction: ExtractionResult): Set<string> 
   return ids
 }
 
+function refKey(ref: ExtractionResult['relations'][number]['roles'][string]): string {
+  if ('value' in ref) return `value:${JSON.stringify(ref.value)}`
+  if (ref.kind === 'me') return 'me'
+  return `${ref.kind}:${ref.id}`
+}
+
+function relationSignature(relation: ExtractionResult['relations'][number]): string {
+  const pairs = Object.entries(relation.roles)
+    .map(([role, target]) => [role, refKey(target)] as const)
+    .sort((a, b) => a[0].localeCompare(b[0]))
+  const symmetric =
+    relation.type === 'core.friendship' ||
+    relation.type === 'core.classmate' ||
+    relation.type === 'core.colleague' ||
+    relation.type === 'core.partnership' ||
+    relation.type === 'core.related_to'
+  const normalized = symmetric
+    ? pairs.map(([, value]) => value).sort((a, b) => a.localeCompare(b))
+    : pairs
+  return JSON.stringify([
+    relation.type,
+    normalized,
+    relation.validity ? JSON.stringify(relation.validity) : 'unknown',
+  ])
+}
+
+function relationRefs(relation: ExtractionResult['relations'][number]): string[] {
+  return Object.values(relation.roles).map(refKey)
+}
+
+function typeKeysOf(
+  ref: ExtractionResult['relations'][number]['roles'][string],
+  entityTypes: Map<string, string[]>,
+  existingTypes: Map<string, { kind: string; typeKeys: string[] }>,
+): string[] {
+  if ('value' in ref) return []
+  if (ref.kind === 'me') return ['core.person']
+  if (ref.kind === 'temp') return entityTypes.get(ref.id) ?? []
+  return existingTypes.get(ref.id)?.typeKeys ?? []
+}
+
+function specificRelationSuggestion(left: string[], right: string[]): string | null {
+  const has = (types: string[], key: string) => types.some((type) => type === key)
+  const person = (types: string[]) => has(types, 'core.person')
+  const organization = (types: string[]) =>
+    has(types, 'core.organization') || has(types, 'core.group')
+  const project = (types: string[]) => has(types, 'core.project') || has(types, 'core.idea')
+  if (person(left) && person(right)) {
+    return 'family, friendship, classmate, colleague, manager_of, partnership, or knows'
+  }
+  if ((person(left) && organization(right)) || (person(right) && organization(left))) {
+    return 'employment, founder_of, ownership, membership, or contribution'
+  }
+  if ((project(left) && organization(right)) || (project(right) && organization(left))) {
+    return 'part_of, produced, depends_on, or involvement'
+  }
+  if (organization(left) && organization(right)) return 'part_of, ownership, or partnership'
+  if (
+    (organization(left) || project(left)) &&
+    (right.includes('core.concept') || right.includes('core.skill'))
+  ) {
+    return 'operates_in, about, or interest'
+  }
+  return null
+}
+
+const RELATION_CUE =
+  /\b(is|was|are|were|works?|worked|studied|studies|owns?|owned|founded|started|met|married|manager|classmates?|friends?|colleagues?|father|mother|sister|brother|partners?|members?|cto|ceo|employees?|employers?|attended|graduated|helped|built|created|leads?|runs?)\b/i
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function coverageDiagnostics(
+  extraction: ExtractionResult,
+  sourceText: string,
+  entityTypes: Map<string, string[]>,
+  existingTypes: Map<string, { kind: string; typeKeys: string[] }>,
+  existingLabels: Map<string, string[]>,
+  existingConnected: Set<string>,
+  existingPairs: Set<string>,
+): {
+  diagnostics: ExtractionReview['diagnostics']
+  missing: number
+  generic: number
+  duplicates: number
+} {
+  const diagnostics: ExtractionReview['diagnostics'] = []
+  const connectedRefs = new Set<string>()
+  const connectedPairs = new Set<string>()
+  for (const relation of extraction.relations) {
+    const refs = relationRefs(relation).filter((ref) => ref !== 'me')
+    for (const ref of refs) connectedRefs.add(ref)
+    if (refs.length === 2) {
+      connectedPairs.add([...refs].sort((a, b) => a.localeCompare(b)).join('|'))
+    }
+  }
+  const refLabel = (ref: string): string => {
+    if (ref.startsWith('temp:')) {
+      const id = ref.slice('temp:'.length)
+      return extraction.entities.find((entity) => entity.tempId === id)?.label ?? id
+    }
+    if (ref.startsWith('existing:')) {
+      const id = ref.slice('existing:'.length)
+      return existingLabels.get(id)?.[0] ?? id.slice(0, 8)
+    }
+    return 'owner'
+  }
+  const relationItems = new Set<string>()
+  for (const relation of extraction.relations) {
+    const items = relationRefs(relation)
+    if (items.length === 2)
+      relationItems.add([...items].sort((a, b) => a.localeCompare(b)).join('|'))
+  }
+
+  let missing = 0
+  for (const entity of extraction.entities) {
+    if (entity.existingId && existingConnected.has(entity.existingId)) continue
+    const types = entity.types
+    if (
+      !types.some(
+        (type) => type === 'core.person' || type === 'core.organization' || type === 'core.project',
+      )
+    ) {
+      continue
+    }
+    const key = entity.existingId ? `existing:${entity.existingId}` : `temp:${entity.tempId}`
+    if (connectedRefs.has(key)) continue
+    missing += 1
+    diagnostics.push({
+      code: 'MISSING_CONNECTION',
+      message: `${entity.label} has no connection in this capture. Check whether the source states one.`,
+      item: `entity:${entity.tempId}`,
+    })
+  }
+
+  const mentions = extraction.entities
+    .map((entity) => ({
+      key: entity.existingId ? `existing:${entity.existingId}` : `temp:${entity.tempId}`,
+      labels: [
+        entity.label,
+        ...(entity.aliases ?? []),
+        ...(entity.existingId ? (existingLabels.get(entity.existingId) ?? []) : []),
+      ],
+      types: entity.types,
+    }))
+    .filter((mention) =>
+      mention.types.some(
+        (type) => type === 'core.person' || type === 'core.organization' || type === 'core.project',
+      ),
+    )
+  const seenPairs = new Set<string>()
+  const sentences = sourceText.split(/(?<=[.!?])\s+|\n+/).filter((sentence) => sentence.length > 20)
+  let unlinked = 0
+  for (const sentence of sentences) {
+    if (!RELATION_CUE.test(sentence)) continue
+    const present = mentions.filter((mention) =>
+      mention.labels.some((label) => {
+        if (label.length < 3) return false
+        return new RegExp(`(^|\\W)${escapeRegex(label)}(\\W|$)`, 'i').test(sentence)
+      }),
+    )
+    for (let left = 0; left < present.length; left += 1) {
+      for (let right = left + 1; right < present.length; right += 1) {
+        const first = present[left]
+        const second = present[right]
+        if (!first || !second) continue
+        const pair = [first.key, second.key].sort((a, b) => a.localeCompare(b)).join('|')
+        if (seenPairs.has(pair) || connectedPairs.has(pair) || existingPairs.has(pair)) continue
+        seenPairs.add(pair)
+        unlinked += 1
+        diagnostics.push({
+          code: 'UNLINKED_MENTION',
+          message: `${first.key === 'me' ? 'You' : refLabel(first.key)} and ${refLabel(second.key)} appear in a connection sentence but have no relation. “${sentence.trim().slice(0, 220)}”`,
+          item: `entity:${first.key.startsWith('temp:') ? first.key.slice(5) : first.key.slice(9)}`,
+        })
+        if (unlinked >= 6) break
+      }
+      if (unlinked >= 6) break
+    }
+    if (unlinked >= 6) break
+  }
+
+  let generic = 0
+  let duplicates = 0
+  const signatures = new Map<string, number>()
+  for (const [index, relation] of extraction.relations.entries()) {
+    const signature = relationSignature(relation)
+    const previous = signatures.get(signature)
+    if (previous !== undefined) {
+      duplicates += 1
+      diagnostics.push({
+        code: 'DUPLICATE_RELATION',
+        message: `This ${relation.type} relation repeats relation ${previous + 1} with the same participants and validity.`,
+        item: `relation:${index}`,
+      })
+    } else {
+      signatures.set(signature, index)
+    }
+    if (relation.type !== 'core.related_to') continue
+    generic += 1
+    const refs = Object.values(relation.roles)
+    const left = refs[0]
+    const right = refs[1]
+    if (!left || !right) continue
+    const suggestion = specificRelationSuggestion(
+      typeKeysOf(left, entityTypes, existingTypes),
+      typeKeysOf(right, entityTypes, existingTypes),
+    )
+    diagnostics.push({
+      code: 'GENERIC_RELATION',
+      message: suggestion
+        ? `Related to is vague here. If the source states it, use ${suggestion}.`
+        : 'Related to is vague here. Use a specific relation if the source states one.',
+      item: `relation:${index}`,
+    })
+  }
+  return { diagnostics, missing, generic, duplicates }
+}
+
 export async function reviewExtraction(
   context: ServiceContext,
   sourceText: string,
@@ -144,6 +365,45 @@ export async function reviewExtraction(
     for (const row of rows.rows) {
       existingTypes.set(row.id, { kind: row.kind, typeKeys: row.type_keys ?? [] })
       existingLabels.set(row.id, row.labels ?? [])
+    }
+  }
+  const existingConnected = new Set<string>()
+  const existingPairs = new Set<string>()
+  if (existingIds.size) {
+    const rows = await sql<{ relation_id: string; object_id: string }>`
+      WITH current_relations AS (
+        SELECT r.id, rr.id AS revision_id
+          FROM relations r
+          JOIN relation_revisions rr ON rr.relation_id = r.id AND rr.revision = r.current_revision
+          JOIN propositions p ON p.relation_revision_id = rr.id AND p.kind = 'relation'
+          JOIN assertions a ON a.current_proposition_id = p.id
+          JOIN assertion_revisions ar ON ar.assertion_id = a.id AND ar.revision = a.current_revision
+         WHERE ar.status <> 'retracted' AND ar.polarity = 'positive'
+      )
+      SELECT cr.id AS relation_id, rp.object_id
+        FROM current_relations cr
+        JOIN relation_participants rp ON rp.relation_revision_id = cr.revision_id
+       WHERE rp.object_id IN (${sql.join(
+         [...existingIds].map((id) => sql`${id}::uuid`),
+         sql`, `,
+       )})
+    `.execute(context.db)
+    const byRelation = new Map<string, string[]>()
+    for (const row of rows.rows) {
+      existingConnected.add(row.object_id)
+      const list = byRelation.get(row.relation_id) ?? []
+      list.push(row.object_id)
+      byRelation.set(row.relation_id, list)
+    }
+    for (const participants of byRelation.values()) {
+      if (participants.length === 2) {
+        existingPairs.add(
+          participants
+            .map((id) => `existing:${id}`)
+            .sort((a, b) => a.localeCompare(b))
+            .join('|'),
+        )
+      }
     }
   }
   const foldedSource = foldLabel(sourceText)
@@ -522,6 +782,16 @@ export async function reviewExtraction(
       reasons.push(`Low confidence for ${claim.property}`)
     }
   }
+  const coverage = coverageDiagnostics(
+    extraction,
+    sourceText,
+    entityTypes,
+    existingTypes,
+    existingLabels,
+    existingConnected,
+    existingPairs,
+  )
+  diagnostics.push(...coverage.diagnostics)
   if (extraction.unresolved.length) {
     reasons.push(`${extraction.unresolved.length} unresolved mention(s) require a decision`)
   }
@@ -530,7 +800,8 @@ export async function reviewExtraction(
   }
   // Warnings are notes attached to the interpretation, not decisions. They
   // remain visible with the stored proposal without keeping it pending.
-  if (diagnostics.length) {
+  const hasReviewDiagnostics = diagnostics.some((item) => !isAdvisoryDiagnostic(item.code))
+  if (hasReviewDiagnostics) {
     reasons.push('The proposal has validation diagnostics')
   }
 
@@ -551,7 +822,7 @@ export async function reviewExtraction(
     warnings: extraction.warnings,
     suggestedDefinitions: extraction.suggestedDefinitions as SuggestedDefinition[],
     review: {
-      requiresReview: reasons.length > 0 || diagnostics.length > 0,
+      requiresReview: reasons.length > 0 || hasReviewDiagnostics,
       reasons: [...new Set(reasons)],
       diagnostics,
     },

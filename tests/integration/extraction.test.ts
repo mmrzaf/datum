@@ -397,6 +397,97 @@ describe('AI interpretation pipeline', () => {
     expect(pruned.remainingBlocking).toHaveLength(0)
   })
 
+  it('adds a connection found by the relation audit', async () => {
+    const revisionId = await sourceRevision('Alice and Bob are classmates.')
+    let calls = 0
+    const provider: AiProvider = {
+      name: 'audit-fake',
+      model: 'audit-fake',
+      embeddingModel: null,
+      async chat(request) {
+        calls += 1
+        const system = request.messages.find((message) => message.role === 'system')?.content ?? ''
+        if (system.includes('relation auditor')) {
+          return {
+            content: JSON.stringify({
+              relations: [
+                {
+                  type: 'core.classmate',
+                  roles: {
+                    person: { kind: 'temp', id: 'alice' },
+                    classmate: { kind: 'temp', id: 'bob' },
+                  },
+                  properties: [],
+                  basis: 'stated',
+                  modality: 'actual',
+                  polarity: 'positive',
+                  confidence: 0.9,
+                  evidence: [{ quote: 'Alice and Bob are classmates', relation: 'supports' }],
+                },
+              ],
+              warnings: [],
+            }),
+            toolCalls: [],
+          }
+        }
+        return {
+          content: JSON.stringify(
+            extraction({
+              entities: [
+                { tempId: 'alice', label: 'Alice', types: ['core.person'], confidence: 0.9 },
+                { tempId: 'bob', label: 'Bob', types: ['core.person'], confidence: 0.9 },
+              ],
+              relations: [],
+              claims: [],
+            }),
+          ),
+          toolCalls: [],
+        }
+      },
+      async embed() {
+        return []
+      },
+      async probe() {
+        return true
+      },
+    }
+    const result = await interpretSource(world.context, {
+      sourceRevisionId: revisionId,
+      provider,
+      autoIntegrate: false,
+    })
+    expect(calls).toBe(2)
+    const proposal = await handle.db
+      .selectFrom('proposals')
+      .select('extraction')
+      .where('id', '=', result.proposalId!)
+      .executeTakeFirstOrThrow()
+    const stored =
+      typeof proposal.extraction === 'string'
+        ? (JSON.parse(proposal.extraction) as ExtractionResult)
+        : (proposal.extraction as ExtractionResult)
+    expect(stored.relations).toHaveLength(1)
+    expect(stored.relations[0]?.type).toBe('core.classmate')
+  })
+
+  it('flags an unrecorded connection without blocking a clear capture', async () => {
+    const { review } = await reviewExtraction(
+      world.context,
+      'Alice and Bob are classmates.',
+      extraction({
+        entities: [
+          { tempId: 'alice', label: 'Alice', types: ['core.person'], confidence: 0.9 },
+          { tempId: 'bob', label: 'Bob', types: ['core.person'], confidence: 0.9 },
+        ],
+        relations: [],
+        claims: [],
+      }),
+    )
+    expect(review.diagnostics.some((item) => item.code === 'MISSING_CONNECTION')).toBe(true)
+    expect(review.diagnostics.some((item) => item.code === 'UNLINKED_MENTION')).toBe(true)
+    expect(review.requiresReview).toBe(false)
+  })
+
   it('allows an organization to be the owned party in an ownership relation', async () => {
     const { review } = await reviewExtraction(
       world.context,
