@@ -23,6 +23,25 @@ export function diagnostic(
   diagnostics.push({ code, message, ...(item ? { item } : {}) })
 }
 
+function plainEvidenceText(value: string): string {
+  return value
+    .replace(/\*\*|__|`/g, '')
+    .replace(/^[-*]\s+/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase()
+}
+
+/**
+ * A quote copied from a Markdown timeline line often drops the emphasis markers
+ * while keeping the words. Accept that as the same evidence; exact spans are
+ * still preferred by the integrator.
+ */
+function evidenceFound(sourceText: string, quote: string): boolean {
+  if (locateQuote(sourceText, quote)) return true
+  return plainEvidenceText(sourceText).includes(plainEvidenceText(quote))
+}
+
 export const LABEL_STOPWORDS = new Set([
   'a',
   'an',
@@ -695,7 +714,7 @@ export async function reviewExtraction(
       reasons.push(`No evidence quote for ${relation.type} relation`)
     } else {
       for (const evidence of relation.evidence) {
-        if (!locateQuote(sourceText, evidence.quote)) {
+        if (!evidenceFound(sourceText, evidence.quote)) {
           diagnostic(
             diagnostics,
             'EVIDENCE_NOT_FOUND',
@@ -760,7 +779,7 @@ export async function reviewExtraction(
       reasons.push(`No evidence quote for ${claim.property}`)
     } else {
       for (const evidence of claim.evidence) {
-        if (!locateQuote(sourceText, evidence.quote)) {
+        if (!evidenceFound(sourceText, evidence.quote)) {
           diagnostic(
             diagnostics,
             'EVIDENCE_NOT_FOUND',
