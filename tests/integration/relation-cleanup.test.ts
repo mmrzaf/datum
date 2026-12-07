@@ -90,4 +90,71 @@ describe('relation cleanup', () => {
     `.execute(handle.db)
     expect(current.rows[0]?.count).toBe('1')
   })
+
+  it('copies unique property claims from a duplicate before retracting it', async () => {
+    await runCommands(world.context, {
+      idempotencyKey: 'dedupe-property-entities',
+      commands: [
+        { kind: 'createEntity', label: 'Property Person', typeKeys: ['core.person'] },
+        { kind: 'createEntity', label: 'Property Friend', typeKeys: ['core.person'] },
+      ],
+    })
+    const ids = await idsByLabel(['Property Person', 'Property Friend'])
+    const person = ids.get('Property Person')
+    const friend = ids.get('Property Friend')
+    expect(person).toBeTruthy()
+    expect(friend).toBeTruthy()
+    if (!person || !friend) return
+
+    for (const [key, description] of [
+      ['dedupe-property-a', 'first copy'],
+      ['dedupe-property-b', 'second copy'],
+    ] as const) {
+      await runCommands(world.context, {
+        idempotencyKey: key,
+        commands: [
+          {
+            kind: 'recordRelation',
+            typeKey: 'core.friendship',
+            roles: {
+              person: { entityId: person },
+              friend: { entityId: friend },
+            },
+            properties: [
+              {
+                propertyKey: 'core.description',
+                value: { kind: 'text', value: description },
+              },
+            ],
+            basis: 'stated',
+            status: 'accepted',
+            modality: 'actual',
+            polarity: 'positive',
+          },
+        ],
+      })
+    }
+
+    await dedupeRelations(world.context)
+
+    const descriptions = await sql<{ count: string }>`
+      SELECT count(DISTINCT v.text_value)::text AS count
+        FROM relations r
+        JOIN definitions d ON d.id = r.definition_id
+        JOIN relation_revisions rr ON rr.relation_id = r.id AND rr.revision = r.current_revision
+        JOIN propositions p ON p.relation_revision_id = rr.id AND p.kind = 'relation'
+        JOIN assertions a ON a.current_proposition_id = p.id
+        JOIN assertion_revisions ar ON ar.assertion_id = a.id AND ar.revision = a.current_revision
+        JOIN propositions prop ON prop.subject_id = r.id AND prop.kind = 'property'
+        JOIN definitions pd ON pd.id = prop.definition_id
+        JOIN assertions pa ON pa.current_proposition_id = prop.id
+        JOIN assertion_revisions par ON par.assertion_id = pa.id AND par.revision = pa.current_revision
+        JOIN values v ON v.id = prop.value_id
+       WHERE d.key = 'core.friendship'
+         AND pd.key = 'core.description'
+         AND ar.status <> 'retracted'
+         AND par.status <> 'retracted'
+    `.execute(handle.db)
+    expect(descriptions.rows[0]?.count).toBe('2')
+  })
 })

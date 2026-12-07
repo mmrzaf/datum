@@ -1,5 +1,6 @@
 import type { ServiceContext } from '@datum/application'
 import { runCommands } from '@datum/application'
+import { valueSchema } from '@datum/contracts'
 import { sql } from 'kysely'
 
 export interface RelationDedupeResult {
@@ -26,11 +27,34 @@ const BASIS_RANK: Record<string, number> = {
   assumed: 1,
 }
 
+interface RelationProperty {
+  assertionId: string
+  assertionRevision: number
+  propertyKey: string
+  payload: unknown
+  status: string
+  basis: string
+  modality: string
+  polarity: string
+  validityKind: string
+  validFrom: unknown
+  validTo: unknown
+  assertedById: string | null
+  evidence: Array<{
+    sourceRevisionId: string
+    excerpt: string | null
+    relation: string
+    start: number | null
+    end: number | null
+  }>
+}
+
 interface RelationRow {
   relationId: string
   typeKey: string
   assertionId: string
   assertionRevision: number
+  assertionRevisionId: string
   status: string
   basis: string
   validityKind: string
@@ -45,7 +69,7 @@ interface RelationRow {
     start: number | null
     end: number | null
   }>
-  propertyClaims: number
+  properties: RelationProperty[]
 }
 
 function signature(relation: RelationRow): string {
@@ -68,6 +92,15 @@ function evidenceKey(item: RelationRow['evidence'][number]): string {
   return `${item.sourceRevisionId}|${item.excerpt ?? ''}|${item.relation}`
 }
 
+function parseJsonish(value: unknown): unknown {
+  if (typeof value !== 'string') return value
+  try {
+    return JSON.parse(value) as unknown
+  } catch {
+    return value
+  }
+}
+
 /**
  * Retract duplicate relation existence assertions while keeping one survivor per
  * type, participant set and validity. Evidence is merged into the survivor, and
@@ -80,6 +113,7 @@ export async function dedupeRelations(context: ServiceContext): Promise<Relation
     type_key: string
     assertion_id: string
     assertion_revision: number
+    assertion_revision_id: string
     status: string
     basis: string
     validity_kind: string
@@ -88,8 +122,8 @@ export async function dedupeRelations(context: ServiceContext): Promise<Relation
     created_at: Date
   }>`
     SELECT r.id AS relation_id, d.key AS type_key, a.id AS assertion_id,
-           a.current_revision AS assertion_revision, ar.status, ar.basis,
-           ar.validity_kind, ar.valid_from, ar.valid_to, r.created_at
+           a.current_revision AS assertion_revision, ar.id AS assertion_revision_id,
+           ar.status, ar.basis, ar.validity_kind, ar.valid_from, ar.valid_to, r.created_at
       FROM relations r
       JOIN definitions d ON d.id = r.definition_id
       JOIN relation_revisions rr ON rr.relation_id = r.id AND rr.revision = r.current_revision
@@ -117,6 +151,42 @@ export async function dedupeRelations(context: ServiceContext): Promise<Relation
      )})
        AND rr.revision = (SELECT current_revision FROM relations WHERE id = rr.relation_id)
   `.execute(context.db)
+  const propertyRows = await sql<{
+    subject_id: string
+    assertion_id: string
+    assertion_revision: number
+    assertion_revision_id: string
+    property_key: string
+    payload: unknown
+    status: string
+    basis: string
+    modality: string
+    polarity: string
+    validity_kind: string
+    valid_from: unknown
+    valid_to: unknown
+    asserted_by_id: string | null
+  }>`
+    SELECT p.subject_id, a.id AS assertion_id, a.current_revision AS assertion_revision,
+           ar.id AS assertion_revision_id, d.key AS property_key, v.payload,
+           ar.status, ar.basis, ar.modality, ar.polarity,
+           ar.validity_kind, ar.valid_from, ar.valid_to, ar.asserted_by_id
+      FROM propositions p
+      JOIN assertions a ON a.current_proposition_id = p.id
+      JOIN assertion_revisions ar ON ar.assertion_id = a.id AND ar.revision = a.current_revision
+      JOIN definitions d ON d.id = p.definition_id
+      JOIN values v ON v.id = p.value_id
+     WHERE p.kind = 'property'
+       AND p.subject_id IN (${sql.join(
+         revisionIds.map((id) => sql`${id}::uuid`),
+         sql`, `,
+       )})
+       AND ar.status <> 'retracted' AND ar.polarity = 'positive'
+  `.execute(context.db)
+  const assertionRevisionIds = [
+    ...rows.rows.map((row) => row.assertion_revision_id),
+    ...propertyRows.rows.map((row) => row.assertion_revision_id),
+  ]
   const evidence = await sql<{
     assertion_revision_id: string
     source_revision_id: string
@@ -128,30 +198,10 @@ export async function dedupeRelations(context: ServiceContext): Promise<Relation
     SELECT e.assertion_revision_id, e.source_revision_id, e.excerpt, e.relation,
            e.start_offset, e.end_offset
       FROM evidence e
-     WHERE e.assertion_revision_id IN (
-       SELECT ar.id
-         FROM assertions a
-         JOIN assertion_revisions ar ON ar.assertion_id = a.id AND ar.revision = a.current_revision
-         JOIN propositions p ON p.id = ar.proposition_id
-         JOIN relation_revisions rr ON rr.id = p.relation_revision_id
-        WHERE rr.relation_id IN (${sql.join(
-          revisionIds.map((id) => sql`${id}::uuid`),
-          sql`, `,
-        )})
-     )
-  `.execute(context.db)
-  const propertyCounts = await sql<{ subject_id: string; count: string }>`
-    SELECT p.subject_id, count(*)::text AS count
-      FROM propositions p
-      JOIN assertions a ON a.current_proposition_id = p.id
-      JOIN assertion_revisions ar ON ar.assertion_id = a.id AND ar.revision = a.current_revision
-     WHERE p.kind = 'property'
-       AND p.subject_id IN (${sql.join(
-         revisionIds.map((id) => sql`${id}::uuid`),
-         sql`, `,
-       )})
-       AND ar.status = 'accepted'
-     GROUP BY p.subject_id
+     WHERE e.assertion_revision_id IN (${sql.join(
+       assertionRevisionIds.map((id) => sql`${id}::uuid`),
+       sql`, `,
+     )})
   `.execute(context.db)
 
   const rolesByRelation = new Map<string, Array<{ role: string; objectId: string }>>()
@@ -181,15 +231,33 @@ export async function dedupeRelations(context: ServiceContext): Promise<Relation
     })
     evidenceByAssertion.set(row.assertion_revision_id, list)
   }
-  const propertyByRelation = new Map(
-    propertyCounts.rows.map((row) => [row.subject_id, Number(row.count)] as const),
-  )
+  const propertiesByRelation = new Map<string, RelationProperty[]>()
+  for (const row of propertyRows.rows) {
+    const list = propertiesByRelation.get(row.subject_id) ?? []
+    list.push({
+      assertionId: row.assertion_id,
+      assertionRevision: row.assertion_revision,
+      propertyKey: row.property_key,
+      payload: row.payload,
+      status: row.status,
+      basis: row.basis,
+      modality: row.modality,
+      polarity: row.polarity,
+      validityKind: row.validity_kind,
+      validFrom: row.valid_from,
+      validTo: row.valid_to,
+      assertedById: row.asserted_by_id,
+      evidence: evidenceByAssertion.get(row.assertion_revision_id) ?? [],
+    })
+    propertiesByRelation.set(row.subject_id, list)
+  }
 
   const relations: RelationRow[] = rows.rows.map((row) => ({
     relationId: row.relation_id,
     typeKey: row.type_key,
     assertionId: row.assertion_id,
     assertionRevision: row.assertion_revision,
+    assertionRevisionId: row.assertion_revision_id,
     status: row.status,
     basis: row.basis,
     validityKind: row.validity_kind,
@@ -197,8 +265,8 @@ export async function dedupeRelations(context: ServiceContext): Promise<Relation
     validTo: row.valid_to,
     createdAt: row.created_at,
     roles: rolesByRelation.get(row.relation_id) ?? [],
-    evidence: evidenceByAssertion.get(row.assertion_id) ?? [],
-    propertyClaims: propertyByRelation.get(row.relation_id) ?? 0,
+    evidence: evidenceByAssertion.get(row.assertion_revision_id) ?? [],
+    properties: propertiesByRelation.get(row.relation_id) ?? [],
   }))
 
   const groups = new Map<string, RelationRow[]>()
@@ -211,7 +279,7 @@ export async function dedupeRelations(context: ServiceContext): Promise<Relation
 
   const commands: Parameters<typeof runCommands>[1]['commands'] = []
   let mergedRelations = 0
-  let skippedGroups = 0
+  const skippedGroups = 0
   const warnings: string[] = []
   for (const group of groups.values()) {
     if (group.length < 2) continue
@@ -219,17 +287,82 @@ export async function dedupeRelations(context: ServiceContext): Promise<Relation
       if (a.status !== b.status) return a.status === 'accepted' ? -1 : 1
       const basis = (BASIS_RANK[b.basis] ?? 0) - (BASIS_RANK[a.basis] ?? 0)
       if (basis !== 0) return basis
+      if (a.properties.length !== b.properties.length) {
+        return b.properties.length - a.properties.length
+      }
       return a.createdAt.getTime() - b.createdAt.getTime()
     })
     const survivor = group[0]
     if (!survivor) continue
     const duplicates = group.slice(1)
-    if (duplicates.some((relation) => relation.propertyClaims > 0)) {
-      skippedGroups += 1
-      warnings.push(
-        `Left a duplicate ${survivor.typeKey} group alone because one copy has property claims that need an owner decision.`,
-      )
-      continue
+    const survivorPropertyKeys = new Set(
+      survivor.properties.map(
+        (property) => `${property.propertyKey}|${JSON.stringify(property.payload)}`,
+      ),
+    )
+    for (const duplicate of duplicates) {
+      for (const property of duplicate.properties) {
+        const parsed = valueSchema.safeParse(property.payload)
+        if (!parsed.success) {
+          warnings.push(
+            `Could not copy a ${property.propertyKey} claim from a duplicate ${survivor.typeKey}; its value was invalid.`,
+          )
+          continue
+        }
+        const key = `${property.propertyKey}|${JSON.stringify(parsed.data)}`
+        if (!survivorPropertyKeys.has(key)) {
+          survivorPropertyKeys.add(key)
+          commands.push({
+            kind: 'recordProperty',
+            subjectId: survivor.relationId,
+            propertyKey: property.propertyKey,
+            value: parsed.data,
+            basis: property.basis as
+              | 'observed'
+              | 'stated'
+              | 'reported'
+              | 'inferred'
+              | 'assumed'
+              | 'imported',
+            status: property.status as 'accepted' | 'unverified' | 'retracted',
+            modality: property.modality as
+              | 'actual'
+              | 'possible'
+              | 'intended'
+              | 'desired'
+              | 'hypothetical'
+              | 'normative'
+              | 'counterfactual',
+            polarity: property.polarity as 'positive' | 'negative',
+            ...(property.assertedById ? { assertedById: property.assertedById } : {}),
+            ...(property.validityKind === 'interval'
+              ? {
+                  validity: {
+                    kind: 'interval' as const,
+                    ...(property.validFrom
+                      ? { from: parseJsonish(property.validFrom) as never }
+                      : {}),
+                    ...(property.validTo ? { to: parseJsonish(property.validTo) as never } : {}),
+                  },
+                }
+              : {}),
+            evidence: property.evidence.map((item) => ({
+              sourceRevisionId: item.sourceRevisionId,
+              ...(item.excerpt ? { excerpt: item.excerpt } : {}),
+              ...(item.start !== null && item.end !== null
+                ? { start: item.start, end: item.end }
+                : {}),
+              relation: item.relation as 'supports' | 'contradicts' | 'qualifies',
+            })),
+          })
+        }
+        commands.push({
+          kind: 'retractAssertion',
+          assertionId: property.assertionId,
+          expectedRevision: property.assertionRevision,
+          reason: `Duplicate property on relation ${duplicate.relationId}; copied to ${survivor.relationId}`,
+        })
+      }
     }
     const seen = new Set(survivor.evidence.map(evidenceKey))
     const combined = [...survivor.evidence]
