@@ -96,6 +96,25 @@ describe('evidence offsets', () => {
     expect(location?.exact).toBe(false)
     expect(location?.excerpt).toBe('He develops embedded systems')
   })
+
+  it('locates a quote that dropped Markdown emphasis and a list bullet', () => {
+    const text = '- **Around 2022:** Took the konkur.\n- **2023:** Started at Paya.'
+    const location = locateQuote(text, 'Around 2022: Took the konkur')
+    expect(location).not.toBeNull()
+    expect(location?.exact).toBe(false)
+    expect(sliceCodePoints(text, location!.start, location!.end)).toBe(
+      'Around 2022:** Took the konkur',
+    )
+  })
+
+  it('collapses whitespace across lines when locating a quote', () => {
+    const text = 'Taher has been my closest friend\nsince my second university semester.'
+    const location = locateQuote(text, 'my closest friend since my second')
+    expect(location).not.toBeNull()
+    expect(sliceCodePoints(text, location!.start, location!.end)).toBe(
+      'my closest friend\nsince my second',
+    )
+  })
 })
 
 describe('ontology invariants', () => {

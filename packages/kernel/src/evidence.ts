@@ -76,9 +76,71 @@ function normalizedWithMap(text: string): {
 }
 
 /**
+ * Build a Markdown-free view of the text for quote matching. Emphasis markers,
+ * list bullets and runs of whitespace are dropped while every character keeps a
+ * mapping back to its original code point span.
+ */
+function plainWithMap(text: string): {
+  value: string
+  starts: number[]
+  ends: number[]
+} {
+  const points = Array.from(text)
+  let value = ''
+  const starts: number[] = []
+  const ends: number[] = []
+  let index = 0
+  let lineStart = true
+  while (index < points.length) {
+    const char = points[index]
+    if (char === undefined) break
+    if (lineStart && /\s/.test(char)) {
+      index += 1
+      continue
+    }
+    if (
+      lineStart &&
+      (char === '-' || char === '*' || char === '+') &&
+      /\s/.test(points[index + 1] ?? '')
+    ) {
+      index += 1
+      while (index < points.length && points[index] !== '\n' && /\s/.test(points[index] ?? '')) {
+        index += 1
+      }
+      lineStart = false
+      continue
+    }
+    lineStart = false
+    if (char === '*' || char === '_' || char === '`') {
+      index += 1
+      continue
+    }
+    if (/\s/.test(char)) {
+      let end = index
+      while (end < points.length && /\s/.test(points[end] ?? '')) {
+        if (points[end] === '\n' || points[end] === '\r') lineStart = true
+        end += 1
+      }
+      if (value.length > 0 && end < points.length) {
+        value += ' '
+        starts.push(index)
+        ends.push(end)
+      }
+      index = end
+      continue
+    }
+    value += char
+    starts.push(index)
+    ends.push(index + 1)
+    index += 1
+  }
+  return { value, starts, ends }
+}
+
+/**
  * Locate a model-supplied quote in the original source. Exact matches are
- * preferred; a case-insensitive match is accepted and represented by the exact
- * source text. Whitespace is significant: if the model paraphrases, the evidence
+ * preferred; a case-insensitive or Markdown-free match is accepted and
+ * represented by the exact source text. If the model paraphrases, the evidence
  * is rejected rather than silently attributed.
  */
 export function locateQuote(text: string, rawQuote: string): QuoteLocation | null {
@@ -111,11 +173,36 @@ export function locateQuote(text: string, rawQuote: string): QuoteLocation | nul
   const normalizedQuote = normalizedWithMap(quote)
   if (!normalizedQuote.value) return null
   const normalizedIndex = normalizedText.value.indexOf(normalizedQuote.value)
-  if (normalizedIndex < 0) return null
-  const startCodePoint = utf16ToCodePointIndex(normalizedText.value, normalizedIndex)
-  const quoteCodePoints = codePointLength(normalizedQuote.value)
-  const start = normalizedText.starts[startCodePoint]
-  const end = normalizedText.ends[startCodePoint + quoteCodePoints - 1]
+  if (normalizedIndex >= 0) {
+    const startCodePoint = utf16ToCodePointIndex(normalizedText.value, normalizedIndex)
+    const quoteCodePoints = codePointLength(normalizedQuote.value)
+    const start = normalizedText.starts[startCodePoint]
+    const end = normalizedText.ends[startCodePoint + quoteCodePoints - 1]
+    if (start !== undefined && end !== undefined) {
+      return { start, end, excerpt: sliceCodePoints(text, start, end), exact: false }
+    }
+  }
+  return locatePlain(text, quote)
+}
+
+function locatePlain(text: string, quote: string): QuoteLocation | null {
+  const plainText = plainWithMap(text)
+  const plainQuote = plainWithMap(quote)
+  if (!plainQuote.value) return null
+  let plainIndex = plainText.value.indexOf(plainQuote.value)
+  let quoteCodePoints = codePointLength(plainQuote.value)
+  if (plainIndex < 0) {
+    const lowerText = plainText.value.toLowerCase()
+    const lowerQuote = plainQuote.value.toLowerCase()
+    if (lowerText.length === plainText.value.length) {
+      plainIndex = lowerText.indexOf(lowerQuote)
+      quoteCodePoints = codePointLength(lowerQuote)
+    }
+  }
+  if (plainIndex < 0) return null
+  const startCodePoint = utf16ToCodePointIndex(plainText.value, plainIndex)
+  const start = plainText.starts[startCodePoint]
+  const end = plainText.ends[startCodePoint + quoteCodePoints - 1]
   if (start === undefined || end === undefined) return null
   return { start, end, excerpt: sliceCodePoints(text, start, end), exact: false }
 }
