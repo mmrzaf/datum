@@ -1,6 +1,6 @@
 import type { ExtractionResult } from '@datum/contracts'
-import { canCreateSuggestion, isBlockingDiagnostic } from '@datum/contracts'
-import { AlertTriangle, Check, PencilLine } from 'lucide-react'
+import { canCreateSuggestion, isAdvisoryDiagnostic, isBlockingDiagnostic } from '@datum/contracts'
+import { AlertTriangle, Check, Link2, PencilLine } from 'lucide-react'
 import * as React from 'react'
 import { toast } from 'sonner'
 import {
@@ -75,6 +75,9 @@ export function ProposalDialog({
     (definition) => definition.kind === 'property' && definition.status !== 'retired',
   )
   const diagnosable = data.diagnostics.filter((diagnostic) => isBlockingDiagnostic(diagnostic.code))
+  const connectionNotes = data.diagnostics.filter((diagnostic) =>
+    isAdvisoryDiagnostic(diagnostic.code),
+  )
   const diagnosticGroups = new Map<string, typeof data.diagnostics>()
   for (const diagnostic of data.diagnostics) {
     const group = diagnosticGroups.get(diagnostic.code)
@@ -239,6 +242,41 @@ export function ProposalDialog({
                   {showAllBlockers ? 'Show fewer' : `Show all ${diagnosable.length}`}
                 </button>
               ) : null}
+            </div>
+          ) : null}
+
+          {data.status === 'pending' && connectionNotes.length ? (
+            <div className="rounded-lg border border-warning/25 bg-warning-soft px-3.5 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-warning">
+                  <Link2 className="h-3.5 w-3.5" />
+                  {`${connectionNotes.length} connection${connectionNotes.length === 1 ? '' : 's'} to check`}
+                </div>
+                {!editing ? (
+                  <Button variant="ghost" size="sm" disabled={update.isPending} onClick={edit}>
+                    Adjust connections
+                  </Button>
+                ) : null}
+              </div>
+              <p className="mt-1 text-sm leading-relaxed text-warning">
+                These links are vague, duplicated or missing. They do not block approval, but the
+                graph will be weaker if they are left as they are.
+              </p>
+              <div className="mt-2 space-y-1">
+                {connectionNotes.slice(0, 5).map((diagnostic) => (
+                  <p
+                    key={`${diagnostic.code}:${diagnostic.item ?? diagnostic.message}`}
+                    className="rounded border border-warning/20 bg-panel-raised/70 px-2.5 py-1.5 text-xs text-ink-soft"
+                  >
+                    {diagnostic.message}
+                  </p>
+                ))}
+                {connectionNotes.length > 5 ? (
+                  <p className="text-xs text-warning">
+                    {connectionNotes.length - 5} more in Diagnostics below.
+                  </p>
+                ) : null}
+              </div>
             </div>
           ) : null}
 

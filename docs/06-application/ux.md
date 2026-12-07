@@ -185,8 +185,13 @@ The Inbox holds only what benefits from judgment:
 - **Questions** still open.
 
 The default view is concise. Editing the extraction, diagnostics and history are under **Adjust
-details**. On a phone the finding fills the screen and the approve/discard buttons stay at the bottom;
-diagnostics are collapsed by code.
+details**. A **Connections to check** panel shows missing, vague or duplicate relations without
+blocking approval; **Adjust connections** opens the editor, which can add a relation and set its
+type and roles. On a phone the finding fills the screen and the approve/discard buttons stay at the
+bottom; diagnostics are collapsed by code.
+
+Settings → Data → Connections can merge existing duplicate relations. It keeps one survivor, merges
+the evidence and retracts the extra links instead of deleting history.
 
 ## Visual language
 

@@ -299,6 +299,13 @@ export interface DefinitionListItem {
   revision: number
   aliases: string[]
   parents: string[]
+  /** Relation role definitions, so a client can offer role inputs without a second request. */
+  roles?: Array<{
+    key: string
+    label: string
+    accepts: string[]
+    cardinality: string
+  }>
   usedBy: number
   updatedAt: Date
 }
@@ -331,6 +338,25 @@ export async function listDefinitions(db: Executor): Promise<DefinitionListItem[
       body && typeof body === 'object' && 'parents' in body && Array.isArray(body.parents)
         ? (body.parents as string[])
         : []
+    const roleBody =
+      body &&
+      typeof body === 'object' &&
+      'roles' in body &&
+      body.roles &&
+      typeof body.roles === 'object'
+        ? (body.roles as Record<
+            string,
+            { label?: string; accepts?: string[]; cardinality?: string }
+          >)
+        : undefined
+    const roles = roleBody
+      ? Object.entries(roleBody).map(([key, role]) => ({
+          key,
+          label: role.label ?? key,
+          accepts: role.accepts ?? [],
+          cardinality: role.cardinality ?? 'one',
+        }))
+      : undefined
     return {
       id: row.id,
       key: row.key,
@@ -341,6 +367,7 @@ export async function listDefinitions(db: Executor): Promise<DefinitionListItem[
       revision: row.revision,
       aliases: row.aliases,
       parents,
+      ...(roles ? { roles } : {}),
       usedBy: Number(row.used_by),
       updatedAt: row.updated_at,
     }
