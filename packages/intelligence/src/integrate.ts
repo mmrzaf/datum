@@ -8,6 +8,7 @@ import {
   loadCatalog,
   recordClassificationClaim,
   recordPropertyClaim,
+  reviseAssertion,
   type ServiceContext,
   startChangeset,
 } from '@datum/application'
@@ -170,6 +171,54 @@ async function findDuplicateRelation(
      LIMIT 1
   `.execute(context.db)
   return row.rows[0]?.id ?? null
+}
+
+const BASIS_RANK: Record<string, number> = {
+  observed: 6,
+  stated: 5,
+  imported: 4,
+  reported: 3,
+  inferred: 2,
+  assumed: 1,
+}
+
+async function relationExistence(
+  context: ServiceContext,
+  relationId: string,
+): Promise<{
+  assertionId: string
+  revision: number
+  status: string
+  basis: string
+} | null> {
+  const row = await sql<{
+    assertion_id: string
+    revision: number
+    status: string
+    basis: string
+  }>`
+    SELECT a.id AS assertion_id, a.current_revision AS revision, ar.status, ar.basis
+      FROM relations r
+      JOIN relation_revisions rr ON rr.relation_id = r.id AND rr.revision = r.current_revision
+      JOIN propositions p ON p.relation_revision_id = rr.id AND p.kind = 'relation'
+      JOIN assertions a ON a.current_proposition_id = p.id
+      JOIN assertion_revisions ar ON ar.assertion_id = a.id AND ar.revision = a.current_revision
+     WHERE r.id = ${relationId}
+     LIMIT 1
+  `.execute(context.db)
+  const found = row.rows[0]
+  return found
+    ? {
+        assertionId: found.assertion_id,
+        revision: found.revision,
+        status: found.status,
+        basis: found.basis,
+      }
+    : null
+}
+
+function strongerBasis(next: string, current: string): boolean {
+  return (BASIS_RANK[next] ?? 0) > (BASIS_RANK[current] ?? 0)
 }
 
 export async function integrateExtraction(
@@ -363,6 +412,8 @@ export async function integrateExtraction(
         )
         continue
       }
+      const assertedBy = resolveRef(relation.assertedBy, temp, context.ownerEntityId)
+      const contextId = resolveRef(relation.context, temp, context.ownerEntityId)
       const objectRoles: Record<string, string> = {}
       let allObjectRoles = true
       for (const [roleKey, target] of Object.entries(roles)) {
@@ -372,7 +423,7 @@ export async function integrateExtraction(
         }
         objectRoles[roleKey] = target.entityId
       }
-      if (allObjectRoles && relation.properties.length === 0) {
+      if (allObjectRoles) {
         const duplicate = await findDuplicateRelation(
           txContext,
           relation.type,
@@ -380,15 +431,58 @@ export async function integrateExtraction(
           relation.validity,
         )
         if (duplicate) {
+          const existing = await relationExistence(txContext, duplicate)
+          if (existing) {
+            const nextStatus = statusFor(relation.basis, assertedBy, context.ownerEntityId)
+            const stronger =
+              strongerBasis(relation.basis, existing.basis) ||
+              (existing.status !== 'accepted' && nextStatus === 'accepted')
+            await reviseAssertion(tx, catalog, recorder, {
+              assertionId: existing.assertionId,
+              expectedRevision: existing.revision,
+              ...(stronger
+                ? {
+                    basis: relation.basis,
+                    status: nextStatus,
+                    modality: relation.modality,
+                    polarity: relation.polarity,
+                    ...(relation.validity ? { validity: relation.validity } : {}),
+                  }
+                : {}),
+              evidence: evidenceFor(relation, options.sourceRevisionId, sourceText),
+              appendEvidence: true,
+              changesetId: started.changesetId,
+              note: stronger
+                ? 'Merged a stronger statement into the existing relation'
+                : 'Added evidence to the existing relation',
+            })
+            for (const property of relation.properties) {
+              await recordPropertyClaim(tx, txContext, catalog, recorder, {
+                changesetId: started.changesetId,
+                subjectId: duplicate,
+                propertyKey: property.property,
+                value: resolveValue(property.value, temp, context.ownerEntityId),
+                dedupe: true,
+                qualifiers: {
+                  basis: relation.basis,
+                  status: nextStatus,
+                  modality: relation.modality,
+                  polarity: relation.polarity,
+                  ...(assertedBy ? { assertedById: assertedBy } : {}),
+                  ...(contextId ? { contextIds: [contextId] } : {}),
+                  evidence: evidenceFor(relation, options.sourceRevisionId, sourceText),
+                },
+                defaultSourceRevisionId: options.sourceRevisionId,
+              })
+            }
+          }
           recorder.warn(
             'DUPLICATE_RELATION',
-            `A ${relation.type} with the same participants is already saved; no duplicate was added.`,
+            `Merged a repeated ${relation.type} relation into the existing one; no duplicate was added.`,
           )
           continue
         }
       }
-      const assertedBy = resolveRef(relation.assertedBy, temp, context.ownerEntityId)
-      const contextId = resolveRef(relation.context, temp, context.ownerEntityId)
       await createRelation(tx, txContext, catalog, recorder, {
         typeKey: relation.type,
         roles,

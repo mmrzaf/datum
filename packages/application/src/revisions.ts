@@ -30,6 +30,8 @@ export interface ReviseAssertionOptions {
   polarity?: Polarity
   validity?: Validity
   evidence?: EvidenceInput[]
+  /** Keep the evidence already on the current revision and add the new rows after it. */
+  appendEvidence?: boolean
   changesetId: string
 }
 
@@ -112,6 +114,14 @@ export async function reviseAssertion(
     .execute()
 
   if (options.evidence && options.evidence.length > 0) {
+    if (options.appendEvidence) {
+      await sql`
+        INSERT INTO evidence (assertion_revision_id, source_revision_id, start_offset, end_offset, excerpt, relation, changeset_id)
+        SELECT ${revisionId}::uuid, source_revision_id, start_offset, end_offset, excerpt, relation, ${options.changesetId}::uuid
+          FROM evidence
+         WHERE assertion_revision_id = ${current.revisionId}
+      `.execute(db)
+    }
     const evidence = await prepareEvidence(db, options.evidence)
     for (const item of evidence) {
       await db
