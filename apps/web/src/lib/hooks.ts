@@ -447,8 +447,15 @@ export function useUpdateProposal() {
 
 export function useReviseProposal() {
   return useMutation({
-    mutationFn: ({ id, instruction }: { id: string; instruction: string }) =>
-      api.reviseProposal(id, instruction),
+    mutationFn: ({
+      id,
+      instruction,
+      signal,
+    }: {
+      id: string
+      instruction: string
+      signal?: AbortSignal
+    }) => api.reviseProposal(id, instruction, signal ? { signal } : {}),
     onSuccess: (proposal) => {
       queryClient.setQueryData(queryKeys.proposal(proposal.id), proposal)
       invalidateKnowledge()

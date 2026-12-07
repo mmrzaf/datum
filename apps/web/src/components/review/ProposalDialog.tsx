@@ -32,12 +32,14 @@ export function ProposalDialog({
   const update = useUpdateProposal()
   const [editing, setEditing] = React.useState(false)
   const [draft, setDraft] = React.useState<ExtractionResult | null>(null)
+  const [showAllBlockers, setShowAllBlockers] = React.useState(false)
   const data = proposal.data
 
   React.useEffect(() => {
     if (!data?.id) return
     setEditing(false)
     setDraft(null)
+    setShowAllBlockers(false)
   }, [data?.id])
 
   if (proposal.isLoading) {
@@ -73,6 +75,12 @@ export function ProposalDialog({
     (definition) => definition.kind === 'property' && definition.status !== 'retired',
   )
   const diagnosable = data.diagnostics.filter((diagnostic) => isBlockingDiagnostic(diagnostic.code))
+  const diagnosticGroups = new Map<string, typeof data.diagnostics>()
+  for (const diagnostic of data.diagnostics) {
+    const group = diagnosticGroups.get(diagnostic.code)
+    if (group) group.push(diagnostic)
+    else diagnosticGroups.set(diagnostic.code, [diagnostic])
+  }
   // Only what is actually broken blocks. Leftover mentions and suggested types are optional.
   const blockers = diagnosable.length
   const hasSubstance =
@@ -175,7 +183,7 @@ export function ProposalDialog({
         description={
           data.summary || 'The model’s candidate interpretation. Correct it before integrating.'
         }
-        className="max-w-3xl"
+        className="max-w-3xl max-sm:inset-0 max-sm:left-0 max-sm:top-0 max-sm:h-[100dvh] max-sm:max-h-none max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0 max-sm:p-4"
       >
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-2">
@@ -196,32 +204,41 @@ export function ProposalDialog({
 
           {data.status === 'pending' && blockers > 0 ? (
             <div className="rounded-lg border border-warning/25 bg-warning-soft px-3.5 py-3">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-warning">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                {`Approval is blocked by ${blockers} item${blockers === 1 ? '' : 's'}`}
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-warning">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  {`Approval is blocked by ${blockers} item${blockers === 1 ? '' : 's'}`}
+                </div>
+                {!editing ? (
+                  <Button variant="ghost" size="sm" disabled={update.isPending} onClick={edit}>
+                    Fix in editor
+                  </Button>
+                ) : null}
               </div>
               <p className="mt-1 text-sm leading-relaxed text-warning">
                 Fix them with a sentence below, or discard the findings. Your original text is kept
                 either way.
               </p>
               <div className="mt-2.5 space-y-1.5">
-                {diagnosable.map((diagnostic) => (
+                {(showAllBlockers ? diagnosable : diagnosable.slice(0, 3)).map((diagnostic) => (
                   <div
                     key={`${diagnostic.code}:${diagnostic.item ?? diagnostic.message}`}
-                    className="flex flex-wrap items-start justify-between gap-2 rounded border border-danger/20 bg-panel-raised/70 px-2.5 py-1.5"
+                    className="rounded border border-danger/20 bg-panel-raised/70 px-2.5 py-1.5"
                   >
-                    <div className="min-w-0">
-                      <div className="font-mono text-xs text-danger">{diagnostic.code}</div>
-                      <div className="text-xs text-ink-soft">{diagnostic.message}</div>
-                    </div>
-                    {!editing ? (
-                      <Button variant="ghost" size="sm" disabled={update.isPending} onClick={edit}>
-                        Fix in editor
-                      </Button>
-                    ) : null}
+                    <div className="font-mono text-xs text-danger">{diagnostic.code}</div>
+                    <div className="text-xs text-ink-soft">{diagnostic.message}</div>
                   </div>
                 ))}
               </div>
+              {diagnosable.length > 3 ? (
+                <button
+                  type="button"
+                  onClick={() => setShowAllBlockers((value) => !value)}
+                  className="mt-2 text-xs font-medium text-warning hover:underline"
+                >
+                  {showAllBlockers ? 'Show fewer' : `Show all ${diagnosable.length}`}
+                </button>
+              ) : null}
             </div>
           ) : null}
 
@@ -337,15 +354,33 @@ export function ProposalDialog({
               />
               {data.diagnostics.length ? (
                 <section>
-                  <div className="section-title mb-2">Diagnostics</div>
+                  <div className="mb-2 flex items-baseline justify-between gap-2">
+                    <div className="section-title">Diagnostics</div>
+                    <span className="text-xs text-muted">
+                      {blockers} blocking · {data.diagnostics.length - blockers} notes
+                    </span>
+                  </div>
                   <div className="space-y-1">
-                    {data.diagnostics.map((diagnostic) => (
-                      <p
-                        key={`${diagnostic.code}:${diagnostic.item ?? diagnostic.message}`}
-                        className="rounded border border-danger/20 bg-danger-soft px-2.5 py-1.5 text-xs text-danger"
+                    {[...diagnosticGroups.entries()].map(([code, items]) => (
+                      <details
+                        key={code}
+                        className="rounded border border-line bg-panel-sunken/40 px-2.5 py-1.5"
                       >
-                        {diagnostic.code}: {diagnostic.message}
-                      </p>
+                        <summary className="flex cursor-pointer items-center justify-between gap-2 text-xs">
+                          <span className="font-mono text-ink-soft">{code}</span>
+                          <span className="text-faint">{items.length}</span>
+                        </summary>
+                        <div className="mt-1.5 max-h-48 space-y-1 overflow-y-auto">
+                          {items.map((diagnostic) => (
+                            <p
+                              key={`${diagnostic.item ?? diagnostic.message}`}
+                              className="text-xs leading-relaxed text-muted"
+                            >
+                              {diagnostic.message}
+                            </p>
+                          ))}
+                        </div>
+                      </details>
                     ))}
                   </div>
                 </section>
@@ -373,7 +408,7 @@ export function ProposalDialog({
           ) : null}
 
           {data.status === 'pending' ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+            <div className="sticky bottom-0 z-10 -mx-6 -mb-6 flex flex-wrap items-center justify-between gap-2 border-t border-line bg-panel-raised px-6 py-4 max-sm:-mx-4 max-sm:-mb-4 max-sm:pb-[calc(1rem+env(safe-area-inset-bottom))] max-sm:pt-3">
               <div className="flex flex-wrap gap-2">
                 {editing ? (
                   <>
@@ -417,6 +452,10 @@ export function ProposalDialog({
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs text-muted">
+                  {extraction.entities.length} things · {extraction.relations.length} connections ·{' '}
+                  {extraction.claims.length} facts
+                </span>
                 {blockers > 0 ? (
                   <span className="text-xs text-warning">
                     {blockers} blocking item{blockers === 1 ? '' : 's'}

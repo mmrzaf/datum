@@ -173,13 +173,43 @@ export function registerCaptureRoutes(app: FastifyInstance, services: ServerServ
     return updateProposal(context, params.id, body)
   })
 
-  app.post('/api/proposals/:id/revise', async (request) => {
+  app.post('/api/proposals/:id/revise', async (request, reply) => {
     const auth = requireWrite(request)
     const context = await loadServiceContext(services, auth.userId)
     const params = request.params as { id: string }
     const body = parseBody(proposalReviseRequestSchema, request)
     if (!services.provider) throw new DatumError('AI_UNAVAILABLE', 'No model is configured')
-    return reviseProposal(context, services.provider, params.id, body.instruction)
+    // A correction is one model rewrite with at most one retry. Cap the whole request so a
+    // dropped connection or a stalled model cannot leave it open indefinitely.
+    const timeoutMs = Math.min(services.config.ai.timeoutMs * 2 + 5_000, 300_000)
+    const controller = new AbortController()
+    let timedOut = false
+    const timer = setTimeout(() => {
+      timedOut = true
+      controller.abort()
+    }, timeoutMs)
+    const socket = request.raw.socket
+    const cancelOnDisconnect = () => {
+      if (!reply.raw.writableEnded) controller.abort()
+    }
+    socket?.once('close', cancelOnDisconnect)
+    try {
+      return await reviseProposal(context, services.provider, params.id, body.instruction, {
+        signal: controller.signal,
+      })
+    } catch (error) {
+      if (timedOut) {
+        throw new DatumError(
+          'AI_TIMEOUT',
+          'The correction took too long. Nothing changed; try again or remove the invalid items.',
+          { status: 503 },
+        )
+      }
+      throw error
+    } finally {
+      clearTimeout(timer)
+      socket?.off('close', cancelOnDisconnect)
+    }
   })
 
   app.post('/api/proposals/:id/prune-invalid', async (request) => {

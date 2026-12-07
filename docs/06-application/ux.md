@@ -86,8 +86,9 @@ new findings wait for your review. A text beyond the section limit is kept and m
 ## Home
 
 The box takes a note or a question; **Save** and **Ask** are two buttons on the same text, with no
-mode switch. While you type, matching people and things appear below so you can see what Datum
-already knows. Below that: questions waiting for an answer, what is coming up (promises, tasks and
+mode switch. After a save, a receipt stays under the box with the reading state and links to the
+note or to whatever needs review. While you type, matching people and things appear below so you can
+see what Datum already knows. Below that: questions waiting for an answer, what is coming up (promises, tasks and
 amounts due, overdue first) and recent notes with their state. The calendar feed is a read-only
 subscription to the same due items, created in Settings → Access with a calendar-only token.
 
@@ -184,7 +185,8 @@ The Inbox holds only what benefits from judgment:
 - **Questions** still open.
 
 The default view is concise. Editing the extraction, diagnostics and history are under **Adjust
-details**.
+details**. On a phone the finding fills the screen and the approve/discard buttons stay at the bottom;
+diagnostics are collapsed by code.
 
 ## Visual language
 
