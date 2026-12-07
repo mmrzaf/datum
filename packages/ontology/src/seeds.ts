@@ -461,7 +461,7 @@ const relationTypes: DefinitionSeed[] = [
       contact: { label: 'Known person', accepts: ['core.person'], cardinality: 'one' },
     },
     temporal: true,
-    aliases: ['acquaintance', 'contact'],
+    aliases: ['acquaintance', 'contact', 'knows', 'met'],
   }),
   defineRelationType({
     key: 'core.family',
@@ -474,7 +474,7 @@ const relationTypes: DefinitionSeed[] = [
     },
     properties: { 'core.description': { optional: true } },
     temporal: true,
-    aliases: ['sibling', 'parent', 'child', 'cousin', 'relative'],
+    aliases: ['sibling', 'parent', 'child', 'cousin', 'relative', 'is my father', 'is my mother'],
   }),
   defineRelationType({
     key: 'core.friendship',
@@ -487,7 +487,7 @@ const relationTypes: DefinitionSeed[] = [
     },
     symmetric: true,
     temporal: true,
-    aliases: ['friend'],
+    aliases: ['friend', 'close friend', 'best friend', 'childhood friend'],
   }),
   defineRelationType({
     key: 'core.partnership',
@@ -524,7 +524,113 @@ const relationTypes: DefinitionSeed[] = [
       'core.description': { optional: true },
     },
     temporal: true,
-    aliases: ['studied at', 'school', 'university'],
+    aliases: ['studied at', 'studies at', 'school', 'university', 'student at', 'attended'],
+  }),
+  defineRelationType({
+    key: 'core.classmate',
+    label: 'Classmate',
+    description:
+      'Two people attended the same course, cohort or institution at the same time. Link each person to the institution with core.education as well when the programme matters.',
+    roles: {
+      person: { label: 'Person', accepts: ['core.person'], cardinality: 'one' },
+      classmate: { label: 'Classmate', accepts: ['core.person'], cardinality: 'one' },
+      institution: {
+        label: 'Institution',
+        accepts: ['core.organization'],
+        cardinality: 'one',
+      },
+    },
+    properties: { 'core.description': { optional: true } },
+    symmetric: true,
+    temporal: true,
+    aliases: ['classmate', 'schoolmate', 'course mate', 'studied together', 'were classmates'],
+  }),
+  defineRelationType({
+    key: 'core.colleague',
+    label: 'Colleague',
+    description:
+      'Two people worked together in the same organization or team. Employment still records each person and the organization; this relation records the peer connection.',
+    roles: {
+      person: { label: 'Person', accepts: ['core.person'], cardinality: 'one' },
+      colleague: { label: 'Colleague', accepts: ['core.person'], cardinality: 'one' },
+      organization: {
+        label: 'Organization',
+        accepts: ['core.organization', 'core.group'],
+        cardinality: 'one',
+      },
+    },
+    symmetric: true,
+    temporal: true,
+    aliases: ['colleague', 'coworker', 'co-worker', 'worked together', 'teammate'],
+  }),
+  defineRelationType({
+    key: 'core.manager_of',
+    label: 'Manager',
+    description:
+      'A person managed or supervised another person, usually inside an organization. It is not a friendship or a general acquaintance.',
+    roles: {
+      manager: { label: 'Manager', accepts: ['core.person'], cardinality: 'one' },
+      report: { label: 'Report', accepts: ['core.person'], cardinality: 'one' },
+      organization: {
+        label: 'Organization',
+        accepts: ['core.organization', 'core.group'],
+        cardinality: 'one',
+      },
+    },
+    properties: { 'core.role_title': { optional: true }, 'core.description': { optional: true } },
+    temporal: true,
+    aliases: ['manager of', 'managed', 'reported to', 'boss', 'supervisor'],
+  }),
+  defineRelationType({
+    key: 'core.founder_of',
+    label: 'Founder of',
+    description:
+      'A person founded or co-founded an organization or project. A current role is separate and belongs in employment or involvement.',
+    roles: {
+      founder: { label: 'Founder', accepts: ['core.person'], cardinality: 'one' },
+      organization: {
+        label: 'Founded organization or project',
+        accepts: ['core.organization', 'core.project'],
+        cardinality: 'one',
+      },
+    },
+    properties: { 'core.role_title': { optional: true }, 'core.description': { optional: true } },
+    temporal: true,
+    aliases: ['founder', 'cofounder', 'co-founder', 'founded', 'started', 'created'],
+  }),
+  defineRelationType({
+    key: 'core.contribution',
+    label: 'Contribution',
+    description:
+      'A person contributed to a project, organization or idea without necessarily being an employee or member. The concrete contribution belongs in core.description.',
+    roles: {
+      contributor: { label: 'Contributor', accepts: ['core.agent'], cardinality: 'one' },
+      subject: {
+        label: 'Project or organization',
+        accepts: ['core.project', 'core.organization', 'core.idea'],
+        cardinality: 'one',
+      },
+    },
+    properties: { 'core.role_title': { optional: true }, 'core.description': { optional: true } },
+    temporal: true,
+    aliases: ['contributed to', 'helped build', 'helped create', 'worked on', 'supported'],
+  }),
+  defineRelationType({
+    key: 'core.operates_in',
+    label: 'Operates in',
+    description:
+      'An organization or project works in an industry, field or domain. Use a concept for the industry rather than a free-text property when the domain matters for the graph.',
+    roles: {
+      organization: {
+        label: 'Organization or project',
+        accepts: ['core.organization', 'core.project'],
+        cardinality: 'one',
+      },
+      industry: { label: 'Industry or field', accepts: ['core.concept'], cardinality: 'one' },
+    },
+    properties: { 'core.description': { optional: true } },
+    temporal: true,
+    aliases: ['operates in', 'works in', 'industry', 'field', 'domain'],
   }),
   defineRelationType({
     key: 'core.residence',
@@ -562,7 +668,16 @@ const relationTypes: DefinitionSeed[] = [
       'core.description': { optional: true },
     },
     temporal: true,
-    aliases: ['job', 'works at'],
+    aliases: [
+      'job',
+      'works at',
+      'worked at',
+      'works for',
+      'employee',
+      'employer',
+      'cto of',
+      'ceo of',
+    ],
   }),
   defineRelationType({
     key: 'core.membership',
@@ -577,6 +692,7 @@ const relationTypes: DefinitionSeed[] = [
       },
     },
     temporal: true,
+    aliases: ['member of', 'belongs to', 'joined'],
   }),
   defineRelationType({
     key: 'core.participation',
@@ -612,6 +728,7 @@ const relationTypes: DefinitionSeed[] = [
       },
     },
     temporal: true,
+    aliases: ['owns', 'owner of', 'owned by'],
   }),
   defineRelationType({
     key: 'core.expertise',
@@ -650,7 +767,7 @@ const relationTypes: DefinitionSeed[] = [
     key: 'core.related_to',
     label: 'Related to',
     description:
-      'A weak, symmetric association between two entities. It carries no implied causality or closeness.',
+      'A weak, symmetric association between two entities. Use only when no specific relation fits; it carries no implied causality or closeness.',
     roles: {
       subject: { label: 'Subject', accepts: ['core.entity'], cardinality: 'one' },
       object: { label: 'Related entity', accepts: ['core.entity'], cardinality: 'one' },
@@ -668,7 +785,7 @@ const relationTypes: DefinitionSeed[] = [
       whole: { label: 'Whole', accepts: ['core.entity'], cardinality: 'one' },
     },
     temporal: true,
-    aliases: ['belongs to'],
+    aliases: ['belongs to', 'part of', 'subsidiary of'],
   }),
   defineRelationType({
     key: 'core.produced',
@@ -679,7 +796,7 @@ const relationTypes: DefinitionSeed[] = [
       output: { label: 'Output', accepts: ['core.entity'], cardinality: 'one' },
     },
     temporal: true,
-    aliases: ['created', 'authored'],
+    aliases: ['created', 'authored', 'built', 'developed', 'wrote'],
   }),
   defineRelationType({
     key: 'core.requires',
@@ -728,7 +845,7 @@ const relationTypes: DefinitionSeed[] = [
     },
     properties: { 'core.role_title': { optional: true }, 'core.description': { optional: true } },
     temporal: true,
-    aliases: ['works on', 'participates in'],
+    aliases: ['works on', 'participates in', 'involved in', 'involved with'],
   }),
   defineRelationType({
     key: 'core.obligation',

@@ -57,12 +57,17 @@ function formatCatalog(catalog: CatalogSnapshot, text: string): string {
   const relationTypes = selected.filter((entry) => entry.kind === 'relation_type')
   const properties = selected.filter((entry) => entry.kind === 'property')
 
+  const aliases = (entry: CatalogDefinition): string =>
+    entry.aliases.length ? ` aliases=[${entry.aliases.join('|')}]` : ''
+
   lines.push('ENTITY TYPES')
   for (const entry of entityTypes) {
     const body = entry.body as { parents?: string[]; abstract?: boolean }
     const suffix = body.abstract ? ' [abstract]' : ''
     const parents = body.parents?.length ? ` parents=${body.parents.join(',')}` : ''
-    lines.push(`- ${entry.key} | ${entry.label}${suffix}: ${entry.description}${parents}`)
+    lines.push(
+      `- ${entry.key} | ${entry.label}${suffix}: ${entry.description}${parents}${aliases(entry)}`,
+    )
   }
   lines.push('')
   lines.push('RELATION TYPES')
@@ -90,7 +95,7 @@ function formatCatalog(catalog: CatalogSnapshot, text: string): string {
     lines.push(
       `- ${entry.key} | ${entry.label}: ${entry.description} roles=[${roles}]${
         propertyKeys.length ? ` properties=[${propertyKeys.join(', ')}]` : ''
-      }${body.symmetric ? ' symmetric' : ''}`,
+      }${body.symmetric ? ' symmetric' : ''}${aliases(entry)}`,
     )
   }
   lines.push('')
@@ -105,7 +110,7 @@ function formatCatalog(catalog: CatalogSnapshot, text: string): string {
     lines.push(
       `- ${entry.key} | ${entry.label}: kinds=${(body.valueKinds ?? []).join('|')} cardinality=${body.cardinality ?? 'one'}${
         body.appliesTo?.length ? ` appliesTo=${body.appliesTo.join('|')}` : ''
-      }${body.allowedValues?.length ? ` allowed=${body.allowedValues.join('|')}` : ''}`,
+      }${body.allowedValues?.length ? ` allowed=${body.allowedValues.join('|')}` : ''}${aliases(entry)}`,
     )
   }
   return lines.join('\n')
