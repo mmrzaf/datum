@@ -33,6 +33,28 @@ describe('extraction output repair', () => {
     )
   })
 
+  it('repairs a temporary reference with a Ref suffix', () => {
+    const result = parseExtractionResult(
+      JSON.stringify({
+        entities: [
+          { tempId: 's2_arash', label: 'Arash', types: ['core.person'] },
+          { tempId: 's2_owner', label: 'Owner', types: ['core.person'] },
+        ],
+        relations: [
+          {
+            type: 'core.friendship',
+            roles: {
+              person: { kind: 'temp', id: 's2_owner' },
+              friend: { kind: 'temp', id: 's2_arashRef' },
+            },
+          },
+        ],
+      }),
+    )
+    expect(result.relations[0]?.roles.friend).toEqual({ kind: 'temp', id: 's2_arash' })
+    expect(result.warnings.join(' ')).toContain('Repaired 1 temporary reference')
+  })
+
   it('keeps a valid suggested definition without adding a warning', () => {
     const result = parseExtractionResult(
       output([

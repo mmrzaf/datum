@@ -1,8 +1,22 @@
 # Release report
 
-**Current release:** Datum 1.3.2. The sections below the 1.3.2 summary describe 1.3.1, 1.3.0, 1.2.5,
-1.2.4, 1.2.3, 1.2.2, 1.2.1, 1.2.0, 1.1.1, 1.1.0 and 1.0.0 and are kept as the record of those
+**Current release:** Datum 1.3.3. The sections below the 1.3.3 summary describe 1.3.2, 1.3.1, 1.3.0,
+1.2.5, 1.2.4, 1.2.3, 1.2.2, 1.2.1, 1.2.0, 1.1.1, 1.1.0 and 1.0.0 and are kept as the record of those
 releases; surface names in the 1.0.0 record (Desk, Perspectives, Decisions) are the 1.0.0 names.
+
+## 1.3.3
+
+**Temporary reference repair.** Models often write `s2_arashRef` while the entity is `s2_arash`.
+That is a reference to the same thing, not a broken link. The parser now strips a trailing
+`Ref`/`Reference` (case-insensitively) and repairs the reference against the entity list before
+validation, and records how many references it repaired. Unmatched references still go to review
+instead of being guessed.
+
+| Check (1.3.3 working tree)    | Result                      |
+| ----------------------------- | --------------------------- |
+| `pnpm typecheck`, `pnpm lint` | Passed.                     |
+| `pnpm test`                   | **232 passed** in 36 files. |
+| `pnpm build`                  | Web, server and CLI passed. |
 
 ## 1.3.2
 
