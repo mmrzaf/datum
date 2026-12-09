@@ -15,6 +15,7 @@ import {
   sourceDetail,
 } from './object-detail-kinds'
 import {
+  appearancesOf,
   assertionSummaries,
   currentAssertionRows,
   evidenceViews,
@@ -175,7 +176,7 @@ export async function getObjectDetail(
     `.execute(context.db)
     const info = relationRow.rows[0]
     if (info) {
-      const existence = relations.find((appearance) => appearance.isSubject)
+      const [existence] = await appearancesOf(context, catalog, [objectId], objectId, labels)
       const existenceAssertion = assertions.find(
         (assertion) => assertion.propositionKind === 'relation',
       )

@@ -134,6 +134,13 @@ describe('people in the graph', () => {
       first: '2025-03-01T09:00:00.000Z',
       last: '2025-09-02T08:00:00.000Z',
     })
+    // A connection's own page says who takes part in it.
+    const knows = detail?.relations.find((entry) => entry.typeKey === 'core.knows')
+    const connection = await getObjectDetail(world.context, knows?.relationId as string)
+    expect(connection?.relation?.roles.map((role) => role.display).sort()).toEqual([
+      'Ilka Brandt',
+      'Otto Venn',
+    ])
     const dossier = await objectDossier(world.context, otto)
     expect(dossier?.recentSources.map((source) => source.createdAt)).toEqual([
       '2025-09-02T08:00:00.000Z',

@@ -306,10 +306,25 @@ export async function relationAppearances(
      WHERE rp.object_id = ${objectId}
   `.execute(context.db)
   const relationIds = [...new Set(participants.rows.map((row) => row.relation_id))]
-  if (!relationIds.length) return []
   const participantKinds = new Map(
     participants.rows.map((row) => [row.object_id, row.kind as ObjectSummary['kind']]),
   )
+  return appearancesOf(context, catalog, relationIds, objectId, labels, participantKinds)
+}
+
+/**
+ * The given relations as they appear from `objectId`: who takes part in each, its period, and
+ * whose word it is. A connection's own page asks for itself, which it never takes part in.
+ */
+export async function appearancesOf(
+  context: ServiceContext,
+  catalog: CatalogSnapshot,
+  relationIds: string[],
+  objectId: string,
+  labels: Map<string, string>,
+  participantKinds: Map<string, ObjectSummary['kind']> = new Map(),
+): Promise<RelationAppearanceView[]> {
+  if (!relationIds.length) return []
   const existence = await currentRelationExistence(context.db, {
     relationIds,
     ownerId: context.ownerEntityId,
