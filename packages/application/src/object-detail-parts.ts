@@ -200,14 +200,14 @@ export async function assertionSummaries(
   `.execute(db)
   const countMap = new Map(counts.rows.map((row) => [row.assertion_id, Number(row.count)]))
   return rows.map((row) => {
-    const subjectLabel = row.subjectId ? (labels.get(row.subjectId) ?? 'Object') : 'Relation'
+    const subjectLabel = row.subjectId ? (labels.get(row.subjectId) ?? 'Object') : 'Connection'
     const value = row.valuePayload !== null ? parseValue(row.valuePayload) : null
     const summary =
       row.kind === 'classification'
         ? `${subjectLabel} is a ${row.definitionLabel}`
         : row.kind === 'property'
           ? `${subjectLabel} · ${row.definitionLabel}: ${value ? formatValue(value, { locale }) : ''}`
-          : `${row.definitionLabel} relation`
+          : `${row.definitionLabel} connection`
     return {
       id: row.assertionId,
       revision: row.revision,
@@ -403,7 +403,7 @@ export async function appearancesOf(
     return {
       relationId: row.relationId,
       typeKey: definition?.key ?? 'unknown',
-      typeLabel: definition?.label ?? 'Relation',
+      typeLabel: definition?.label ?? 'Connection',
       roles: roleViews,
       validity: row.validity,
       status: row.status,

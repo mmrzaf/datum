@@ -262,7 +262,7 @@ export async function assertionDetail(
         ? `${subjectLabel} is a ${current.definition_label}`
         : current.proposition_kind === 'property'
           ? `${subjectLabel} · ${current.definition_label}: ${value ? formatValue(value, { locale: context.locale }) : ''}`
-          : `${current.definition_label} relation`,
+          : `${current.definition_label} connection`,
     propositionKind: current.proposition_kind,
     revision: current.revision,
     ...(theirs && current.asserted_by_id

@@ -441,9 +441,6 @@ export function ObjectPage(): React.ReactElement {
                   <div className="rounded-lg border border-line bg-panel">
                     <div className="border-b border-line px-4 py-3">
                       <div className="text-sm font-medium text-ink">{data.relation.typeLabel}</div>
-                      <div className="mt-1 text-xs text-faint">
-                        definition revision {data.relation.definitionRevision}
-                      </div>
                     </div>
                     <div className="divide-y divide-line">
                       {data.relation.roles.map((role) => (
@@ -471,12 +468,14 @@ export function ObjectPage(): React.ReactElement {
                       ))}
                     </div>
                   </div>
+                  {data.properties.length ? (
+                    <div>
+                      <SectionHeading title="Details" />
+                      <PropertyList claims={data.properties} onWhy={setWhyId} />
+                    </div>
+                  ) : null}
                   <div>
-                    <SectionHeading title="Properties" />
-                    <PropertyList claims={data.properties} onWhy={setWhyId} />
-                  </div>
-                  <div>
-                    <SectionHeading title="Exists" />
+                    <SectionHeading title="Who says so" />
                     {data.relation.existence ? (
                       <AssertionList assertions={[data.relation.existence]} />
                     ) : (
