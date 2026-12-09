@@ -105,7 +105,9 @@ published for convenience but is never a deployment version; `DATUM_VERSION` is 
 3. Set `DATUM_VERSION` in `.env` to the new release and run `docker compose pull`.
 4. `docker compose up -d`.
 5. `docker compose ps`, `/healthz`, log in, open a representative object, run a query and search.
-6. Keep the previous image tag until verification passes.
+6. When the release notes ask for it, run the integrity audit (below) and read the report. It
+   changes nothing; repair only the items you choose.
+7. Keep the previous image tag until verification passes.
 
 Rollback sets `DATUM_VERSION` back to the previous release and uses a matching database backup.
 Migrations are forward-only; there is no down-migration path. Restore a pre-upgrade dump if a schema
@@ -208,7 +210,9 @@ physical backup.
   dist/integrity.js`; source checkout: `pnpm integrity`) reports knowledge that earlier versions
   could have written wrongly: separate stints merged by a duplicate cleanup, names attached by an
   unconfirmed identity link, links to identities a note never names, merges whose history was
-  rewritten, and possible duplicate people. It changes nothing. `--repair <id>,<id>` applies only
+  rewritten, possible duplicate people, and claims someone else made, which the default view now
+  shows as theirs. It changes nothing, and it reads the current schema, so it asks for the upgrade
+  first when migrations are pending. `--repair <id>,<id>` applies only
   the named repairable items, each as an ordinary attributable changeset. `--json` prints the
   report as JSON.
 
