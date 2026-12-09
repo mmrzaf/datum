@@ -28,18 +28,18 @@ places: **Saved views**, **Types**, **System status**, **Settings**, theme and s
 the top bar keeps the logo, search, inbox and account, and a bottom tab bar offers **Home**,
 **Write** and **Explore**. Pressing `c` anywhere opens a quick note.
 
-| Surface                          | What it is                                                                                          |
-| -------------------------------- | --------------------------------------------------------------------------------------------------- |
-| **Home** (`/`)                   | The writing box, live matches while you type, recent notes, questions to answer, what is coming up. |
-| **Finder** (⌘K, `/`)             | Search over everything, a question to ask, a note to save, and jumps to places.                     |
-| **Explore** (`/explore`)         | Browse by type, search, then switch the same results between list, graph and timeline.              |
-| **Object sheet** (`?o=<id>`)     | A side sheet over any page: summary, facts, connections, sources, history. Sheets can stack.        |
-| **Object page** (`/objects/:id`) | The full page for the same object, with every editing action.                                       |
-| **Inbox** (`/inbox`)             | Only decisions: findings, conflicts, unidentified things, suggested types, questions.               |
-| **Imports** (`/imports/:id`)     | Progress and results of a long text being read.                                                     |
-| **Saved views** (`/views`)       | Saved type-scoped lists that can be shown as table, graph or timeline.                              |
-| **Types** (`/ontology`)          | The kinds of things, connections and details Datum knows, with their versions.                      |
-| **Settings** (`/settings`)       | General, Model and search, Writing, Access, Data, System. Diagnostics live only under System.       |
+| Surface                          | What it is                                                                                                                                              |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Home** (`/`)                   | The writing box, live matches while you type, recent notes, questions to answer, what is coming up.                                                     |
+| **Finder** (⌘K, `/`)             | Search over everything, a question to ask, a note to save, and jumps to places.                                                                         |
+| **Explore** (`/explore`)         | Browse by type, search, then switch the same results between list, graph and timeline.                                                                  |
+| **Object sheet** (`?o=<id>`)     | A side sheet over any page: summary, facts, connections, sources, history. An item opened from a sheet replaces it, and Back returns to the one before. |
+| **Object page** (`/objects/:id`) | The full page for the same object, with every editing action.                                                                                           |
+| **Inbox** (`/inbox`)             | Only decisions: findings, conflicts, unidentified things, suggested types, questions.                                                                   |
+| **Imports** (`/imports/:id`)     | Progress and results of a long text being read.                                                                                                         |
+| **Saved views** (`/views`)       | Saved type-scoped lists that can be shown as table, graph or timeline.                                                                                  |
+| **Types** (`/ontology`)          | The kinds of things, connections and details Datum knows, with their versions.                                                                          |
+| **Settings** (`/settings`)       | General, Model and search, Writing, Access, Data, System. Diagnostics live only under System.                                                           |
 
 The overlay state is in the URL (`?o=` for the sheet, `?ask=` for an inline question on Home), so
 every view can be shared, reloaded and reached with the back button.
