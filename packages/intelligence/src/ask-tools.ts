@@ -273,6 +273,9 @@ export function compactQueryResult(result: QueryResult): string {
   })
 }
 
+/** The owner can hold a hundred connections; most items far fewer. */
+const INSPECT_RELATIONS = 80
+
 export async function executeTool(
   context: ServiceContext,
   provider: AiProvider,
@@ -510,7 +513,7 @@ export async function executeTool(
         })),
         // Each connection with its period and, when it is not the owner's, whose word it is: two
         // stints at one place are two entries, and one that has ended carries its end.
-        relations: detail.relations.slice(0, 30).map((relation) => ({
+        relations: detail.relations.slice(0, INSPECT_RELATIONS).map((relation) => ({
           id: relation.relationId,
           type: relation.typeLabel,
           roles: relation.roles.map((role) => ({ role: role.roleLabel, display: role.display })),
@@ -519,6 +522,12 @@ export async function executeTool(
           modality: relation.modality,
           ...(relation.assertedBy ? { saidBy: relation.assertedBy } : {}),
         })),
+        // Said outright when the list is cut, so a missing period is never read as none.
+        ...(detail.relations.length > INSPECT_RELATIONS
+          ? {
+              relationsLeftOut: `${detail.relations.length - INSPECT_RELATIONS} more; use knowledge_query for a kind of connection`,
+            }
+          : {}),
         assertions: detail.assertions.slice(0, 30).map((assertion) => ({
           id: assertion.id,
           summary: assertion.summary,
