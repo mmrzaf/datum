@@ -19,6 +19,7 @@
     "start": "node apps/server/dist/server.js",
     "migrate": "tsx apps/server/src/cli/migrate.ts",
     "seed": "tsx apps/server/src/cli/seed.ts",
+    "integrity": "tsx apps/server/src/cli/integrity.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
@@ -35,7 +36,6 @@
     "build:cli": "pnpm --filter @datum/cli run build",
     "package:source": "bash scripts/package-source.sh",
     "demo": "tsx scripts/demo.ts",
-    "eval:model": "tsx scripts/evaluate-model.ts",
     "audit": "pnpm audit --prod",
     "verify": "pnpm typecheck && pnpm lint && pnpm test && pnpm build",
     "verify:full": "pnpm verify && pnpm test:e2e"

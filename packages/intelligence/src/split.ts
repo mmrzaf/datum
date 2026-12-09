@@ -2,6 +2,7 @@ import type {
   ExtractedClaim,
   ExtractedEntity,
   ExtractedRelation,
+  ExtractedUpdate,
   ExtractionDiagnostic,
   ExtractionRef,
   ExtractionResult,
@@ -130,7 +131,25 @@ export function splitSafeExtraction(
     else reviewRelations.push(relation)
   }
 
-  if (safeClaims.length === 0 && safeRelations.length === 0) return null
+  // The owner saying something has stopped is a change in the world they report first-hand.
+  // A correction says an earlier record was wrong, and that is the owner's call to confirm.
+  const safeUpdates: ExtractedUpdate[] = []
+  const reviewUpdates: ExtractedUpdate[] = []
+  for (const [index, update] of extraction.updates.entries()) {
+    const eligible =
+      !items.has(`update:${index}`) &&
+      update.change === 'ended' &&
+      (update.basis === 'observed' || update.basis === 'stated') &&
+      (!update.assertedBy || update.assertedBy.kind === 'me') &&
+      (update.confidence ?? 1) >= confidenceThreshold &&
+      update.evidence.length > 0
+    if (eligible) safeUpdates.push(update)
+    else reviewUpdates.push(update)
+  }
+
+  if (safeClaims.length === 0 && safeRelations.length === 0 && safeUpdates.length === 0) {
+    return null
+  }
 
   const referenced = new Set<string>()
   const collectRef = (ref: ExtractionRef | undefined) => {
@@ -179,6 +198,7 @@ export function splitSafeExtraction(
     entities: safeEntities,
     relations: safeRelations,
     claims: safeClaims,
+    updates: safeUpdates,
     unresolved: [],
     suggestedDefinitions: [],
     clarifications: [],
@@ -189,6 +209,7 @@ export function splitSafeExtraction(
     entities: reviewEntities,
     relations: reviewRelations,
     claims: reviewClaims,
+    updates: reviewUpdates,
     unresolved: extraction.unresolved,
     suggestedDefinitions: extraction.suggestedDefinitions,
     clarifications: extraction.clarifications,
@@ -241,7 +262,11 @@ export function remapReviewExtraction(
       : {}),
     ...(relation.context ? { context: remapRef(relation.context) ?? relation.context } : {}),
   }))
-  return { ...review, entities, claims, relations }
+  const updates = review.updates.map((update) => ({
+    ...update,
+    ...(update.assertedBy ? { assertedBy: remapRef(update.assertedBy) ?? update.assertedBy } : {}),
+  }))
+  return { ...review, entities, claims, relations, updates }
 }
 
 /**
@@ -254,6 +279,7 @@ export function hasReviewableContent(extraction: ExtractionResult): boolean {
     extraction.entities.some((entity) => !entity.existingId || entity.types.length > 0) ||
     extraction.relations.length > 0 ||
     extraction.claims.length > 0 ||
+    extraction.updates.length > 0 ||
     extraction.unresolved.length > 0 ||
     extraction.suggestedDefinitions.length > 0 ||
     extraction.clarifications.length > 0

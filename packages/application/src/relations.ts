@@ -399,7 +399,12 @@ export async function reviseRelationParticipants(
   options: {
     relationId: string
     changesetId: string
-    move?: { fromObjectId: string; toObjectId: string | null }
+    /** Replace a participant; with `slots`, only in those roles and positions. */
+    move?: {
+      fromObjectId: string
+      toObjectId: string | null
+      slots?: ReadonlyArray<{ roleKey: string; ordinal: number }>
+    }
     note?: string
   },
 ): Promise<{ relationRevisionId: string; revision: number } | null> {
@@ -444,7 +449,17 @@ export async function reviseRelationParticipants(
     .execute()
   for (const participant of participants.rows) {
     let objectId = participant.object_id
-    if (options.move && objectId === options.move.fromObjectId) objectId = options.move.toObjectId
+    const move = options.move
+    if (
+      move &&
+      objectId === move.fromObjectId &&
+      (!move.slots ||
+        move.slots.some(
+          (slot) => slot.roleKey === participant.role_key && slot.ordinal === participant.ordinal,
+        ))
+    ) {
+      objectId = move.toObjectId
+    }
     if (!objectId && !participant.value_id) continue
     await db
       .insertInto('relation_participants')

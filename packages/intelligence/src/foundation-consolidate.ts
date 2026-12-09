@@ -358,10 +358,12 @@ export async function reconcileRun(
     if (candidates.length >= 8) break
   }
   const allConflicts = await findConflicts(context)
-  const conflicts = allConflicts.filter((group) =>
-    group.claims.some((claim) =>
-      claim.evidence.some((evidence) => evidence.sourceId === run.source_id),
-    ),
+  const conflicts = allConflicts.filter(
+    (group) =>
+      group.kind === 'conflict' &&
+      group.claims.some((claim) =>
+        claim.evidence.some((evidence) => evidence.sourceId === run.source_id),
+      ),
   )
   for (const candidate of candidates.slice(0, 3)) {
     const question = `Are the “${candidate.label}” entries the same identity or different?`

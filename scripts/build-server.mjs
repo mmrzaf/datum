@@ -38,3 +38,8 @@ await build({
   entryPoints: ['apps/server/src/cli/seed.ts'],
   outfile: 'apps/server/dist/seed.js',
 })
+await build({
+  ...options,
+  entryPoints: ['apps/server/src/cli/integrity.ts'],
+  outfile: 'apps/server/dist/integrity.js',
+})

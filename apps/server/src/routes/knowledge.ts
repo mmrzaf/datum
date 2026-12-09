@@ -15,6 +15,7 @@ import {
   type BrowseResponse,
   type BrowseType,
   DatumError,
+  type GraphViewResponse,
   graphRequestSchema,
   queryRequestSchema,
   type SearchResponse,
@@ -24,7 +25,12 @@ import {
   timelineRequestSchema,
 } from '@datum/contracts'
 import { loadCatalog } from '@datum/database'
-import { hybridSearch, semanticCandidateProvider, semanticSearch } from '@datum/intelligence'
+import {
+  hybridSearch,
+  possibleConnectionsAmong,
+  semanticCandidateProvider,
+  semanticSearch,
+} from '@datum/intelligence'
 import {
   buildTimeline,
   type GraphContext,
@@ -227,13 +233,19 @@ export function registerKnowledgeRoutes(app: FastifyInstance, services: ServerSe
     const auth = requireAuth(request)
     const context = await loadServiceContext(services, auth.userId)
     const body = parseBody(graphRequestSchema, request)
-    return traverseGraph(graphContext(context), {
+    const graph = await traverseGraph(graphContext(context), {
       ...body,
       limits: {
         nodes: Math.min(body.limits?.nodes ?? services.config.graphMaxNodes, 300),
         relations: Math.min(body.limits?.relations ?? 240, 500),
       },
     })
+    const entityIds = graph.nodes.filter((node) => node.kind === 'entity').map((node) => node.id)
+    const response: GraphViewResponse = {
+      ...graph,
+      possible: await possibleConnectionsAmong(context.db, context.ownerEntityId, entityIds),
+    }
+    return response
   })
 
   app.post('/api/timeline', async (request) => {

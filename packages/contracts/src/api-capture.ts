@@ -10,6 +10,8 @@ export const captureRequestSchema = z.object({
   clientTimezone: z.string().max(64).optional(),
   locale: z.string().max(20).optional(),
   interpret: z.boolean().default(true),
+  /** When the owner wrote it, if earlier than now: an offline capture or a dated import. */
+  recordedAt: z.iso.datetime({ offset: true }).optional(),
   attachmentIds: z.array(z.uuid()).max(20).optional(),
   threadId: z.uuid().optional(),
   contextObjectIds: z.array(z.uuid()).max(20).optional(),
@@ -50,6 +52,8 @@ export interface ProposalSummary {
   entityCount: number
   relationCount: number
   claimCount: number
+  /** Changes to connections already on record: an end or corrected dates. */
+  updateCount: number
   unresolvedCount: number
   requiresReview: boolean
   reviewReasons: string[]
@@ -59,6 +63,7 @@ export interface ProposalSummary {
     entities: number
     relations: number
     claims: number
+    updates: number
   }
   ingestionRunId?: string
 }
@@ -113,11 +118,12 @@ export interface TrailEntry {
     entityCount: number
     relationCount: number
     claimCount: number
+    updateCount: number
     unresolvedCount: number
     requiresReview: boolean
     reviewReasons: string[]
     warningCount: number
-    autoApplied: { entities: number; relations: number; claims: number } | null
+    autoApplied: { entities: number; relations: number; claims: number; updates: number } | null
   } | null
   clarifications: ClarificationView[]
 }

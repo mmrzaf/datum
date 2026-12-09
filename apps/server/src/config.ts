@@ -17,7 +17,7 @@ const envSchema = z.object({
   DATUM_AI_API_KEY: z.string().default(''),
   DATUM_AI_HEADERS: z.string().default('{}'),
   DATUM_EMBEDDING_MODEL: z.string().default(''),
-  DATUM_AI_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(600_000).default(120_000),
+  DATUM_AI_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(600_000).default(300_000),
   DATUM_EXTRACTION_TEMPERATURE: z.coerce.number().min(0).max(1).default(0.1),
   DATUM_ASK_MAX_STEPS: z.coerce.number().int().min(1).max(20).default(8),
   DATUM_MAX_REQUEST_BYTES: z.coerce.number().int().min(1_024).default(8_388_608),

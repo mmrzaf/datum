@@ -10,6 +10,7 @@ export interface ScopeContext {
 }
 
 export interface ResolvedScope extends ResolvedQueryScope {
+  ownerEntityId: string
   validFrom: string
   validTo: string
   knownAtSeq: number
@@ -121,6 +122,8 @@ export async function resolveScope(
     modalities,
     includeUnknownValidity: scope.includeUnknownValidity ?? true,
     includeNegative: scope.includeNegative ?? false,
+    perspective: scope.perspective ?? 'owner',
+    ownerEntityId: context.ownerEntityId,
   }
 }
 

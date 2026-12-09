@@ -9,7 +9,7 @@ import {
   type ProposalSummary,
 } from '@datum/contracts'
 import { sql } from 'kysely'
-import { autoOf, reviewOf } from './foundation-segment'
+import { reviewOf } from './foundation-segment'
 import {
   loadFoundationRun,
   parseJson,
@@ -17,6 +17,7 @@ import {
   type SegmentRecord,
   summaryShot,
 } from './foundation-store'
+import { autoAppliedCounts } from './proposals'
 
 export async function foundationRunSummary(
   context: ServiceContext,
@@ -87,7 +88,7 @@ export async function proposalSummariesForRun(
   return rows.rows.map((row) => {
     const extraction = extractionResultSchema.parse(parseJson(row.extraction))
     const review = reviewOf(row.review)
-    const auto = autoOf(row.auto_integrated)
+    const auto = autoAppliedCounts(row.auto_integrated)
     return {
       id: row.id,
       sourceId: run.source_id,
@@ -97,20 +98,13 @@ export async function proposalSummariesForRun(
       entityCount: extraction.entities.length,
       relationCount: extraction.relations.length,
       claimCount: extraction.claims.length,
+      updateCount: extraction.updates.length,
       unresolvedCount: extraction.unresolved.length,
       requiresReview: review.requiresReview || row.status === 'pending',
       reviewReasons: review.reasons,
       createdAt: row.created_at.toISOString(),
       reviewedAt: row.reviewed_at?.toISOString() ?? null,
-      ...(auto
-        ? {
-            autoApplied: {
-              entities: Number(auto.entities ?? 0),
-              relations: Number(auto.relations ?? 0),
-              claims: Number(auto.claims ?? 0),
-            },
-          }
-        : {}),
+      ...(auto ? { autoApplied: auto } : {}),
       ingestionRunId: run.id,
     }
   })

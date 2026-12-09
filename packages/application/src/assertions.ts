@@ -1,6 +1,5 @@
 import {
   type AssertionStatus,
-  canonicalJson,
   type EpistemicBasis,
   type EvidenceInput,
   type Modality,
@@ -218,19 +217,17 @@ export async function recordProposition(
   let contentHash: string
   if (input.kind === 'classification') {
     if (!input.subjectId) throw new Error('Classification needs a subject')
-    contentHash = hashObject({
-      kind: 'classification',
-      subject: input.subjectId,
+    contentHash = classificationPropositionHash({
+      subjectId: input.subjectId,
       definitionRevisionId: definition.revisionId,
     })
   } else if (input.kind === 'property') {
     if (!input.subjectId || !input.value) throw new Error('Property proposition needs a value')
     value = valueSchema.parse(input.value)
-    contentHash = hashObject({
-      kind: 'property',
-      subject: input.subjectId,
+    contentHash = propertyPropositionHash({
+      subjectId: input.subjectId,
       definitionRevisionId: definition.revisionId,
-      value: valueContent(value),
+      value,
     })
   } else {
     if (!input.relationId || !input.relationRevisionId) {
@@ -280,13 +277,15 @@ export interface AppendAssertionRevisionOptions {
   expectedRevision?: number
   label?: string
   payload?: unknown
+  /** Who asserted and reported the claim, and its contexts, when this revision changes them. */
+  perspective?: { assertedById: string | null; reportedById: string | null; contextIds: string[] }
 }
 
 /**
  * Append a revision to an existing assertion, preserving its epistemic
  * qualifiers and copying evidence and context unless the caller supplies new
- * evidence for the revision. Used when a relation revision or identity split
- * changes the proposition supported by the same claim.
+ * evidence for the revision. Used when a relation revision, an identity merge
+ * or a split changes the proposition supported by the same claim.
  */
 export async function appendAssertionRevision(
   db: Executor,
@@ -319,8 +318,8 @@ export async function appendAssertionRevision(
       assertion_id: options.assertionId,
       revision,
       proposition_id: options.propositionId,
-      asserted_by_id: current.assertedById,
-      reported_by_id: current.reportedById,
+      asserted_by_id: options.perspective ? options.perspective.assertedById : current.assertedById,
+      reported_by_id: options.perspective ? options.perspective.reportedById : current.reportedById,
       basis: current.basis,
       status: current.status,
       modality: current.modality,
@@ -340,15 +339,19 @@ export async function appendAssertionRevision(
       FROM evidence
      WHERE assertion_revision_id = ${current.revisionId}
   `.execute(db)
-  const contexts = await db
-    .selectFrom('assertion_contexts')
-    .select('object_id')
-    .where('assertion_revision_id', '=', current.revisionId)
-    .execute()
-  for (const row of contexts) {
+  const contextIds =
+    options.perspective?.contextIds ??
+    (
+      await db
+        .selectFrom('assertion_contexts')
+        .select('object_id')
+        .where('assertion_revision_id', '=', current.revisionId)
+        .execute()
+    ).map((row) => row.object_id)
+  for (const objectId of new Set(contextIds)) {
     await db
       .insertInto('assertion_contexts')
-      .values({ assertion_revision_id: revisionId, object_id: row.object_id })
+      .values({ assertion_revision_id: revisionId, object_id: objectId })
       .onConflict((conflict) => conflict.doNothing())
       .execute()
   }
@@ -481,7 +484,23 @@ export async function entityTypeKeys(db: Executor, entityId: string): Promise<st
   return rows.rows.map((row) => row.key)
 }
 
-export function propositionHashForValue(input: {
+/**
+ * The identity of a classification's content. Every writer (recording, merge) must use this, so
+ * the same statement about the same subject is always recognised as one proposition.
+ */
+export function classificationPropositionHash(input: {
+  subjectId: string
+  definitionRevisionId: string
+}): string {
+  return hashObject({
+    kind: 'classification',
+    subject: input.subjectId,
+    definitionRevisionId: input.definitionRevisionId,
+  })
+}
+
+/** The identity of a property's content; see `classificationPropositionHash`. */
+export function propertyPropositionHash(input: {
   subjectId: string
   definitionRevisionId: string
   value: Value
@@ -490,6 +509,6 @@ export function propositionHashForValue(input: {
     kind: 'property',
     subject: input.subjectId,
     definitionRevisionId: input.definitionRevisionId,
-    value: canonicalJson(input.value),
+    value: valueContent(input.value),
   })
 }

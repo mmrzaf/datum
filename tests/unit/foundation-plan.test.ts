@@ -12,6 +12,7 @@ function extraction(overrides: Partial<ExtractionResult> = {}): ExtractionResult
     entities: [],
     relations: [],
     claims: [],
+    updates: [],
     unresolved: [],
     suggestedDefinitions: [],
     clarifications: [],

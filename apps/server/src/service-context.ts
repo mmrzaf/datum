@@ -1,18 +1,53 @@
 import type { ServiceContext } from '@datum/application'
 import type { DatabaseHandle } from '@datum/database'
-import { getSetting } from '@datum/database'
-import type { AiProvider } from '@datum/intelligence'
+import { createDatabase, getSetting } from '@datum/database'
+import { type AiProvider, createProvider } from '@datum/intelligence'
 import { refreshSearchDocuments } from '@datum/query'
 import { sql } from 'kysely'
 import { sessionUser } from './auth'
 import type { AppConfig } from './config'
-import type { DurableJobQueue } from './jobs'
+import { DurableJobQueue } from './jobs'
 
 export interface ServerServices {
   config: AppConfig
   database: DatabaseHandle
   provider: AiProvider | null
   jobs: DurableJobQueue
+}
+
+/**
+ * The database, model provider and job queue every entry point shares. The queue is not started
+ * here: the server starts its workers, while an admin command only enqueues follow-up work for
+ * the running server to pick up.
+ */
+export function createServerServices(config: AppConfig, applicationName: string): ServerServices {
+  const database = createDatabase({
+    connectionString: config.databaseUrl,
+    applicationName,
+    statementTimeoutMs: 30_000,
+  })
+  const provider = createProvider({
+    provider: config.ai.provider,
+    baseUrl: config.ai.baseUrl,
+    ...(config.ai.apiKey ? { apiKey: config.ai.apiKey } : {}),
+    ...(Object.keys(config.ai.headers).length > 0 ? { headers: config.ai.headers } : {}),
+    model: config.ai.model,
+    ...(config.ai.embeddingModel ? { embeddingModel: config.ai.embeddingModel } : {}),
+    timeoutMs: config.ai.timeoutMs,
+    temperature: config.ai.extractionTemperature,
+  })
+  const jobs = new DurableJobQueue(database.db, {
+    lanes: {
+      'interpret.source': { concurrency: 1, maxAttempts: 3 },
+      'foundation.run': { concurrency: 1, maxAttempts: 5 },
+      'embeddings.refresh': { concurrency: 1, maxAttempts: 3 },
+      // One lane, so a Reflect and a run after a change never write the same conclusion at once.
+      understand: { concurrency: 1, maxAttempts: 3 },
+    },
+    leaseMs: 45_000,
+    stopGraceMs: 10_000,
+  })
+  return { config, database, provider, jobs }
 }
 
 export async function loadServiceContext(
@@ -89,6 +124,10 @@ export async function afterWrite(
       .where('id', '=', 1)
       .execute()
   }
+  // What changed may make something follow, or stop following; rules need no model.
+  await services.jobs
+    .enqueue({ kind: 'understand', dedupeKey: 'understand:changes', payload: { reach: 'changes' } })
+    .catch(() => undefined)
   if (services.provider?.embeddingModel) {
     await services.jobs
       .enqueue({

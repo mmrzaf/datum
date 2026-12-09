@@ -70,7 +70,13 @@ export async function getObjectDetail(
   referenced.delete(objectId)
   const labels = await objectLabels(context.db, [...referenced])
   labels.set(objectId, summary.label)
-  const assertions = await assertionSummaries(context.db, objectId, context.locale, labels)
+  const assertions = await assertionSummaries(
+    context.db,
+    objectId,
+    context.locale,
+    labels,
+    context.ownerEntityId,
+  )
   const relations = await relationAppearances(context, catalog, objectId, labels)
   const evidence = await evidenceViews(
     context.db,

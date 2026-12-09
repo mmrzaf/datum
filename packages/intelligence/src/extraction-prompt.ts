@@ -31,6 +31,7 @@ export function extractionOutputShape(): string {
   "summary": string,
   "entities": [
     {"tempId": "camelCase", "label": string, "types": ["definition.key"], "existingId"?: "uuid",
+     "labelKind"?: "name|description",
      "identityEvidence"?: "verbatim quote that establishes the reference",
      "identityReason"?: "why this is the same identity",
      "aliases"?: [string], "description"?: string, "confidence"?: number}
@@ -50,6 +51,12 @@ export function extractionOutputShape(): string {
     {"subject": Ref, "property": "definition.key", "value": Value,
      "basis": ..., "modality": ..., "polarity": ...,
      "validity"?: ..., "assertedBy"?: Ref, "context"?: Ref, "confidence"?: number,
+     "evidence": [{"quote": "..."}]}
+  ],
+  "updates": [
+    {"relation": "uuid of a connection listed under WHAT DATUM ALREADY KNOWS",
+     "change": "ended|corrected", "from"?: DateValue, "to"?: DateValue,
+     "basis": ..., "assertedBy"?: Ref, "confidence"?: number,
      "evidence": [{"quote": "..."}]}
   ],
   "unresolved": [{"mention": string, "reason": string, "candidateIds"?: ["uuid"]}],
@@ -101,11 +108,37 @@ EPISTEMIC RULES
 CAPTURE RULES
 - Evidence quotes must be exact substrings of the capture. Prefer a short phrase that supports
   the item. Do not paraphrase quotes.
-- Use existing IDs ONLY from the candidate list below and only when the capture clearly refers
-  to that identity. Never invent an existing UUID.
-- Use a new entity with a tempId when uncertain. Never merge two people because their names match.
+- Use existing IDs ONLY from WHAT DATUM ALREADY KNOWS below. Never invent an existing UUID.
+- Link a mention to a known identity (an entity with "existingId") when the capture refers to it,
+  by name or by a description that fits what is known about it ("the buoys" for a project
+  described as cheap buoys, "my neighbour" for the person known as the neighbour). Set
+  "identityEvidence" to the capture's own words for it. Reuse its label; do not create a second
+  entity for something already known.
+- When a bare name fits two known identities equally (two people called Daniel, and nothing else
+  in the capture tells them apart), do not choose and do not create a new person: put the mention
+  in "unresolved" with both "candidateIds", leave out what depends on who it is, and ask one short
+  clarification naming them.
+- A first name alone is weak evidence for someone known by a fuller name. When the capture
+  introduces the person with something nothing known about them supports (it calls them "my
+  dentist Ana" or describes her work, and the only Ana known is a colleague's manager), they may
+  be someone new: do not link, put the mention in "unresolved" with that candidate in
+  "candidateIds", and ask who it is. Link when the capture's words fit what is known, or when it
+  only uses the name.
+- Use a new entity with a tempId when the capture is about someone or something not yet known.
+  Never merge two people because their names match.
+- A label is a name when the capture names it, and a description ("labelKind": "description")
+  when it only describes it ("my neighbour", "Tomas's sister", "the company Sam is starting").
+  When a capture gives the real name of something known only by a description, or a fuller name
+  (a surname for someone known by first name), link it and put the new name in "label".
+- Something learned about a known identity is a fact or connection on it, not a new description.
 - Use {"kind":"me"} for the owner as a participant when the capture says I/me/my.
 - The owner is called ${context.ownerLabel}. That full name, or the first name alone when no other candidate shares it, means the owner ({"kind":"me"}), never a new person.
+- "updates" change a connection Datum already holds, listed with its relation id. Use "ended" when
+  the capture says it has stopped holding (someone left a job, moved out, left a team), with "to"
+  when the capture says or implies when; otherwise leave "to" out. Use "corrected" when the capture
+  says the recorded dates were wrong, with the right "from" and/or "to". Do not also record a
+  second, ended copy of the connection. A new connection that replaces it (the next job, the new
+  home) is an ordinary relation.
 - Do not create a relation merely because two entities co-occur. Co-attendance is participation,
   not friendship or collaboration.
 - Do not invent names, employers, contact details, amounts, currencies, deadlines or precision.
@@ -151,7 +184,8 @@ Owner entity: ${context.ownerId} (${context.ownerLabel})
 ONTOLOGY CATALOG
 ${context.catalogText}
 
-EXISTING IDENTITIES MENTIONED
+WHAT DATUM ALREADY KNOWS
+Identities this capture may be about, with what is known and their current connections:
 ${context.candidateText}
 
 CURRENT OPERATIONAL CONTEXT
@@ -345,10 +379,6 @@ export function parseExtraction(content: string): ExtractionResult {
   const cleaned = stripJsonFences(content)
   const parsed = JSON.parse(cleaned) as unknown
   return repairExtractionRefs(extractionResultSchema.parse(repairExtractionOutput(parsed)))
-}
-
-export function parseExtractionResult(content: string): ExtractionResult {
-  return parseExtraction(content)
 }
 
 export const ONTOLOGY_QUESTION =

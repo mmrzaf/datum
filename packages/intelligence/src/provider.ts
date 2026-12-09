@@ -1,3 +1,10 @@
+/**
+ * Ceiling on one structured reply. A reasoning model spends this on hidden thinking as well as the
+ * answer: hard notes have taken 10–19k tokens of thought before a 1–2k token extraction, so a
+ * smaller ceiling cuts off exactly the readings that most need care. Only what is used is spent.
+ */
+export const REPLY_TOKEN_LIMIT = 32_768
+
 export interface AiConfig {
   provider: 'none' | 'openai'
   baseUrl: string
@@ -44,6 +51,8 @@ export interface ChatRequest {
 export interface ChatResponse {
   content: string
   toolCalls: ToolCall[]
+  /** `length` when the answer was cut off at the output budget, which includes a reasoning model's hidden thinking. */
+  finishReason?: string
   usage?: { promptTokens?: number; completionTokens?: number }
 }
 
@@ -210,6 +219,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
       }>
       usage?: { prompt_tokens?: number; completion_tokens?: number }
     }>(response)
+    const finishReason = payload.choices?.[0]?.finish_reason
     const choice = payload.choices?.[0]?.message
     if (!choice) {
       throw new AiProviderError('AI_INVALID_OUTPUT', 'The model returned no message')
@@ -230,6 +240,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
     return {
       content: choice.content ?? '',
       toolCalls,
+      ...(finishReason ? { finishReason } : {}),
       ...(payload.usage
         ? {
             usage: {
@@ -272,6 +283,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
     const calls = new Map<number, { id: string; name: string; arguments: string }>()
     let content = ''
     let buffer = ''
+    let finishReason: string | undefined
     let finished = false
     const idle = () =>
       new Promise<never>((_, reject) => {
@@ -308,6 +320,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
                   function?: { name?: string; arguments?: string }
                 }>
               }
+              finish_reason?: string | null
             }>
           }
           try {
@@ -315,6 +328,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
           } catch {
             continue
           }
+          finishReason = event.choices?.[0]?.finish_reason ?? finishReason
           const delta = event.choices?.[0]?.delta
           if (delta?.content) {
             content += delta.content
@@ -341,7 +355,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
         type: 'function' as const,
         function: { name: call.name, arguments: call.arguments || '{}' },
       }))
-    return { content, toolCalls }
+    return { content, toolCalls, ...(finishReason ? { finishReason } : {}) }
   }
 
   async embed(texts: readonly string[]): Promise<number[][]> {

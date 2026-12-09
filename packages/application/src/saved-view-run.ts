@@ -145,6 +145,7 @@ export async function runSavedView(
           modality: query.scope.modality,
           includeUnknownValidity: query.scope.includeUnknownValidity,
           includeNegative: query.scope.includeNegative,
+          perspective: query.scope.perspective,
         })
       : undefined
     const timeline = await buildTimeline(
@@ -197,6 +198,7 @@ function emptyGraph(scope: import('@datum/contracts').QueryScope | undefined): G
             : ['actual'],
       includeUnknownValidity: scope?.includeUnknownValidity ?? true,
       includeNegative: scope?.includeNegative ?? false,
+      perspective: scope?.perspective ?? 'owner',
     },
     incompleteRelations: [],
     warnings: [],
@@ -227,6 +229,7 @@ function emptyTimeline(
             : ['actual'],
       includeUnknownValidity: scope?.includeUnknownValidity ?? true,
       includeNegative: scope?.includeNegative ?? false,
+      perspective: scope?.perspective ?? 'owner',
     },
     warnings: [],
   }

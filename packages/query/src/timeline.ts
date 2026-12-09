@@ -417,5 +417,6 @@ function scopeView(scope: ResolvedScope): TimelineResponse['scope'] {
     modality: scope.modalities,
     includeUnknownValidity: scope.includeUnknownValidity,
     includeNegative: scope.includeNegative,
+    perspective: scope.perspective,
   }
 }

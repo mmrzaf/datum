@@ -183,6 +183,7 @@ export async function assertionSummaries(
   objectId: string,
   locale: string,
   labels: Map<string, string>,
+  ownerId: string,
 ): Promise<AssertionSummaryView[]> {
   const rows = await currentAssertionRows(db, objectId)
   if (!rows.length) return []
@@ -217,7 +218,10 @@ export async function assertionSummaries(
       modality: row.modality,
       polarity: row.polarity,
       validity: row.validity,
-      ...(row.assertedById ? { assertedBy: labels.get(row.assertedById) ?? 'Someone' } : {}),
+      // The owner's own claims need no name; someone else's say whose they are.
+      ...(row.assertedById && row.assertedById !== ownerId
+        ? { assertedBy: labels.get(row.assertedById) ?? 'Someone' }
+        : {}),
       evidenceCount: countMap.get(row.assertionId) ?? 0,
       createdAt: iso(row.createdAt),
     }
@@ -274,7 +278,7 @@ export async function propertyClaimViews(
       status: claim.status,
       modality: claim.modality,
       polarity: claim.polarity,
-      ...(claim.assertedById
+      ...(claim.assertedById && claim.assertedById !== context.ownerEntityId
         ? {
             assertedBy: {
               id: claim.assertedById,
@@ -308,6 +312,7 @@ export async function relationAppearances(
   )
   const existence = await currentRelationExistence(context.db, {
     relationIds,
+    ownerId: context.ownerEntityId,
     statuses: ['accepted', 'unverified', 'disputed'],
     modalities: [
       'actual',
@@ -320,9 +325,10 @@ export async function relationAppearances(
     ],
   })
   const allParticipants = await participantsForRelations(context.db, relationIds)
-  const participantIds = allParticipants
-    .map((participant) => participant.objectId)
-    .filter((id): id is string => !!id && !labels.has(id))
+  const participantIds = [
+    ...allParticipants.map((participant) => participant.objectId),
+    ...existence.map((row) => row.assertedById),
+  ].filter((id): id is string => !!id && !labels.has(id))
   if (participantIds.length) {
     const participantLabels = await objectLabels(context.db, participantIds)
     for (const [id, label] of participantLabels) labels.set(id, label)
@@ -389,6 +395,9 @@ export async function relationAppearances(
       modality: row.modality,
       evidenceCount: countMap.get(row.assertionId) ?? 0,
       isSubject: row.relationId === objectId,
+      ...(row.assertedById && row.assertedById !== context.ownerEntityId
+        ? { assertedBy: labels.get(row.assertedById) ?? 'Someone' }
+        : {}),
     }
   })
 }

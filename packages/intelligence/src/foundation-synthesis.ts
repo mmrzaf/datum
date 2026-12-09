@@ -7,16 +7,12 @@ import type {
 } from '@datum/contracts'
 import { sql } from 'kysely'
 import { buildExtractionContext } from './context'
-import {
-  extractionOutputShape,
-  extractionValueGuide,
-  parseExtractionResult,
-} from './extraction-prompt'
+import { extractionOutputShape, extractionValueGuide, parseExtraction } from './extraction-prompt'
 import { mergeDuplicateIdentities } from './foundation-identity'
 import { type FoundationBriefView, mergeFoundationExtractions } from './foundation-plan'
 import { withEvidenceSpans } from './foundation-segment'
 import { errorMessage, parseJson, type RunRecord } from './foundation-store'
-import { type AiProvider, AiProviderError, type ChatMessage } from './provider'
+import { type AiProvider, AiProviderError, type ChatMessage, REPLY_TOKEN_LIMIT } from './provider'
 
 /**
  * Whole-document synthesis is a second reading over the complete narrative. It
@@ -269,7 +265,12 @@ export async function synthesizeRun(
   }
   const merged = mergeFoundationExtractions(inputs)
   const identities = mergeDuplicateIdentities(merged.extraction)
-  const extractionContext = await buildExtractionContext(context, text)
+  const extractionContext = await buildExtractionContext(
+    context,
+    provider,
+    text,
+    parseJson<Record<string, unknown>>(run.metadata) ?? {},
+  )
   const brief = parseJson<FoundationBriefView>(run.brief)
   const system = synthesisSystemPrompt({
     title: run.title,
@@ -295,11 +296,11 @@ export async function synthesizeRun(
       messages,
       temperature: 0.1,
       responseFormat: 'json',
-      maxOutputTokens: 8_192,
+      maxOutputTokens: REPLY_TOKEN_LIMIT,
       signal,
     })
     try {
-      const parsed = parseExtractionResult(response.content)
+      const parsed = parseExtraction(response.content)
       const injected = injectIndexedEntities(parsed, identities.extraction)
       return {
         extraction: withEvidenceSpans(injected, text, 0),

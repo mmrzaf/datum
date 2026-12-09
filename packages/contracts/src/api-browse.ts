@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { ObjectSummary } from './api-object'
+import type { PossibleConnection } from './api-review'
 import { queryScopeSchema } from './epistemic'
 import type { DefinitionKind } from './ontology'
 import { type QueryResult, semanticQuerySchema } from './query'
@@ -94,9 +95,16 @@ export interface GraphNode {
   typeKeys: string[]
   typeLabels: string[]
   relationTypeKey?: string
+  /**
+   * How the owner holds a connection: in their own words, on someone else's word, worked out by
+   * Datum and confirmed, or only someone else's claim (shown when the scope includes everyone).
+   */
+  held?: ConnectionHolding
   isFocus: boolean
   degree: number
 }
+
+export type ConnectionHolding = 'own' | 'told' | 'inferred' | 'theirs'
 
 export interface GraphEdge {
   id: string
@@ -126,9 +134,15 @@ export interface GraphResponse {
     modality: string[] | 'any'
     includeUnknownValidity: boolean
     includeNegative: boolean
+    perspective: 'owner' | 'everyone'
   }
   incompleteRelations: Array<{ relationId: string; missingRoles: string[] }>
   warnings: Array<{ code: string; message: string }>
+}
+
+/** The graph as the app draws it: what is known, and what Datum works out among the same items. */
+export interface GraphViewResponse extends GraphResponse {
+  possible: PossibleConnection[]
 }
 
 export const timelineScopeSchema = queryScopeSchema.pick({
@@ -180,6 +194,7 @@ export interface TimelineResponse {
     modality: string[] | 'any'
     includeUnknownValidity: boolean
     includeNegative: boolean
+    perspective: 'owner' | 'everyone'
   }
   warnings: Array<{ code: string; message: string }>
 }

@@ -3,7 +3,7 @@ import { epistemicBasisSchema, modalitySchema, polaritySchema } from './epistemi
 import { definitionKeySchema, varNameSchema } from './ids'
 import { definitionKindSchema } from './ontology'
 import { validitySchema } from './temporal'
-import { valueSchema } from './value'
+import { dateValueSchema, valueSchema } from './value'
 
 /**
  * The extraction contract is deliberately friendlier than the canonical command
@@ -51,6 +51,11 @@ export const extractedEntitySchema = z.object({
   existingId: z.uuid().optional(),
   aliases: z.array(z.string().trim().min(1).max(300)).max(10).optional(),
   description: z.string().max(5_000).optional(),
+  /**
+   * Whether the label names the entity or only describes it ("my neighbour", "Tomas's sister").
+   * A description gives way to the first real name a later note supplies.
+   */
+  labelKind: z.enum(['name', 'description']).optional(),
   /** A verbatim quote that establishes a reference to an established identity. */
   identityEvidence: z.string().max(2_000).optional(),
   identityReason: z.string().max(500).optional(),
@@ -79,6 +84,26 @@ export const extractedClaimSchema = z.object({
   ...qualifiers,
 })
 export type ExtractedClaim = z.infer<typeof extractedClaimSchema>
+
+/**
+ * A change to a connection Datum already holds, read from a later note. `ended`: the world moved
+ * on and the connection stopped holding (Tomas left the ferry yard). `corrected`: the record was
+ * wrong (the last day was 2 May, not the end of April). Only dates change; `relation` is one of
+ * the connections shown to the reader, and the note's words are the evidence.
+ */
+export const extractedUpdateSchema = z.object({
+  relation: z.uuid(),
+  change: z.enum(['ended', 'corrected']),
+  /** For `corrected`: the right start, when the start was wrong. */
+  from: dateValueSchema.optional(),
+  /** When it ended, or for `corrected` the right end, at the precision the note gives. */
+  to: dateValueSchema.optional(),
+  basis: epistemicBasisSchema.default('reported'),
+  assertedBy: extractionRefSchema.optional(),
+  confidence: z.number().min(0).max(1).optional(),
+  evidence: z.array(quoteEvidenceSchema).max(5).default([]),
+})
+export type ExtractedUpdate = z.infer<typeof extractedUpdateSchema>
 
 export const unresolvedMentionSchema = z.object({
   mention: z.string().min(1).max(500),
@@ -126,6 +151,7 @@ export const extractionResultSchema = z.object({
   entities: z.array(extractedEntitySchema).max(200).default([]),
   relations: z.array(extractedRelationSchema).max(200).default([]),
   claims: z.array(extractedClaimSchema).max(500).default([]),
+  updates: z.array(extractedUpdateSchema).max(50).default([]),
   unresolved: z.array(unresolvedMentionSchema).max(100).default([]),
   suggestedDefinitions: z.array(suggestedDefinitionSchema).max(30).default([]),
   clarifications: z.array(clarificationSuggestionSchema).max(3).default([]),
@@ -152,6 +178,7 @@ const BLOCKING_DIAGNOSTICS = new Set([
   'INVALID_ROLE_VALUE',
   'INVALID_VALUE',
   'INVALID_VALUE_KIND',
+  'INVALID_UPDATE',
   'ROLE_TYPE_MISMATCH',
 ])
 

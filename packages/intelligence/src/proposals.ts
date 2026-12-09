@@ -5,6 +5,7 @@ import {
   type ExtractionResult,
   type ExtractionValue,
   extractionResultSchema,
+  formatDateValue,
   isBlockingDiagnostic,
   type ProposalDetail,
   type ProposalSummary,
@@ -16,7 +17,7 @@ import { formatValue } from '@datum/kernel'
 import { refreshSearchDocuments } from '@datum/query'
 import { sql } from 'kysely'
 import { reviseExtraction } from './extraction'
-import { reviewExtraction } from './extraction-review'
+import { currentConnections, reviewExtraction } from './extraction-review'
 import { refreshFoundationRunStats } from './foundation-consolidate'
 import {
   loadRunIdentityOptions,
@@ -105,19 +106,22 @@ function diagnosticsOf(row: ProposalRow): ProposalDetail['diagnostics'] {
   return Array.isArray(diagnostics) ? diagnostics : []
 }
 
-function autoAppliedOf(
-  row: ProposalRow,
-): { entities: number; relations: number; claims: number } | undefined {
-  const value = parseJson(row.auto_integrated) as {
+/** What a proposal's automatic integration recorded, as stored with it. */
+export function autoAppliedCounts(
+  stored: unknown,
+): { entities: number; relations: number; claims: number; updates: number } | undefined {
+  const value = parseJson(stored) as {
     entities?: number
     relations?: number
     claims?: number
+    updates?: number
   } | null
   if (!value) return undefined
   return {
     entities: Number(value.entities ?? 0),
     relations: Number(value.relations ?? 0),
     claims: Number(value.claims ?? 0),
+    updates: Number(value.updates ?? 0),
   }
 }
 
@@ -126,7 +130,7 @@ export async function listProposals(context: ServiceContext): Promise<ProposalSu
   return rows.map((row) => {
     const extraction = extractionResultSchema.parse(parseJson(row.extraction))
     const review = reviewOf(row)
-    const autoApplied = autoAppliedOf(row)
+    const autoApplied = autoAppliedCounts(row.auto_integrated)
     return {
       id: row.id,
       sourceId: row.source_id,
@@ -136,6 +140,7 @@ export async function listProposals(context: ServiceContext): Promise<ProposalSu
       entityCount: extraction.entities.length,
       relationCount: extraction.relations.length,
       claimCount: extraction.claims.length,
+      updateCount: extraction.updates.length,
       unresolvedCount: extraction.unresolved.length,
       requiresReview: review.requiresReview || row.status === 'pending',
       reviewReasons: review.reasons,
@@ -213,6 +218,10 @@ export async function getProposal(
   const entityMap = new Map(extraction.entities.map((entity) => [entity.tempId, entity]))
   const propertyLabels = (key: string) => labels.get(key) ?? key
   const existingLabels = await existingObjectLabels(context, extraction)
+  const connections = await currentConnections(
+    context,
+    extraction.updates.map((item) => item.relation),
+  )
   const valueOptions = {
     locale: context.locale,
     timezone: context.timezone,
@@ -246,10 +255,23 @@ export async function getProposal(
       propertyLabel: propertyLabels(claim.property),
       valueLabel: valueText(claim.value, entityMap, valueOptions),
     })),
+    updates: extraction.updates.map((item) => {
+      const connection = connections.get(item.relation)
+      const quote = item.evidence[0]?.quote
+      return {
+        change: item.change,
+        connectionLabel: connection
+          ? `${propertyLabels(connection.type)}${connection.who ? ` · ${connection.who}` : ''}`
+          : 'A connection that no longer exists',
+        ...(item.from ? { fromLabel: formatDateValue(item.from, context.locale) } : {}),
+        ...(item.to ? { toLabel: formatDateValue(item.to, context.locale) } : {}),
+        ...(quote ? { quote } : {}),
+      }
+    }),
     suggestedDefinitions: extraction.suggestedDefinitions as SuggestedDefinition[],
     warnings: extraction.warnings,
   }
-  const autoApplied = autoAppliedOf(row)
+  const autoApplied = autoAppliedCounts(row.auto_integrated)
   return {
     id: row.id,
     sourceId: row.source_id,
@@ -259,6 +281,7 @@ export async function getProposal(
     entityCount: extraction.entities.length,
     relationCount: extraction.relations.length,
     claimCount: extraction.claims.length,
+    updateCount: extraction.updates.length,
     unresolvedCount: extraction.unresolved.length,
     requiresReview: review.requiresReview || row.status === 'pending',
     reviewReasons: review.reasons,
@@ -473,7 +496,11 @@ export async function pruneInvalidProposal(
     })
   }
   const { review } = await reviewExtraction(context, sourceText, pruned.extraction)
-  const totalRemoved = pruned.removed.entities + pruned.removed.relations + pruned.removed.claims
+  const totalRemoved =
+    pruned.removed.entities +
+    pruned.removed.relations +
+    pruned.removed.claims +
+    pruned.removed.updates
   const original = parseJson(row.original_extraction ?? row.extraction)
   await context.db
     .updateTable('proposals')
@@ -557,7 +584,13 @@ export async function approveProposal(
     })
     .where('id', '=', proposalId)
     .execute()
-  if (prepared.entities.length + prepared.relations.length + prepared.claims.length === 0) {
+  if (
+    prepared.entities.length +
+      prepared.relations.length +
+      prepared.claims.length +
+      prepared.updates.length ===
+    0
+  ) {
     const error = new Error('The proposal has no records to integrate; reject it instead')
     Object.assign(error, { code: 'CONFLICT' })
     throw error

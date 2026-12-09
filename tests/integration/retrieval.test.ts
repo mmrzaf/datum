@@ -289,6 +289,7 @@ describe('retrieval, graph, timeline and views', () => {
           modality: 'any',
           includeUnknownValidity: true,
           includeNegative: true,
+          perspective: 'everyone',
         },
       },
     }).catch((error: Error) => error)

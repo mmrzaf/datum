@@ -3,7 +3,7 @@ import { type ExtractionResult, extractionResultSchema } from '@datum/contracts'
 import { foldLabel, locateQuote, mentionCandidates } from '@datum/kernel'
 import { sql } from 'kysely'
 import { buildExtractionContext } from './context'
-import { parseExtractionResult } from './extraction-prompt'
+import { parseExtraction } from './extraction-prompt'
 import { reviewExtraction } from './extraction-review'
 import { prepareFoundationProposal } from './foundation-identity'
 import {
@@ -31,7 +31,7 @@ import {
   settingsOf,
 } from './foundation-store'
 import { integrateExtraction } from './integrate'
-import { type AiProvider, AiProviderError, type ChatMessage } from './provider'
+import { type AiProvider, AiProviderError, type ChatMessage, REPLY_TOKEN_LIMIT } from './provider'
 import { auditRelations } from './relation-audit'
 import { hasReviewableContent, remapReviewExtraction, splitSafeExtraction } from './split'
 
@@ -77,7 +77,7 @@ export async function ensureBrief(
       ],
       temperature: 0.1,
       responseFormat: 'json',
-      maxOutputTokens: 2_048,
+      maxOutputTokens: REPLY_TOKEN_LIMIT,
       signal,
     })
     const parsed = foundationBriefSchema.parse(JSON.parse(stripFence(response.content)))
@@ -139,7 +139,7 @@ export async function extractSegment(
       messages,
       temperature: 0.1,
       responseFormat: 'json',
-      maxOutputTokens: 8_192,
+      maxOutputTokens: REPLY_TOKEN_LIMIT,
       signal,
     })
     if (response.toolCalls.length) {
@@ -155,7 +155,7 @@ export async function extractSegment(
       continue
     }
     try {
-      return parseExtractionResult(response.content)
+      return parseExtraction(response.content)
     } catch (error) {
       lastError = errorMessage(error)
       messages.push({ role: 'assistant', content: response.content })
@@ -662,14 +662,8 @@ export async function processSegment(
     const brief =
       parseJson<FoundationBriefView>(run.brief) ??
       structureBrief(run.title, planFoundationSegments(text, settings))
-    const extractionContext = await buildExtractionContext(context, segmentText)
     const metadata = parseJson<Record<string, unknown>>(run.metadata) ?? {}
-    if (typeof metadata.recordedAt === 'string') {
-      const recorded = new Date(metadata.recordedAt)
-      if (!Number.isNaN(recorded.getTime())) {
-        extractionContext.now = recorded.toISOString()
-      }
-    }
+    const extractionContext = await buildExtractionContext(context, provider, segmentText, metadata)
     const contextIds = Array.isArray(metadata.contextObjectIds)
       ? metadata.contextObjectIds.filter((id): id is string => typeof id === 'string')
       : []

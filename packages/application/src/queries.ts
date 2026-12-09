@@ -126,6 +126,7 @@ export interface CurrentRelationExistence {
   modality: string
   polarity: string
   validity: Validity
+  assertedById: string | null
 }
 
 export async function currentRelationExistence(
@@ -135,6 +136,8 @@ export async function currentRelationExistence(
     definitionKeys?: readonly string[]
     statuses?: readonly AssertionStatus[]
     modalities?: readonly string[]
+    /** Among several claims of one relation, the owner's is the one returned. */
+    ownerId?: string
   },
 ): Promise<CurrentRelationExistence[]> {
   const statuses = options.statuses ?? ['accepted']
@@ -172,10 +175,11 @@ export async function currentRelationExistence(
     valid_from: unknown
     valid_to: unknown
     approximate: boolean
+    asserted_by_id: string | null
   }>`
     SELECT r.id AS relation_id, rr.id AS revision_id, d.key AS definition_key,
            a.id AS assertion_id, ar.basis, ar.status, ar.modality, ar.polarity,
-           ar.validity_kind, ar.valid_from, ar.valid_to, ar.approximate
+           ar.validity_kind, ar.valid_from, ar.valid_to, ar.approximate, ar.asserted_by_id
       FROM relations r
       JOIN relation_revisions rr ON rr.relation_id = r.id AND rr.revision = r.current_revision
       JOIN definitions d ON d.id = r.definition_id
@@ -187,7 +191,11 @@ export async function currentRelationExistence(
        ${keyFilter}
        ${statusFilter}
        ${modalityFilter}
-     ORDER BY ar.created_at DESC, r.id
+     ORDER BY ${
+       options.ownerId
+         ? sql`(ar.asserted_by_id IS NULL OR ar.asserted_by_id = ${options.ownerId}::uuid) DESC,`
+         : sql``
+     } ar.created_at DESC, r.id
   `.execute(db)
   const byRelation = new Map<string, CurrentRelationExistence>()
   for (const row of rows.rows) {
@@ -202,6 +210,7 @@ export async function currentRelationExistence(
       modality: row.modality,
       polarity: row.polarity,
       validity: parseValidity(row),
+      assertedById: row.asserted_by_id,
     })
   }
   return [...byRelation.values()]

@@ -6,7 +6,7 @@ import {
   type TrailResponse,
 } from '@datum/contracts'
 import type { Database } from '@datum/database'
-import { refreshFoundationRunStats, reviseProposal } from '@datum/intelligence'
+import { autoAppliedCounts, refreshFoundationRunStats, reviseProposal } from '@datum/intelligence'
 import type { FastifyInstance } from 'fastify'
 import { type Kysely, sql } from 'kysely'
 import { parseBody, requireAuth, requireScope } from '../http'
@@ -137,6 +137,7 @@ export function registerDeskRoutes(app: FastifyInstance, services: ServerService
         entities?: unknown[]
         relations?: unknown[]
         claims?: unknown[]
+        updates?: unknown[]
         unresolved?: unknown[]
         warnings?: unknown[]
       } | null
@@ -144,11 +145,7 @@ export function registerDeskRoutes(app: FastifyInstance, services: ServerService
         requiresReview?: boolean
         reasons?: string[]
       } | null
-      const auto = parseJson(row.auto_integrated) as {
-        entities?: number
-        relations?: number
-        claims?: number
-      } | null
+      const auto = autoAppliedCounts(row.auto_integrated)
       const proposal = row.proposal_id
         ? {
             id: row.proposal_id,
@@ -157,17 +154,12 @@ export function registerDeskRoutes(app: FastifyInstance, services: ServerService
             entityCount: extraction?.entities?.length ?? 0,
             relationCount: extraction?.relations?.length ?? 0,
             claimCount: extraction?.claims?.length ?? 0,
+            updateCount: extraction?.updates?.length ?? 0,
             unresolvedCount: extraction?.unresolved?.length ?? 0,
             requiresReview: review?.requiresReview ?? row.proposal_status === 'pending',
             reviewReasons: Array.isArray(review?.reasons) ? review?.reasons : [],
             warningCount: Array.isArray(extraction?.warnings) ? extraction.warnings.length : 0,
-            autoApplied: auto
-              ? {
-                  entities: Number(auto.entities ?? 0),
-                  relations: Number(auto.relations ?? 0),
-                  claims: Number(auto.claims ?? 0),
-                }
-              : null,
+            autoApplied: auto ?? null,
           }
         : null
       const attempt = row.attempt_id

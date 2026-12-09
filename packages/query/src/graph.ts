@@ -1,4 +1,10 @@
-import type { GraphEdge, GraphNode, GraphRequest, GraphResponse } from '@datum/contracts'
+import type {
+  ConnectionHolding,
+  GraphEdge,
+  GraphNode,
+  GraphRequest,
+  GraphResponse,
+} from '@datum/contracts'
 import { relationTypeBodySchema } from '@datum/contracts'
 import type { Database } from '@datum/database'
 import type { Kysely } from 'kysely'
@@ -7,6 +13,9 @@ import { type ResolvedScope, resolveScope } from './scope'
 import { withReadSnapshot } from './snapshot'
 import { idList } from './sql-fragments'
 import { queryScopeCtes } from './visibility'
+
+/** Firmest first; the graph query numbers them from 1 in this order. */
+const HOLDINGS: readonly ConnectionHolding[] = ['own', 'told', 'inferred', 'theirs']
 
 export interface GraphContext {
   db: Kysely<Database>
@@ -123,10 +132,21 @@ async function traverseGraphInSnapshot(
       type_key: string
       type_label: string
       body: unknown
+      holding: number
     }>`
       ${queryScopeCtes(scope)}
       SELECT r.id AS relation_id, rr.id AS revision_id, d.key AS type_key,
              dr.label AS type_label, dr.body,
+             -- The firmest way the owner holds it, numbered as in HOLDINGS.
+             (SELECT min(CASE
+                       WHEN va.asserted_by_id IS NOT NULL
+                        AND va.asserted_by_id <> ${scope.ownerEntityId}::uuid THEN 4
+                       WHEN va.basis = 'reported' THEN 2
+                       WHEN va.basis = 'inferred' THEN 3
+                       ELSE 1 END)
+                FROM visible_assertions va
+                JOIN propositions hp ON hp.id = va.proposition_id
+               WHERE hp.relation_id = r.id AND va.polarity = 'positive') AS holding,
              -- How well connected the people and things involved are, so that when the
              -- limits cut a graph short it keeps its hubs instead of whatever came first.
              (SELECT COALESCE(SUM(links.n), 0)
@@ -158,6 +178,7 @@ async function traverseGraphInSnapshot(
       typeKey: string
       typeLabel: string
       body: unknown
+      held: ConnectionHolding
     }> = []
     for (const row of rows.rows) {
       if (selected.some((item) => item.relationId === row.relation_id)) continue
@@ -175,6 +196,7 @@ async function traverseGraphInSnapshot(
         typeKey: row.type_key,
         typeLabel: row.type_label,
         body: typeof row.body === 'string' ? JSON.parse(row.body) : row.body,
+        held: HOLDINGS[Number(row.holding) - 1] ?? 'own',
       })
     }
     if (!selected.length) return []
@@ -212,6 +234,7 @@ async function traverseGraphInSnapshot(
         typeKeys: [item.typeKey],
         typeLabels: [item.typeLabel],
         relationTypeKey: item.typeKey,
+        held: item.held,
         isFocus: false,
         degree: 0,
       })
@@ -351,6 +374,7 @@ async function traverseGraphInSnapshot(
       modality: scope.modalities,
       includeUnknownValidity: scope.includeUnknownValidity,
       includeNegative: scope.includeNegative,
+      perspective: scope.perspective,
     },
     incompleteRelations: [...missingRoles.entries()].map(([relationId, roles]) => ({
       relationId,

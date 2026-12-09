@@ -8,10 +8,18 @@ import type {
   ProposedEntitySummary,
   SuggestedDefinition,
 } from '@datum/contracts'
-import { isAdvisoryDiagnostic } from '@datum/contracts'
+import { isAdvisoryDiagnostic, partialDateRange } from '@datum/contracts'
 import { loadCatalog } from '@datum/database'
-import { foldLabel, isSubtypeOf, locateQuote } from '@datum/kernel'
+import {
+  foldLabel,
+  isSubtypeOf,
+  labelGroundedIn,
+  locateQuote,
+  namesMentioned,
+  wordsOf,
+} from '@datum/kernel'
 import { sql } from 'kysely'
+import { assessLinks } from './resolve/decide'
 import { isRecordableStatement } from './split'
 
 export function diagnostic(
@@ -23,52 +31,41 @@ export function diagnostic(
   diagnostics.push({ code, message, ...(item ? { item } : {}) })
 }
 
-export const LABEL_STOPWORDS = new Set([
-  'a',
-  'an',
-  'and',
-  'as',
-  'at',
-  'by',
-  'for',
-  'from',
-  'her',
-  'his',
-  'in',
-  'its',
-  'my',
-  'of',
-  'on',
-  'or',
-  'our',
-  'the',
-  'their',
-  'to',
-  'with',
-  'your',
-])
-
-export const CJK_LABEL = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
-
-/**
- * A label is grounded when the capture contains it as a whole, or when every
- * significant word of it appears as a word in the capture ("Pay Stadtwerke
- * bill" for "pay the Stadtwerke electricity bill"). Substrings do not count:
- * "Mark" is not grounded by "market". A word the capture never used means the
- * model named something itself.
- */
-export function labelGroundedIn(foldedSource: string, label: string): boolean {
-  const folded = foldLabel(label)
-  // Scripts without word spaces cannot be split reliably; for those, an exact
-  // substring of the source is the best available check.
-  if (CJK_LABEL.test(folded) && foldedSource.includes(folded)) return true
-  const sourceWords = new Set(
-    foldedSource.split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 0),
+/** Current, unretracted connections by id: their type, who takes part, and when they started. */
+export async function currentConnections(
+  context: ServiceContext,
+  ids: readonly string[],
+): Promise<Map<string, { type: string; who: string | null; from: string | null }>> {
+  if (!ids.length) return new Map()
+  const rows = await sql<{
+    id: string
+    type: string
+    who: string | null
+    valid_from: { value?: string } | null
+  }>`
+    SELECT r.id, d.key AS type, ar.valid_from,
+           (SELECT string_agg(ol.label, ' and ' ORDER BY rp.role_key, rp.ordinal)
+              FROM relation_participants rp
+              JOIN v_object_label ol ON ol.id = rp.object_id
+             WHERE rp.relation_revision_id = rr.id) AS who
+      FROM relations r
+      JOIN definitions d ON d.id = r.definition_id
+      JOIN relation_revisions rr ON rr.relation_id = r.id AND rr.revision = r.current_revision
+      JOIN propositions p ON p.relation_revision_id = rr.id AND p.kind = 'relation'
+      JOIN assertions a ON a.current_proposition_id = p.id
+      JOIN assertion_revisions ar ON ar.assertion_id = a.id AND ar.revision = a.current_revision
+     WHERE r.id IN (${sql.join(
+       ids.map((id) => sql`${id}::uuid`),
+       sql`, `,
+     )})
+       AND ar.status <> 'retracted'
+  `.execute(context.db)
+  return new Map(
+    rows.rows.map((row) => [
+      row.id,
+      { type: row.type, who: row.who, from: row.valid_from?.value ?? null },
+    ]),
   )
-  const words = folded
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((word) => word.length > 1 && !LABEL_STOPWORDS.has(word))
-  return words.length > 0 && words.every((word) => sourceWords.has(word))
 }
 
 /** Every established object the model referenced directly, wherever it appears. */
@@ -318,10 +315,20 @@ function coverageDiagnostics(
   return { diagnostics, missing, generic, duplicates }
 }
 
+/**
+ * What an ordinary capture may legitimately refer to without naming it: the earlier captures in
+ * its thread and the objects the owner had open while writing.
+ */
+export interface ReferenceGrounding {
+  threadText: string
+  contextObjectIds: readonly string[]
+}
+
 export async function reviewExtraction(
   context: ServiceContext,
   sourceText: string,
   extraction: ExtractionResult,
+  grounding?: ReferenceGrounding,
 ): Promise<{ review: ExtractionReview; preview: ProposalPreview }> {
   const catalog = await loadCatalog(context.db)
   const diagnostics: ExtractionReview['diagnostics'] = []
@@ -366,6 +373,35 @@ export async function reviewExtraction(
       existingTypes.set(row.id, { kind: row.kind, typeKeys: row.type_keys ?? [] })
       existingLabels.set(row.id, row.labels ?? [])
     }
+  }
+  // A link to an established identity has to be recognisable from what the owner wrote (see
+  // `assessLinks`); the model's choice alone is a guess and stays out of automatic integration.
+  const links = await assessLinks(context.db, {
+    ownerId: context.ownerEntityId,
+    sourceText,
+    extraction,
+    ...(grounding
+      ? { threadText: grounding.threadText, contextObjectIds: grounding.contextObjectIds }
+      : {}),
+  })
+  // A direct reference must name the identity in the note or its thread, or stand for an entity
+  // whose link the note confirms, or be an object the owner had open.
+  const groundingWords = grounding ? wordsOf(`${sourceText}\n${grounding.threadText}`) : null
+  const contextObjects = new Set(grounding?.contextObjectIds ?? [])
+  const flaggedReferences = new Set<string>()
+  const checkReferenceGrounded = (id: string, item: string) => {
+    if (!groundingWords || id === context.ownerEntityId || contextObjects.has(id)) return
+    if (existingTypes.get(id)?.kind !== 'entity' || links.confirmed.has(id)) return
+    const names = existingLabels.get(id) ?? []
+    const key = `${item}|${id}`
+    if (namesMentioned(groundingWords, names) || flaggedReferences.has(key)) return
+    flaggedReferences.add(key)
+    diagnostic(
+      diagnostics,
+      'IDENTITY_LINK_UNCONFIRMED',
+      `${names[0] ?? 'An established identity'} is referenced, but none of its names appear in the note or its thread; confirm the link.`,
+      item,
+    )
   }
   const existingConnected = new Set<string>()
   const existingPairs = new Set<string>()
@@ -428,13 +464,28 @@ export async function reviewExtraction(
           entityItem,
         )
       } else {
-        const known = new Set(
-          (existingLabels.get(entity.existingId) ?? []).map((label) => foldLabel(label)),
-        )
-        const offered = [entity.label, ...(entity.aliases ?? [])].map((label) => foldLabel(label))
-        if (known.size > 0 && !offered.some((label) => known.has(label))) {
-          reasons.push(
-            `Existing identity ${entity.label} is referenced by UUID but its label does not match any established name; confirm the link.`,
+        const known = existingLabels.get(entity.existingId)?.[0] ?? 'an established identity'
+        const decision = links.byTempId.get(entity.tempId)
+        if (decision?.kind === 'unconfirmed') {
+          diagnostic(
+            diagnostics,
+            'IDENTITY_LINK_UNCONFIRMED',
+            `"${entity.label}" was linked to ${known}, but nothing in the note points to it; confirm they are the same.`,
+            entityItem,
+          )
+        } else if (decision?.kind === 'renamed') {
+          diagnostic(
+            diagnostics,
+            'IDENTITY_LINK_UNCONFIRMED',
+            `"${entity.label}" was linked to ${known}, who is not known as ${decision.names.map((name) => `“${name}”`).join(' or ')}; confirm they are the same.`,
+            entityItem,
+          )
+        } else if (decision?.kind === 'ambiguous') {
+          diagnostic(
+            diagnostics,
+            'IDENTITY_LINK_AMBIGUOUS',
+            `"${entity.label}" was linked to ${known}, but the note fits ${decision.rivals.join(' or ')} just as well; choose who is meant.`,
+            entityItem,
           )
         }
       }
@@ -445,7 +496,12 @@ export async function reviewExtraction(
         diagnostic(diagnostics, 'UNKNOWN_ENTITY_TYPE', `Unknown entity type ${typeKey}`, entityItem)
       }
     }
-    if (entity.label.length >= 3 && !labelGroundedIn(foldedSource, entity.label)) {
+    // A linked entity carries its established name; only a new identity must be named in the note.
+    if (
+      !entity.existingId &&
+      entity.label.length >= 3 &&
+      !labelGroundedIn(foldedSource, entity.label)
+    ) {
       diagnostic(
         diagnostics,
         'ENTITY_LABEL_NOT_IN_SOURCE',
@@ -474,6 +530,8 @@ export async function reviewExtraction(
           `Existing object ${ref.id} for ${label} does not exist`,
           item,
         )
+      } else {
+        checkReferenceGrounded(ref.id, item)
       }
       return
     }
@@ -498,13 +556,17 @@ export async function reviewExtraction(
       }
       return
     }
-    if (value.kind === 'reference' && !existingTypes.has(value.id)) {
-      diagnostic(
-        diagnostics,
-        'UNKNOWN_REFERENCE',
-        `Referenced object ${value.id} in ${label} does not exist`,
-        item,
-      )
+    if (value.kind === 'reference') {
+      if (!existingTypes.has(value.id)) {
+        diagnostic(
+          diagnostics,
+          'UNKNOWN_REFERENCE',
+          `Referenced object ${value.id} in ${label} does not exist`,
+          item,
+        )
+      } else {
+        checkReferenceGrounded(value.id, item)
+      }
     }
   }
   const contentTypeKeys = (ref: { kind: string; id?: string }): string[] => {
@@ -780,6 +842,65 @@ export async function reviewExtraction(
     }
     if ((claim.confidence ?? 1) < context.confidenceThreshold) {
       reasons.push(`Low confidence for ${claim.property}`)
+    }
+  }
+  const current = await currentConnections(
+    context,
+    extraction.updates.map((update) => update.relation),
+  )
+  for (const [index, update] of extraction.updates.entries()) {
+    const item = `update:${index}`
+    const found = current.get(update.relation)
+    if (!found) {
+      diagnostic(
+        diagnostics,
+        'UNKNOWN_CONNECTION',
+        `Connection ${update.relation} does not exist or was retracted`,
+        item,
+      )
+      continue
+    }
+    const connection = {
+      ...found,
+      label: `the ${(catalog.byKey.get(found.type)?.label ?? found.type).toLowerCase()}${
+        found.who ? ` of ${found.who}` : ''
+      }`,
+    }
+    checkRef(update.assertedBy, 'assertedBy', item)
+    if (update.change === 'corrected' && !update.from && !update.to) {
+      diagnostic(
+        diagnostics,
+        'INVALID_UPDATE',
+        `The correction to ${connection.label} does not say what the dates should be`,
+        item,
+      )
+    }
+    const from = update.from?.value ?? connection.from
+    if (from && update.to && partialDateRange(update.to.value).end < partialDateRange(from).start) {
+      diagnostic(
+        diagnostics,
+        'INVALID_UPDATE',
+        `${connection.label} would end on ${update.to.value}, before it started on ${from}`,
+        item,
+      )
+    }
+    if (update.evidence.length === 0) {
+      reasons.push(`No evidence quote for the change to ${connection.label}`)
+    }
+    for (const evidence of update.evidence) {
+      if (!locateQuote(sourceText, evidence.quote)) {
+        diagnostic(
+          diagnostics,
+          'EVIDENCE_NOT_FOUND',
+          `Evidence quote not found: ${evidence.quote.slice(0, 120)}`,
+          item,
+        )
+      }
+    }
+    if (update.change === 'corrected') {
+      reasons.push(`${connection.label} is corrected; confirm the new dates`)
+    } else if (update.basis !== 'observed' && update.basis !== 'stated') {
+      reasons.push(`The end of ${connection.label} is reported, not the owner's own statement`)
     }
   }
   const coverage = coverageDiagnostics(

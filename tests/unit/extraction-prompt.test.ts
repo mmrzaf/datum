@@ -1,4 +1,4 @@
-import { parseExtractionResult } from '@datum/intelligence'
+import { parseExtraction } from '@datum/intelligence'
 import { describe, expect, it } from 'vitest'
 
 function output(suggestedDefinitions: unknown[]): string {
@@ -10,7 +10,7 @@ function output(suggestedDefinitions: unknown[]): string {
 
 describe('extraction output repair', () => {
   it('drops a suggested definition with a bare key and keeps the rest of the extraction', () => {
-    const result = parseExtractionResult(
+    const result = parseExtraction(
       output([
         {
           key: 'person',
@@ -34,7 +34,7 @@ describe('extraction output repair', () => {
   })
 
   it('repairs a temporary reference with a Ref suffix', () => {
-    const result = parseExtractionResult(
+    const result = parseExtraction(
       JSON.stringify({
         entities: [
           { tempId: 's2_arash', label: 'Arash', types: ['core.person'] },
@@ -56,7 +56,7 @@ describe('extraction output repair', () => {
   })
 
   it('keeps a valid suggested definition without adding a warning', () => {
-    const result = parseExtractionResult(
+    const result = parseExtraction(
       output([
         {
           key: 'custom.study_group',

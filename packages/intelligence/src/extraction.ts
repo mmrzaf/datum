@@ -9,8 +9,14 @@ import {
   parseExtraction,
   systemPrompt,
 } from './extraction-prompt'
-import { reviewExtraction } from './extraction-review'
-import { type AiProvider, AiProviderError, type ChatMessage } from './provider'
+import { type ReferenceGrounding, reviewExtraction } from './extraction-review'
+import {
+  type AiProvider,
+  AiProviderError,
+  type ChatMessage,
+  type ChatResponse,
+  REPLY_TOKEN_LIMIT,
+} from './provider'
 import { auditRelations } from './relation-audit'
 
 export interface InterpretResult {
@@ -44,6 +50,7 @@ export async function reviseExtraction(
 ): Promise<ExtractionResult> {
   const extractionContext = await buildExtractionContext(
     context,
+    provider,
     `${input.sourceText}\n${input.instruction}`,
   )
   const system = `${systemPrompt(extractionContext)}
@@ -83,9 +90,13 @@ ${input.instruction}
       messages,
       temperature: 0.1,
       responseFormat: 'json',
-      maxOutputTokens: 8_192,
+      maxOutputTokens: REPLY_TOKEN_LIMIT,
       ...(input.signal ? { signal: input.signal } : {}),
     })
+    if (response.finishReason === 'length') {
+      lastError = cutOff(response)
+      continue
+    }
     try {
       return { ...parseExtraction(response.content), clarifications: [] }
     } catch (error) {
@@ -101,6 +112,17 @@ ${input.instruction}
     'AI_INVALID_OUTPUT',
     `The model did not return a valid correction: ${lastError}`,
   )
+}
+
+/**
+ * Names an answer cut off at the output budget. Feeding it back as invalid output would only
+ * lengthen the conversation, so the caller asks again from the same messages instead.
+ */
+function cutOff(response: ChatResponse): string {
+  const spent = response.usage?.completionTokens
+  return `the answer was cut off at the output limit${spent ? ` after ${spent} tokens` : ''}${
+    response.content ? '' : ' before any of it was written'
+  }`
 }
 
 /** Stores the questions a model asked, skipping one already asked in the same thread. */
@@ -186,6 +208,10 @@ export async function interpretSource(
          LIMIT 5
       `.execute(context.db)
     : { rows: [] }
+  const grounding: ReferenceGrounding = {
+    threadText: priorRows.rows.map((row) => row.content_text ?? '').join('\n'),
+    contextObjectIds: sourceRow.context_object_ids ?? [],
+  }
   const priorContext = [...priorRows.rows]
     .reverse()
     .map((row) => `- ${row.title}: ${(row.content_text ?? '').slice(0, 2_000)}`)
@@ -291,22 +317,7 @@ ${text}
   }
 
   try {
-    const extractionContext = await buildExtractionContext(context, text)
-    if (metadata.recordedAt && typeof metadata.recordedAt === 'string') {
-      const recorded = new Date(metadata.recordedAt)
-      if (!Number.isNaN(recorded.getTime())) {
-        extractionContext.now = recorded.toISOString()
-        const tz =
-          typeof metadata.timezone === 'string' ? metadata.timezone : extractionContext.timezone
-        extractionContext.timezone = tz
-        extractionContext.today = new Intl.DateTimeFormat('en-CA', {
-          timeZone: tz,
-          year: 'numeric',
-          month: '2-digit',
-          day: '2-digit',
-        }).format(recorded)
-      }
-    }
+    const extractionContext = await buildExtractionContext(context, provider, text, metadata)
     const system = systemPrompt(extractionContext)
     const messages: ChatMessage[] = [
       { role: 'system', content: system },
@@ -322,7 +333,7 @@ ${text}
         messages,
         temperature: 0.1,
         responseFormat: 'json',
-        maxOutputTokens: 8_192,
+        maxOutputTokens: REPLY_TOKEN_LIMIT,
         ...(options.signal ? { signal: options.signal } : {}),
       })
       if (response.toolCalls.length) {
@@ -335,6 +346,10 @@ ${text}
           role: 'user',
           content: 'Do not call tools. Return only the JSON extraction object.',
         })
+        continue
+      }
+      if (response.finishReason === 'length') {
+        lastError = cutOff(response)
         continue
       }
       try {
@@ -359,6 +374,7 @@ ${text}
       extraction.entities.length > 0 ||
       extraction.relations.length > 0 ||
       extraction.claims.length > 0 ||
+      extraction.updates.length > 0 ||
       extraction.unresolved.length > 0 ||
       extraction.suggestedDefinitions.length > 0
     if (meaningful && extraction.entities.length > 0) {
@@ -412,8 +428,7 @@ ${text}
         throw new AiProviderError('AI_CANCELLED', 'Interpretation is no longer running')
       }
     }
-    const { review, preview } = await reviewExtraction(context, text, extraction)
-    void preview
+    const { review } = await reviewExtraction(context, text, extraction, grounding)
     const auto = options.autoIntegrate ?? context.autoIntegrate
     const proposal = await context.db.transaction().execute(async (tx) => {
       const running = await sql<{ status: string }>`
@@ -528,7 +543,7 @@ ${text}
           split.review,
           new Map(Object.entries(integrated.resolvedEntities)),
         )
-        const remaining = await reviewExtraction(context, text, remapped)
+        const remaining = await reviewExtraction(context, text, remapped, grounding)
         const approved = !hasReviewableContent(remapped)
         await context.db
           .updateTable('proposals')
@@ -539,6 +554,7 @@ ${text}
               entities: split.safe.entities.length,
               relations: split.safe.relations.length,
               claims: split.safe.claims.length,
+              updates: split.safe.updates.length,
             }),
             diagnostics: JSON.stringify(remaining.review.diagnostics),
             review: JSON.stringify({

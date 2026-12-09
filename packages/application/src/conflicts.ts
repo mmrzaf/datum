@@ -110,10 +110,16 @@ export async function findConflicts(context: ServiceContext): Promise<ConflictGr
     const left = rowMap.get(pair.left.assertionId)
     const right = rowMap.get(pair.right.assertionId)
     if (!left || !right) continue
-    const key = `${pair.subjectId}:${pair.propertyKey}`
+    // Two things the owner holds cannot both be right; the owner and someone else, or two other
+    // people, simply disagree, and nothing the owner holds is in question.
+    const held = (row: ClaimRow) =>
+      row.asserted_by_id === null || row.asserted_by_id === context.ownerEntityId
+    const kind = held(left) && held(right) ? 'conflict' : 'disagreement'
+    const key = `${kind}:${pair.subjectId}:${pair.propertyKey}`
     if (!groups.has(key)) {
       groups.set(key, {
         id: key,
+        kind,
         subject: summaries.get(left.subject_id) ?? {
           id: left.subject_id,
           kind: 'entity',
@@ -126,9 +132,11 @@ export async function findConflicts(context: ServiceContext): Promise<ConflictGr
         propertyLabel: catalog.byKey.get(left.property_key)?.label ?? left.property_key,
         claims: [],
         reason:
-          pair.reason === 'overlapping'
-            ? 'Two accepted claims disagree over overlapping validity.'
-            : 'Two accepted claims disagree and at least one has unspecified validity.',
+          kind === 'disagreement'
+            ? 'Said differently by different people; what you hold is not in question.'
+            : pair.reason === 'overlapping'
+              ? 'Two accepted claims disagree over overlapping validity.'
+              : 'Two accepted claims disagree and at least one has unspecified validity.',
       })
     }
     const group = groups.get(key)

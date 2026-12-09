@@ -8,7 +8,9 @@ import {
 import { todayIsoDate } from '@datum/contracts'
 import { type CatalogDefinition, type CatalogSnapshot, loadCatalog } from '@datum/database'
 import { foldLabel } from '@datum/kernel'
-import { sql } from 'kysely'
+import type { AiProvider } from './provider'
+import { findCandidates } from './resolve/candidates'
+import { formatProfile, loadProfiles } from './resolve/profiles'
 
 export interface ExtractionContext {
   catalogText: string
@@ -116,57 +118,27 @@ function formatCatalog(catalog: CatalogSnapshot, text: string): string {
   return lines.join('\n')
 }
 
-async function candidateText(context: ServiceContext, text: string): Promise<string> {
-  const folded = foldLabel(text)
-  const rows = await sql<{
-    entity_id: string
-    label: string
-    type_keys: string[] | null
-  }>`
-    SELECT a.entity_id, a.label,
-           (SELECT array_agg(d.key ORDER BY d.key)
-              FROM propositions p
-              JOIN assertions ass ON ass.current_proposition_id = p.id
-              JOIN assertion_revisions ar ON ar.assertion_id = ass.id AND ar.revision = ass.current_revision
-              JOIN definitions d ON d.id = p.definition_id
-             WHERE p.kind='classification' AND p.subject_id = a.entity_id
-               AND ar.status='accepted' AND ar.polarity='positive') AS type_keys
-      FROM identity_aliases a
-     WHERE NOT EXISTS (
-       SELECT 1 FROM identity_mappings m
-        WHERE m.from_entity_id = a.entity_id AND m.reverted_at IS NULL
-     )
-  `.execute(context.db)
-  const seen = new Map<string, { label: string; types: string[]; score: number }>()
-  for (const row of rows.rows) {
-    const label = foldLabel(row.label)
-    if (label.length < 2) continue
-    let score = 0
-    if (folded.includes(label)) score = label.length + 20
-    else {
-      for (const token of label.split(/\s+/)) {
-        if (token.length >= 3 && folded.includes(token)) score += token.length
-      }
-    }
-    if (score === 0) continue
-    const existing = seen.get(row.entity_id)
-    if (!existing || score > existing.score) {
-      seen.set(row.entity_id, {
-        label: row.label,
-        types: row.type_keys ?? [],
-        score,
-      })
-    }
-  }
-  const candidates = [...seen.entries()]
-    .sort((a, b) => b[1].score - a[1].score || a[1].label.localeCompare(b[1].label))
-    .slice(0, 30)
-  if (!candidates.length) return 'No existing identities were mentioned.'
+/**
+ * What Datum already knows about the identities a note may be about: those it names, and those
+ * it describes without naming. Each comes with its current connections, so the reader can link a
+ * mention to the right one and say when a connection has ended or was wrong.
+ */
+async function candidateText(
+  context: ServiceContext,
+  provider: AiProvider | null,
+  text: string,
+): Promise<string> {
+  const candidates = await findCandidates(context, provider, text)
+  if (!candidates.length) return 'No existing identities were found for this note.'
+  const profiles = await loadProfiles(
+    context.db,
+    candidates.map((candidate) => candidate.id),
+  )
   return candidates
-    .map(
-      ([id, candidate]) =>
-        `- existing ${id} | ${candidate.label} | types=${candidate.types.join(',') || 'unclassified'}`,
-    )
+    .flatMap((candidate) => {
+      const profile = profiles.get(candidate.id)
+      return profile ? [formatProfile(profile, context.ownerEntityId)] : []
+    })
     .join('\n')
 }
 
@@ -210,17 +182,29 @@ async function operationalText(context: ServiceContext): Promise<string> {
 
 export async function buildExtractionContext(
   context: ServiceContext,
+  provider: AiProvider | null,
   text: string,
+  /**
+   * When and where the note was written, if it was not just now: a relative date in it is read
+   * against that moment.
+   */
+  written: { recordedAt?: unknown; timezone?: unknown } = {},
 ): Promise<ExtractionContext> {
   const catalog = await loadCatalog(context.db)
-  const now = new Date()
+  const recorded =
+    typeof written.recordedAt === 'string' ? new Date(written.recordedAt) : new Date(Number.NaN)
+  const now = Number.isNaN(recorded.getTime()) ? new Date() : recorded
+  const timezone =
+    typeof written.timezone === 'string' && !Number.isNaN(recorded.getTime())
+      ? written.timezone
+      : context.timezone
   return {
     catalogText: formatCatalog(catalog, text),
-    candidateText: await candidateText(context, text),
+    candidateText: await candidateText(context, provider, text),
     operationalText: await operationalText(context),
     now: now.toISOString(),
-    today: todayIsoDate(context.timezone, now),
-    timezone: context.timezone,
+    today: todayIsoDate(timezone, now),
+    timezone,
     locale: context.locale,
     baseCurrency: context.baseCurrency,
     ownerId: context.ownerEntityId,

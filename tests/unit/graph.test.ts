@@ -1,4 +1,4 @@
-import type { GraphResponse } from '@datum/contracts'
+import type { GraphViewResponse } from '@datum/contracts'
 import { describe, expect, it } from 'vitest'
 import {
   arrangement,
@@ -12,7 +12,7 @@ import { buildModel, reach, shortestPath } from '../../apps/web/src/components/e
 import { edge, entity, relation, response } from '../helpers/graph-fixtures'
 
 /** a -r1- b -r2- c, plus a three-way relation among c, d, e. */
-function sample(): GraphResponse {
+function sample(): GraphViewResponse {
   return response(
     [
       entity('a', true),

@@ -184,7 +184,6 @@ export async function executeWriteTool(
         const result = await interpretSource(context, {
           sourceRevisionId: captured.sourceRevisionId,
           provider,
-          autoIntegrate: true,
         })
         await hooks.afterWrite([captured.sourceId])
         const proposal = result.proposalId

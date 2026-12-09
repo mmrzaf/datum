@@ -82,6 +82,7 @@ function repeatedExtraction(
         evidence: [{ quote, relation: 'supports' }],
       },
     ],
+    updates: [],
     unresolved: [],
     suggestedDefinitions: [],
     clarifications: [],

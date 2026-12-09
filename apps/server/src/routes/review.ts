@@ -4,20 +4,29 @@ import {
   type ReviewResponse,
   type SuggestedDefinition,
 } from '@datum/contracts'
-import { listProposals as listIntelligenceProposals } from '@datum/intelligence'
+import {
+  findPossibleDuplicates,
+  listProposals as listIntelligenceProposals,
+  listPossibleConnections,
+} from '@datum/intelligence'
 import type { FastifyInstance } from 'fastify'
 import { sql } from 'kysely'
 import { requireAuth } from '../http'
 import type { ServerServices } from '../service-context'
 import { loadServiceContext } from '../service-context'
 
+/** The Inbox shows a few possible connections at a time; the rest wait their turn. */
+const INBOX_CONNECTIONS = 3
+
 export function registerReviewRoutes(app: FastifyInstance, services: ServerServices): void {
   app.get('/api/review', async (request) => {
     const auth = requireAuth(request)
     const context = await loadServiceContext(services, auth.userId)
-    const [conflicts, proposals] = await Promise.all([
+    const [conflicts, proposals, possibleDuplicates, possibleConnections] = await Promise.all([
       findConflicts(context),
       listIntelligenceProposals(context),
+      findPossibleDuplicates(context.db, context.ownerEntityId),
+      listPossibleConnections(context.db, context.ownerEntityId, { limit: INBOX_CONNECTIONS }),
     ])
     const unresolvedRows = await sql<{ id: string; label: string; created_at: Date }>`
       SELECT e.id, vol.label, o.created_at
@@ -71,11 +80,15 @@ export function registerReviewRoutes(app: FastifyInstance, services: ServerServi
         typeLabels: [],
         createdAt: row.created_at.toISOString(),
       })),
+      possibleDuplicates,
+      possibleConnections: possibleConnections.items,
       suggestedDefinitions: suggestions,
       counts: {
         proposals: proposals.filter((proposal) => proposal.status === 'pending').length,
-        conflicts: conflicts.length,
+        conflicts: conflicts.filter((group) => group.kind === 'conflict').length,
         unresolved: unresolvedRows.rows.length,
+        duplicates: possibleDuplicates.length,
+        connections: possibleConnections.total,
         suggestions: suggestions.length,
       },
     }

@@ -3,7 +3,7 @@ import type { ExtractionRef, ExtractionResult } from '@datum/contracts'
 import { loadCatalog } from '@datum/database'
 import type { ExtractionContext } from './context'
 import { extractionValueGuide, parseExtraction } from './extraction-prompt'
-import type { AiProvider } from './provider'
+import { type AiProvider, REPLY_TOKEN_LIMIT } from './provider'
 
 /**
  * A relation-only second pass. The first extraction is entity-led: it records
@@ -37,7 +37,7 @@ export async function auditRelations(
       ],
       temperature: 0.1,
       responseFormat: 'json',
-      maxOutputTokens: 8_192,
+      maxOutputTokens: REPLY_TOKEN_LIMIT,
       ...(input.signal ? { signal: input.signal } : {}),
     })
     if (response.toolCalls.length) {

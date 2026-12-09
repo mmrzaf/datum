@@ -287,6 +287,7 @@ export interface QueryMetadata {
     modalities: string[] | 'any'
     includeUnknownValidity: boolean
     includeNegative: boolean
+    perspective: 'owner' | 'everyone'
   }
   returned: number
   hasMore: boolean
