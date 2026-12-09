@@ -352,3 +352,19 @@
     scroll-behavior: auto !important;
   }
 }
+
+/*
+ * A phone zooms into any field set smaller than 16px when it is focused, and the page stays
+ * zoomed. On touch phones fields are 16px unless they are already larger.
+ */
+@layer utilities {
+  @media (max-width: 639px) and (pointer: coarse) {
+    :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select):not(
+      .text-base,
+      .text-lg,
+      .text-xl
+    ) {
+      font-size: 16px;
+    }
+  }
+}

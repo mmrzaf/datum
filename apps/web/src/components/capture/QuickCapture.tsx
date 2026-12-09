@@ -1,4 +1,5 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog'
+import { useNavigate } from '@tanstack/react-router'
 import { X } from 'lucide-react'
 import type * as React from 'react'
 import { toast } from 'sonner'
@@ -16,6 +17,7 @@ export function QuickCapture({
   request: CaptureRequest
 }): React.ReactElement {
   const focusReturn = useFocusReturn(open)
+  const navigate = useNavigate()
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
@@ -47,8 +49,23 @@ export function QuickCapture({
                     response.interpretation === 'queued' || response.interpretation === 'foundation'
                       ? 'Reading it in the background.'
                       : undefined,
-                  duration: 3_000,
+                  duration: 5_000,
+                  action: {
+                    label: 'Open',
+                    onClick: () =>
+                      void navigate({
+                        to: '.',
+                        search: (previous: Record<string, unknown>) => ({
+                          ...previous,
+                          o: response.sourceId,
+                        }),
+                      }),
+                  },
                 })
+              }}
+              onAsk={(question) => {
+                onOpenChange(false)
+                void navigate({ to: '/', search: { ask: question } })
               }}
             />
           </div>
