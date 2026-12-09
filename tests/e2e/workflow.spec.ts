@@ -1,10 +1,9 @@
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
+import { ensureSignedIn, headers, OWNER_PASSWORD, rememberSession } from './support'
 
-const OWNER_PASSWORD = 'correct-horse-battery-staple'
 const CAPTURE =
   'Met Daniel today. He develops embedded systems. Need to pay €240 electricity bill before December 15.'
-const ORIGIN = 'http://localhost:5173'
 
 function foundationNarrative(): string {
   const filler = (topic: string) =>
@@ -22,41 +21,6 @@ function foundationNarrative(): string {
 }
 
 test.describe.configure({ mode: 'serial' })
-
-let sessionToken: string | null = null
-
-async function rememberSession(page: import('@playwright/test').Page): Promise<void> {
-  const cookie = (await page.context().cookies()).find((item) => item.name === 'datum_session')
-  if (cookie) sessionToken = cookie.value
-}
-
-async function ensureSignedIn(page: import('@playwright/test').Page): Promise<void> {
-  if (sessionToken) {
-    await page.context().addCookies([{ name: 'datum_session', value: sessionToken, url: ORIGIN }])
-  }
-  await page.goto('/')
-  await expect(page.getByRole('heading', { name: /^Datum$|, Jordan/ })).toBeVisible()
-  if (
-    await page
-      .getByLabel('Password', { exact: true })
-      .isVisible()
-      .catch(() => false)
-  ) {
-    await page.getByLabel('Password', { exact: true }).fill(OWNER_PASSWORD)
-    await page.getByRole('button', { name: 'Sign in' }).click()
-    await rememberSession(page)
-  }
-  await expect(page.getByRole('heading', { name: /, Jordan/ })).toBeVisible()
-}
-
-async function headers(page: import('@playwright/test').Page) {
-  const session = (await page.context().cookies()).find((cookie) => cookie.name === 'datum_session')
-  return {
-    origin: ORIGIN,
-    cookie: `datum_session=${session!.value}`,
-    'content-type': 'application/json',
-  }
-}
 
 test('first run creates the owner and reaches home', async ({ page }) => {
   await page.goto('/')
@@ -452,6 +416,9 @@ test('renders a focused semantic graph and a recorded timeline', async ({ page }
     },
   })
   expect(relation.ok()).toBe(true)
+  const relationId = (
+    (await relation.json()) as { affectedObjects: Array<{ id: string; kind?: string }> }
+  ).affectedObjects.find((object) => object.kind === 'relation')?.id
 
   await page.goto(`/explore?view=graph&focus=${person.id}`)
   await expect(page.getByRole('application', { name: /Graph of connections/ })).toBeVisible()
@@ -466,6 +433,14 @@ test('renders a focused semantic graph and a recorded timeline', async ({ page }
     .last()
     .click()
   await expect(page.getByRole('heading', { name: 'Graph Skill' })).toBeVisible()
+
+  // A line opens why it is there without leaving the graph.
+  // A straight vertical line has a zero-width box, which Playwright reads as hidden; its wide
+  // transparent stroke is what a person actually hits.
+  await page.locator(`[data-link="${relationId}"]`).click({ force: true })
+  await page.getByRole('button', { name: 'Why we know this' }).click()
+  await expect(page.getByRole('dialog').getByText('Where this comes from')).toBeVisible()
+  await page.keyboard.press('Escape')
 
   // Around the owner, one step is only a star, so the graph opens at two once settings load.
   await page.goto('/explore?view=graph')
@@ -631,48 +606,6 @@ test('issues an API token once and never shows it again', async ({ page }) => {
   await expect(page.getByText(/datum_[A-Za-z0-9_-]+/)).toHaveCount(0)
 })
 
-test('captures comfortably from a phone-sized screen', async ({ page }) => {
-  await ensureSignedIn(page)
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/')
-  await expect(page.getByRole('button', { name: 'Search or ask' })).toBeVisible()
-  await page
-    .getByRole('textbox', { name: 'Write or ask anything' })
-    .fill('A note written on a phone.')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page.getByText('Saved', { exact: true }).first()).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByRole('textbox', { name: 'Write or ask anything' })).toHaveValue('')
-
-  await page
-    .getByRole('textbox', { name: 'Write or ask anything' })
-    .fill('Needs review: David says the workshop costs €500.')
-  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await page.getByRole('link', { name: 'Review what was found' }).first().click({
-    timeout: 15_000,
-  })
-  const review = page.getByRole('dialog')
-  await expect(review).toBeVisible()
-  const box = await review.boundingBox()
-  expect(box?.width ?? 0).toBeGreaterThan(380)
-  expect(box?.height ?? 0).toBeGreaterThan(800)
-  const approve = review.getByRole('button', { name: /Add findings|Add as unverified/ })
-  await expect(approve).toBeInViewport()
-
-  await page.goto('/explore')
-  await page.getByRole('button', { name: 'Write' }).click()
-  await expect(page.getByRole('dialog', { name: 'New note' })).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog', { name: 'New note' })).toHaveCount(0)
-
-  // Quick capture asks as well as writes: the question opens the conversation on home.
-  await page.getByRole('button', { name: 'Write' }).click()
-  const quick = page.getByRole('dialog', { name: 'New note' })
-  await quick.getByRole('textbox').fill('What is still open?')
-  await quick.getByRole('button', { name: 'Ask', exact: true }).click()
-  await expect(page.getByText(/This is a read-only answer/)).toBeVisible({ timeout: 15_000 })
-})
-
 test('keeps what someone else said as theirs until the owner agrees', async ({ page }) => {
   await ensureSignedIn(page)
   const created = await page.request.post('/api/commands', {
@@ -778,47 +711,6 @@ test('corrects a fact’s value and dates from its page, keeping the earlier ver
   await expect(page.getByText(/revision 2/).first()).toBeVisible()
 })
 
-test('shows what is chosen in the graph over the drawing on a phone', async ({ page }) => {
-  await ensureSignedIn(page)
-  await page.setViewportSize({ width: 390, height: 844 })
-  const created = await page.request.post('/api/commands', {
-    headers: await headers(page),
-    data: {
-      idempotencyKey: 'e2e-phone-graph',
-      commands: [
-        { kind: 'createEntity', label: 'Pocket Person', typeKeys: ['core.person'] },
-        { kind: 'createEntity', label: 'Pocket Skill', typeKeys: ['core.skill'] },
-      ],
-    },
-  })
-  const body = (await created.json()) as { affectedObjects: Array<{ id: string; label: string }> }
-  const person = body.affectedObjects.find((object) => object.label === 'Pocket Person')!
-  const skill = body.affectedObjects.find((object) => object.label === 'Pocket Skill')!
-  await page.request.post('/api/commands', {
-    headers: await headers(page),
-    data: {
-      idempotencyKey: 'e2e-phone-graph-relation',
-      commands: [
-        {
-          kind: 'recordRelation',
-          typeKey: 'core.expertise',
-          roles: { person: { entityId: person.id }, skill: { entityId: skill.id } },
-          basis: 'stated',
-          status: 'accepted',
-        },
-      ],
-    },
-  })
-
-  await page.goto(`/explore?view=graph&focus=${person.id}`)
-  const graph = page.getByRole('application', { name: /Graph of connections/ })
-  await graph.getByRole('button', { name: /Pocket Skill/ }).click()
-  const heading = page.getByRole('heading', { name: 'Pocket Skill' }).locator('visible=true')
-  await expect(heading).toBeInViewport()
-  await page.getByRole('button', { name: 'Close' }).locator('visible=true').click()
-  await expect(heading).toHaveCount(0)
-})
-
 test('keeps a failed session check separate from sign-out and recovers', async ({ page }) => {
   test.setTimeout(30_000)
   await ensureSignedIn(page)
@@ -845,21 +737,6 @@ test('has no serious accessibility violations on the main surfaces', async ({ pa
     )
     expect(serious, `${path}: ${JSON.stringify(serious, null, 2)}`).toEqual([])
   }
-})
-
-test('keeps focus inside the finder and restores it on close', async ({ page }) => {
-  await ensureSignedIn(page)
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/explore')
-  const trigger = page.getByRole('button', { name: 'Search or ask' })
-  await trigger.focus()
-  await trigger.click()
-  const dialog = page.getByRole('dialog', { name: 'Search or ask' })
-  await expect(dialog).toBeVisible()
-  await expect(page.getByPlaceholder(/Search, ask a question/)).toBeFocused()
-  await page.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
-  await expect(trigger).toBeFocused()
 })
 
 test('signs out and protects the workspace', async ({ page }) => {

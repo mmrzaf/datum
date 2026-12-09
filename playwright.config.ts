@@ -14,9 +14,21 @@ export default defineConfig({
     baseURL: `http://localhost:${webPort}`,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
-    viewport: { width: 1440, height: 1000 },
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'] },
+      testIgnore: /phone\.spec\.ts/,
+    },
+    {
+      // A touch screen at phone size; runs after the desktop workflow has set up the owner.
+      name: 'phone',
+      use: { ...devices['Pixel 7'] },
+      testMatch: /phone\.spec\.ts/,
+      dependencies: ['chromium'],
+    },
+  ],
   webServer: [
     {
       command: 'pnpm exec tsx scripts/e2e-api.ts',
