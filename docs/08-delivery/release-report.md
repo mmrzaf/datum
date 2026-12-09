@@ -63,7 +63,8 @@ Clusters is now Groups, and tasks join "Tasks and other things" so events have t
   yet".
 - Ask's answers read the `[[id|Name]]` and `[[Name]]` markers models write besides `[[id]]`, and
   Ask sees up to eighty of an item's connections, and is told when there are more.
-- A connection's own page lists who takes part in it; since 1.0 that list was empty.
+- A connection's own page lists who takes part in it; since 1.0 that list was empty. It no longer
+  shows its internal definition revision or an empty details section.
 - Ask can look at a neighbourhood as it was, not only as it is today, so "where did I work before"
   finds jobs that have ended.
 - The interface says connections, facts and kinds throughout, never relations, claims or entity
@@ -113,7 +114,7 @@ the right standing but one.
 | Check (1.4.0 working tree)    | Result                                                           |
 | ----------------------------- | ---------------------------------------------------------------- |
 | `pnpm typecheck`, `pnpm lint` | Passed.                                                          |
-| `pnpm test`                   | **288 passed** in 44 files.                                      |
+| `pnpm test`                   | **291 passed** in 44 files.                                      |
 | `pnpm build`                  | Web, server and CLI passed.                                      |
 | `pnpm test:e2e`               | **30 passed**: 27 on desktop Chrome, 3 on a touch phone profile. |
 | Upgrade from 1.3.6            | Same entities, facts and connections; audit found nothing.       |
