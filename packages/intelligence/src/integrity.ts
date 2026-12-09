@@ -21,7 +21,9 @@ import { findPossibleDuplicates } from './resolve/duplicates'
  *   surviving identity. Reported only.
  * - `names:*` Identities that could be one, as the Inbox offers them. Reported only.
  * - `attributed:*` An accepted claim someone else made. The default view shows what the owner
- *   holds, so it now reads as theirs until the owner agrees with it. Reported only.
+ *   holds, so it now reads as theirs until the owner agrees with it. Before 1.4 a later note of
+ *   the owner's saying the same was folded into the other person's claim; such a claim is marked,
+ *   because the owner said it too. Reported only.
  */
 export type IntegrityKind = 'stints' | 'alias' | 'link' | 'merge' | 'names' | 'attributed'
 
@@ -620,8 +622,15 @@ async function attributedClaims(context: ServiceContext): Promise<IntegrityItem[
     asserter: string | null
     claim: string | null
     excerpt: string | null
+    owner_too: boolean
   }>`
-    SELECT a.id AS assertion_id, who.label AS asserter, what.label AS claim, ev.excerpt
+    SELECT a.id AS assertion_id, who.label AS asserter, what.label AS claim, ev.excerpt,
+           -- Only the owner's own statement could make a merged claim stated and accepted.
+           (ar.basis IN ('stated', 'observed') AND EXISTS (
+             SELECT 1 FROM change_items ci
+              WHERE ci.object_id = a.id AND ci.kind = 'assertion-revision'
+                AND ci.payload->>'note' = 'Merged a stronger statement into the existing relation'
+           )) AS owner_too
       FROM assertions a
       JOIN assertion_revisions ar
         ON ar.assertion_id = a.id AND ar.revision = a.current_revision
@@ -643,7 +652,7 @@ async function attributedClaims(context: ServiceContext): Promise<IntegrityItem[
     repairable: false,
     summary: `${row.asserter ?? 'Someone'} says (${row.claim ?? 'a claim'}): ${
       row.excerpt ? `“${row.excerpt.slice(0, 160)}”` : 'no quote'
-    }`,
-    details: { assertionId: row.assertion_id },
+    }${row.owner_too ? '; a later note of yours says it too, so agree with it to keep it in your view' : ''}`,
+    details: { assertionId: row.assertion_id, ...(row.owner_too ? { ownerToo: true } : {}) },
   }))
 }

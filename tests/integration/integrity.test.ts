@@ -321,4 +321,47 @@ describe('integrity audit and repair', () => {
     ])
     expect(attributed[0]?.repairable).toBe(false)
   })
+
+  it("marks someone else's claim that absorbed the owner's own later statement", async () => {
+    const teller = await entity('Ines Garro', 'core.person')
+    const member = await entity('Paul Venn', 'core.person')
+    const club = await entity('Rowing club Hollandia', 'core.organization')
+    await runCommands(world.context, {
+      idempotencyKey: `integrity-folded-${crypto.randomUUID()}`,
+      commands: [
+        {
+          kind: 'recordRelation',
+          typeKey: 'core.membership',
+          roles: { member: { entityId: member }, organization: { entityId: club } },
+          basis: 'reported',
+          status: 'unverified',
+          assertedById: teller,
+        },
+      ],
+    })
+    const held = await handle.db
+      .selectFrom('assertion_revisions')
+      .select(['assertion_id'])
+      .where('asserted_by_id', '=', teller)
+      .executeTakeFirstOrThrow()
+    // What 1.3.6 did when the owner later stated the same connection: it revised her claim.
+    await runCommands(world.context, {
+      idempotencyKey: `integrity-folded-${crypto.randomUUID()}`,
+      commands: [
+        {
+          kind: 'reviseAssertion',
+          assertionId: held.assertion_id,
+          expectedRevision: 1,
+          basis: 'stated',
+          status: 'accepted',
+          note: 'Merged a stronger statement into the existing relation',
+        },
+      ],
+    })
+    const [item] = (await auditIntegrity(world.context)).items.filter(
+      (entry) => entry.kind === 'attributed',
+    )
+    expect(item?.details).toEqual({ assertionId: held.assertion_id, ownerToo: true })
+    expect(item?.summary).toContain('a later note of yours says it too')
+  })
 })
