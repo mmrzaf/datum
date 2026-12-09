@@ -791,6 +791,92 @@ describe('AI interpretation pipeline', () => {
     expect((await validity())?.valid_to?.value).toBe('2025-09')
   })
 
+  it("keeps someone's word on a connection beside what another person said of it", async () => {
+    const approved = async (revision: string) => {
+      const proposal = await handle.db
+        .selectFrom('proposals')
+        .select(['id', 'status'])
+        .where('source_revision_id', '=', revision)
+        .executeTakeFirstOrThrow()
+      if (proposal.status !== 'approved') await approveProposal(world.context, proposal.id)
+    }
+    const first = await interpret(
+      'Joss says Priya is leaving Calder Freight in the summer.',
+      extraction({
+        entities: [
+          { tempId: 'j', label: 'Joss', types: ['core.person'], confidence: 0.95 },
+          { tempId: 'p', label: 'Priya', types: ['core.person'], confidence: 0.95 },
+          { tempId: 'c', label: 'Calder Freight', types: ['core.organization'], confidence: 0.95 },
+        ],
+        relations: [
+          {
+            type: 'core.employment',
+            roles: { employee: { kind: 'temp', id: 'p' }, employer: { kind: 'temp', id: 'c' } },
+            properties: [],
+            basis: 'reported',
+            modality: 'possible',
+            polarity: 'positive',
+            assertedBy: { kind: 'temp', id: 'j' },
+            confidence: 0.8,
+            evidence: [{ quote: 'Priya is leaving Calder Freight', relation: 'supports' }],
+          },
+        ],
+        claims: [],
+      }),
+    )
+    await approved(first.revision)
+    const people = await sql<{ label: string; id: string }>`
+      SELECT label, entity_id AS id FROM identity_aliases WHERE label IN ('Joss', 'Priya')
+    `.execute(handle.db)
+    const id = (label: string) => people.rows.find((row) => row.label === label)?.id as string
+    const employment = async () =>
+      (
+        await sql<{
+          id: string
+          asserted_by_id: string | null
+          valid_to: { value: string } | null
+        }>`
+          SELECT r.id, ar.asserted_by_id, ar.valid_to
+            FROM relations r
+            JOIN definitions d ON d.id = r.definition_id AND d.key = 'core.employment'
+            JOIN relation_revisions rr ON rr.relation_id = r.id AND rr.revision = r.current_revision
+            JOIN propositions p ON p.relation_revision_id = rr.id AND p.kind = 'relation'
+            JOIN assertions a ON a.current_proposition_id = p.id
+            JOIN assertion_revisions ar ON ar.assertion_id = a.id AND ar.revision = a.current_revision
+           ORDER BY r.created_at
+        `.execute(handle.db)
+      ).rows
+    const [rumour] = await employment()
+
+    const later = await interpret(
+      "Priya told me she's staying at Calder Freight until 2027.",
+      extraction({
+        entities: [],
+        relations: [],
+        claims: [],
+        updates: [
+          {
+            relation: rumour?.id as string,
+            change: 'corrected',
+            to: { kind: 'date', value: '2027', precision: 'year' },
+            basis: 'reported',
+            assertedBy: { kind: 'existing', id: id('Priya') },
+            confidence: 0.85,
+            evidence: [
+              { quote: "she's staying at Calder Freight until 2027", relation: 'supports' },
+            ],
+          },
+        ],
+      }),
+    )
+    await approved(later.revision)
+
+    const [joss, priya] = await employment()
+    expect(joss).toMatchObject({ id: rumour?.id, asserted_by_id: id('Joss'), valid_to: null })
+    expect(priya?.asserted_by_id).toBe(id('Priya'))
+    expect(priya?.valid_to?.value).toBe('2027')
+  })
+
   it('does not leave a decision behind when only a model warning remains', async () => {
     const revisionId = await sourceRevision()
     const result = await interpretSource(world.context, {

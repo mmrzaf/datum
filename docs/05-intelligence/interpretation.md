@@ -293,7 +293,10 @@ modifications. Implemented integration policy:
   evidence is applied automatically: the end is the date the note gives, or the month the note was
   written, marked approximate, and an end already recorded is never moved. A `corrected` update
   (a recorded date was wrong) always waits for review, as does any reported end. Only dates
-  change, as a new revision with the note added as evidence (ADR-050).
+  change, as a new revision with the note added as evidence (ADR-050). An update only revises a
+  connection held by the same person: when someone else gives its dates (Sam reported it, the
+  person herself says otherwise), their word becomes a connection of its own beside the first,
+  attributed to them. A repeated connection likewise merges only with one the same person holds.
 - When a capture mixes safe and reviewable material, the safe subset is committed and only the
   remainder stays pending. The proposal records the auto-applied counts and contains only what is
   left to decide.

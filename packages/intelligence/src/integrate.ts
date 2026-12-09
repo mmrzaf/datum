@@ -3,6 +3,7 @@ import {
   ChangeRecorder,
   createEntity,
   createRelation,
+  currentRelationParticipants,
   type Executor,
   findChangeset,
   finishChangeset,
@@ -23,6 +24,7 @@ import type {
   ExtractionRef,
   ExtractionResult,
   Validity,
+  Value,
 } from '@datum/contracts'
 import { todayIsoDate } from '@datum/contracts'
 import type { CatalogSnapshot } from '@datum/database'
@@ -137,11 +139,16 @@ async function existingEntity(context: ServiceContext, id: string): Promise<bool
  * A repeated capture often states the same relation again. Return the existing relation when
  * every role is bound to the same object and neither side carries a temporal distinction.
  */
+/**
+ * The same connection, held by the same person, with no period on either side. Someone else's
+ * word on it is never a duplicate: it stays theirs, as its own connection.
+ */
 async function findDuplicateRelation(
   context: ServiceContext,
   typeKey: string,
   objectRoles: Record<string, string>,
   validity: Validity | undefined,
+  assertedBy: string,
 ): Promise<string | null> {
   const roles = Object.entries(objectRoles)
   if (!roles.length) return null
@@ -159,6 +166,7 @@ async function findDuplicateRelation(
        AND ar.validity_kind = 'unknown'
        AND ar.status <> 'retracted'
        AND ar.polarity = 'positive'
+       AND COALESCE(ar.asserted_by_id, ${context.ownerEntityId}) = ${assertedBy}
        AND (SELECT count(*) FROM relation_participants rp WHERE rp.relation_revision_id = rr.id) = ${roles.length}
        AND NOT EXISTS (
          SELECT 1
@@ -196,6 +204,9 @@ async function relationExistence(
   basis: string
   from: DateValue | null
   to: DateValue | null
+  typeKey: string
+  /** Whose word it is; the owner's when no one else is named. */
+  assertedBy: string
 } | null> {
   const row = await sql<{
     assertion_id: string
@@ -204,10 +215,14 @@ async function relationExistence(
     basis: string
     valid_from: DateValue | null
     valid_to: DateValue | null
+    type_key: string
+    asserted_by: string
   }>`
     SELECT a.id AS assertion_id, a.current_revision AS revision, ar.status, ar.basis,
-           ar.valid_from, ar.valid_to
+           ar.valid_from, ar.valid_to, d.key AS type_key,
+           COALESCE(ar.asserted_by_id, ${context.ownerEntityId}) AS asserted_by
       FROM relations r
+      JOIN definitions d ON d.id = r.definition_id
       JOIN relation_revisions rr ON rr.relation_id = r.id AND rr.revision = r.current_revision
       JOIN propositions p ON p.relation_revision_id = rr.id AND p.kind = 'relation'
       JOIN assertions a ON a.current_proposition_id = p.id
@@ -224,6 +239,8 @@ async function relationExistence(
         basis: found.basis,
         from: found.valid_from,
         to: found.valid_to,
+        typeKey: found.type_key,
+        assertedBy: found.asserted_by,
       }
     : null
 }
@@ -530,6 +547,7 @@ export async function integrateExtraction(
           relation.type,
           objectRoles,
           relation.validity,
+          assertedBy ?? context.ownerEntityId,
         )
         if (duplicate) {
           const existing = await relationExistence(txContext, duplicate)
@@ -641,6 +659,35 @@ export async function integrateExtraction(
           'UNKNOWN_CONNECTION',
           `Skipped a change to connection ${update.relation}, which no longer exists`,
         )
+        continue
+      }
+      const updater =
+        resolveRef(update.assertedBy, temp, context.ownerEntityId) ?? context.ownerEntityId
+      if (updater !== current.assertedBy) {
+        // Someone else's word on a connection is theirs, not a revision of whoever said it first:
+        // Ines saying she stays does not change what Sam said; it stands beside it.
+        const { participants } = await currentRelationParticipants(tx, update.relation)
+        const roles: Record<string, { entityId: string } | { value: Value }> = {}
+        for (const participant of participants) {
+          if (participant.objectId) roles[participant.roleKey] = { entityId: participant.objectId }
+          else if (participant.value) roles[participant.roleKey] = { value: participant.value }
+        }
+        await createRelation(tx, txContext, catalog, recorder, {
+          typeKey: current.typeKey,
+          roles,
+          properties: [],
+          qualifiers: {
+            basis: update.basis,
+            status: statusFor(update.basis, updater, context.ownerEntityId),
+            modality: 'actual',
+            polarity: 'positive',
+            validity: changedValidity(update, current, writtenMonth),
+            ...(updater !== context.ownerEntityId ? { assertedById: updater } : {}),
+            evidence: evidenceFor(update, options.sourceRevisionId, sourceText),
+          },
+          changesetId: started.changesetId,
+          defaultSourceRevisionId: options.sourceRevisionId,
+        })
         continue
       }
       await reviseAssertion(tx, catalog, recorder, {

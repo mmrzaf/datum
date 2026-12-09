@@ -92,6 +92,7 @@ export function existingReferenceIds(extraction: ExtractionResult): Set<string> 
     add(claim.context)
     addValue(claim.value)
   }
+  for (const update of extraction.updates) add(update.assertedBy)
   return ids
 }
 
