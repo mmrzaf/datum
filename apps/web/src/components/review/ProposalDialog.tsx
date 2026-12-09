@@ -107,7 +107,7 @@ export function ProposalDialog({
       return 'This was assumed rather than stated. Accepting it records a guess, not a fact.'
     }
     if (/^The ([\w.]+) claim is reported/i.test(reason)) {
-      return `${propertyLabel(reason.match(/^The ([\w.]+) claim/)?.[1] ?? 'The claim')} is reported or non-actual; accepting it will record it as unverified.`
+      return `${propertyLabel(reason.match(/^The ([\w.]+) claim/)?.[1] ?? 'This fact')} is reported or not yet real; accepting it records it as unverified.`
     }
     const entity = reason.match(/^Low confidence for entity (.+)$/i)?.[1]
     if (entity) return `The interpretation is not sure about “${entity}”.`
@@ -115,7 +115,7 @@ export function ProposalDialog({
     if (relation)
       return `The interpretation is not sure about the ${propertyLabel(relation)} connection.`
     if (/^Low confidence for ([\w.]+)/i.test(reason)) {
-      return `The interpretation is not confident about ${propertyLabel(reason.match(/^Low confidence for ([\w.]+)/)?.[1] ?? 'this claim')}.`
+      return `The interpretation is not confident about ${propertyLabel(reason.match(/^Low confidence for ([\w.]+)/)?.[1] ?? 'this fact')}.`
     }
     if (/validation diagnostics/i.test(reason)) {
       return 'One detail needs a second look before this is accepted.'
@@ -335,7 +335,7 @@ export function ProposalDialog({
               ) : null}
               {data.preview.relations.length ? (
                 <section>
-                  <div className="section-title mb-2">Relations</div>
+                  <div className="section-title mb-2">Connections</div>
                   <div className="space-y-1">
                     {data.preview.relations.map((relation) => (
                       <div
@@ -353,7 +353,7 @@ export function ProposalDialog({
               ) : null}
               {data.preview.claims.length ? (
                 <section>
-                  <div className="section-title mb-2">Claims</div>
+                  <div className="section-title mb-2">Facts</div>
                   <div className="max-h-48 space-y-1 overflow-y-auto">
                     {data.preview.claims.map((claim, index) => {
                       const sourceClaim = extraction.claims[index]

@@ -127,7 +127,7 @@ export function AssertionActions({
         kind: 'retractAssertion',
         assertionId: assertion.id,
         expectedRevision: assertion.revision,
-        reason: 'Retracted by the owner from the claim page',
+        reason: 'Retracted by the owner from the fact page',
       })
       toast.success('Fact removed')
       onDone()
@@ -164,7 +164,7 @@ export function AssertionActions({
       <Dialog open={reviseOpen} onOpenChange={setReviseOpen}>
         <DialogTrigger asChild>
           <Button variant="secondary" size="sm">
-            Revise claim
+            Revise fact
           </Button>
         </DialogTrigger>
         <DialogContent title="Edit this fact" description="Earlier versions are kept in history.">

@@ -217,14 +217,14 @@ export function ProposalEditor({
 
       <section>
         <div className="flex items-center justify-between gap-2">
-          <div className="section-title mb-2">Relations</div>
+          <div className="section-title mb-2">Connections</div>
           <Button
             variant="secondary"
             size="sm"
             onClick={addRelation}
             disabled={!relationTypes.length}
           >
-            Add relation
+            Add connection
           </Button>
         </div>
         {!draft.relations.length ? (
@@ -260,7 +260,7 @@ export function ProposalEditor({
                   variant="ghost"
                   size="sm"
                   className="text-danger"
-                  aria-label={`Remove relation ${relation.type}`}
+                  aria-label={`Remove connection ${relation.type}`}
                   onClick={() =>
                     setDraft({
                       ...draft,
@@ -317,7 +317,7 @@ export function ProposalEditor({
 
       {draft.claims.length ? (
         <section>
-          <div className="section-title mb-2">Claims</div>
+          <div className="section-title mb-2">Facts</div>
           <div className="space-y-2">
             {draft.claims.map((claim, index) => (
               <div key={claimKeys[index]} className="space-y-2 rounded border border-line p-2.5">
@@ -351,7 +351,7 @@ export function ProposalEditor({
                     variant="ghost"
                     size="sm"
                     className="text-danger"
-                    aria-label="Remove claim"
+                    aria-label="Remove fact"
                     onClick={() =>
                       setDraft({
                         ...draft,

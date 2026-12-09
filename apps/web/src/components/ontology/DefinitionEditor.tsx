@@ -262,9 +262,9 @@ export function DefinitionEditor({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="entity_type">Entity type</SelectItem>
-                    <SelectItem value="relation_type">Relation type</SelectItem>
-                    <SelectItem value="property">Property</SelectItem>
+                    <SelectItem value="entity_type">Kind of thing</SelectItem>
+                    <SelectItem value="relation_type">Kind of connection</SelectItem>
+                    <SelectItem value="property">Detail</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

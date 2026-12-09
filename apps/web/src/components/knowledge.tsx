@@ -331,7 +331,7 @@ export function EvidenceList({
 
 export function AssertionList({
   assertions,
-  empty = 'No claims recorded.',
+  empty = 'No facts recorded.',
 }: {
   assertions: AssertionSummaryView[]
   empty?: string

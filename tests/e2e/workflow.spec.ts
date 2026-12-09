@@ -763,7 +763,7 @@ test('corrects a fact’s value and dates from its page, keeping the earlier ver
   ).affectedObjects.find((object) => object.kind === 'assertion')!.id
 
   await page.goto(`/objects/${fact}`)
-  await page.getByRole('button', { name: 'Revise claim' }).click()
+  await page.getByRole('button', { name: 'Revise fact' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Value').fill('Teaches cello')
   await dialog.getByLabel('From').fill('2019-09')

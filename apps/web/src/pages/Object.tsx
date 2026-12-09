@@ -477,8 +477,8 @@ export function ObjectPage(): React.ReactElement {
                       <AssertionList assertions={[data.relation.existence]} />
                     ) : (
                       <p className="text-sm text-muted">
-                        No accepted relation-existence claim is visible; the relation structure is
-                        recorded but its existence is not asserted in this view.
+                        Nothing in this view says this connection exists; its parts are recorded,
+                        but no accepted fact asserts it.
                       </p>
                     )}
                   </div>
@@ -489,7 +489,7 @@ export function ObjectPage(): React.ReactElement {
                   <SectionHeading title="Facts from this note" />
                   <PropertyList
                     claims={data.properties}
-                    empty="No property claims are directly attached to the source object. Extracted claims link through evidence."
+                    empty="No facts are about this note itself. Facts read from it link back to it as their evidence."
                     onWhy={setWhyId}
                   />
                 </section>
