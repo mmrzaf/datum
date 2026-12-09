@@ -29,6 +29,19 @@ and a PostgreSQL-backed durable job queue. No cloud service is required.
   entity roster can be supplied with the narrative so identities are created before reading. A long
   ordinary capture is routed into the same reader automatically. Use Settings → Data → Foundation
   narrative, or the CLI with `--roster`.
+- **Read each note against what is already known.** Candidates for who or what a note means come
+  from whole-word name matches weighted by rarity and from meaning, and reach the model as short
+  profiles of their facts and connections. A note that says a job or a home has ended closes that
+  connection, dated by the note; a correction to a recorded date waits for you. Identities that
+  may be one are offered in the Inbox with their reasons, never merged on their own, and a merge
+  appends history instead of rewriting it.
+- **Notice what no single note says.** After each capture Datum works out connections across notes
+  (two people at one place at the same time, people who keep turning up together) and keeps them
+  apart from what you know, each with the claims it rests on. You confirm, reject or postpone
+  them; nothing worked out is ever a premise for more. Reflect, in the Inbox, runs the same pass
+  over everything.
+- **Your view, others attributed.** By default you see what you hold. What someone else told you
+  stays theirs ("Sam says…") until you agree with it.
 - **Model meaning, not just text.** Create entities and role-based relations directly, or let a model
   propose them. A runtime ontology of entity types, relation types and properties
   with stable keys and immutable revisions. Relations have named roles, so n-ary facts are real
@@ -39,8 +52,9 @@ and a PostgreSQL-backed durable job queue. No cloud service is required.
 - **Query exactly.** A versioned semantic query AST compiles to parameterized SQL with filters,
   projections, aggregation, cursors, valid-time and recorded-knowledge snapshots. Each row carries
   the assertions that produced it, and evidence is limited to those assertions.
-- **Explore the record.** Full-text and trigram search, optional semantic embeddings, role-aware graph
-  traversal, occurrence/validity/recorded/target timelines, saved views, finance and commitment
+- **Explore the record.** Full-text and trigram search, optional semantic embeddings, a graph drawn
+  people first (people are named discs, grouped by the settings they share, with how each stands to
+  you), role-aware traversal, occurrence/validity/recorded/target timelines, saved views, finance and commitment
   summaries.
 - **Start with the day.** A deterministic Brief reads due work, waiting decisions, recent captures
   and quiet items worth reopening. It can also be subscribed to as a read-only ICS calendar feed.
@@ -65,8 +79,8 @@ One application with no sidebar:
   graph and timeline.
 - **Any item** opens in a side sheet (`?o=<id>`) over the current page, with its facts, connections,
   sources and history. The full page (`/objects/:id`) adds editing, merge, split and delete.
-- **Inbox** (`/inbox`) holds only decisions: findings, conflicts, unidentified things, suggested
-  types and questions.
+- **Inbox** (`/inbox`) holds only decisions: findings, conflicts, unidentified things, identities
+  that may be one, possible connections, suggested types and questions.
 - Long texts are read in resumable sections (`/imports/:id`); saving one needs no special step.
 - **Saved views**, **Types** and **System status** live in the account menu; **Settings** holds
   owner defaults, model, writing, tokens, export/import and diagnostics.
