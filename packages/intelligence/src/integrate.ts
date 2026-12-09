@@ -679,9 +679,12 @@ export async function integrateExtraction(
           qualifiers: {
             basis: update.basis,
             status: statusFor(update.basis, updater, context.ownerEntityId),
+            // An update dates a connection that held; whether the first person was sure of it is
+            // theirs too.
             modality: 'actual',
             polarity: 'positive',
-            validity: changedValidity(update, current, writtenMonth),
+            // Only the dates this person gives: the first claim's other dates are not theirs.
+            validity: changedValidity(update, { from: null, to: null }, writtenMonth),
             ...(updater !== context.ownerEntityId ? { assertedById: updater } : {}),
             evidence: evidenceFor(update, options.sourceRevisionId, sourceText),
           },

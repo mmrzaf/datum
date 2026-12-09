@@ -816,6 +816,11 @@ describe('AI interpretation pipeline', () => {
             basis: 'reported',
             modality: 'possible',
             polarity: 'positive',
+            validity: {
+              kind: 'interval',
+              from: { kind: 'date', value: '2019', precision: 'year' },
+              to: { kind: 'date', value: '2025-07', precision: 'month' },
+            },
             assertedBy: { kind: 'temp', id: 'j' },
             confidence: 0.8,
             evidence: [{ quote: 'Priya is leaving Calder Freight', relation: 'supports' }],
@@ -834,9 +839,11 @@ describe('AI interpretation pipeline', () => {
         await sql<{
           id: string
           asserted_by_id: string | null
+          modality: string
+          valid_from: { value: string } | null
           valid_to: { value: string } | null
         }>`
-          SELECT r.id, ar.asserted_by_id, ar.valid_to
+          SELECT r.id, ar.asserted_by_id, ar.modality, ar.valid_from, ar.valid_to
             FROM relations r
             JOIN definitions d ON d.id = r.definition_id AND d.key = 'core.employment'
             JOIN relation_revisions rr ON rr.relation_id = r.id AND rr.revision = r.current_revision
@@ -872,9 +879,20 @@ describe('AI interpretation pipeline', () => {
     await approved(later.revision)
 
     const [joss, priya] = await employment()
-    expect(joss).toMatchObject({ id: rumour?.id, asserted_by_id: id('Joss'), valid_to: null })
-    expect(priya?.asserted_by_id).toBe(id('Priya'))
-    expect(priya?.valid_to?.value).toBe('2027')
+    expect(joss).toMatchObject({
+      id: rumour?.id,
+      asserted_by_id: id('Joss'),
+      modality: 'possible',
+      valid_from: { value: '2019' },
+      valid_to: { value: '2025-07' },
+    })
+    // Her own word carries only the date she gave, none of Joss's.
+    expect(priya).toMatchObject({
+      asserted_by_id: id('Priya'),
+      modality: 'actual',
+      valid_from: null,
+      valid_to: { value: '2027' },
+    })
   })
 
   it('does not leave a decision behind when only a model warning remains', async () => {
