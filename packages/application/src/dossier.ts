@@ -53,10 +53,12 @@ export async function objectDossier(
   const sourceRows = await sql<{
     id: string
     title: string
-    created_at: Date
+    written_at: Date
     content_text: string | null
   }>`
-    SELECT s.id, s.title, s.created_at, sr.content_text
+    SELECT s.id, s.title,
+           COALESCE((sr.metadata->>'recordedAt')::timestamptz, s.created_at) AS written_at,
+           sr.content_text
       FROM sources s
       JOIN source_revisions sr ON sr.source_id = s.id AND sr.revision = s.current_revision
      WHERE s.context_object_ids @> ARRAY[${objectId}::uuid]
@@ -70,14 +72,14 @@ export async function objectDossier(
            WHERE e.source_revision_id = sr.id
              AND (p.subject_id = ${objectId} OR rp.object_id = ${objectId})
         )
-     ORDER BY s.created_at DESC
+     ORDER BY written_at DESC
      LIMIT 8
   `.execute(context.db)
 
   const recentSources: DossierSource[] = sourceRows.rows.map((source) => ({
     id: source.id,
     title: source.title,
-    createdAt: source.created_at.toISOString(),
+    createdAt: new Date(source.written_at).toISOString(),
     excerpt: excerpt(source.content_text),
   }))
 

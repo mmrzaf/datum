@@ -1,4 +1,4 @@
-import { captureSource, runCommands } from '@datum/application'
+import { captureSource, getObjectDetail, objectDossier, runCommands } from '@datum/application'
 import type { DatabaseHandle } from '@datum/database'
 import { traverseGraph } from '@datum/query'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -126,5 +126,18 @@ describe('people in the graph', () => {
 
     const everyone = await graphOf(otto, 'everyone')
     expect(everyone.nodes.find((entry) => entry.id === otto)?.mentions).toBe(2)
+
+    // The page dates someone by the notes about them, written months before they were stored.
+    const detail = await getObjectDetail(world.context, otto)
+    expect(detail?.entity?.noted).toEqual({
+      notes: 2,
+      first: '2025-03-01T09:00:00.000Z',
+      last: '2025-09-02T08:00:00.000Z',
+    })
+    const dossier = await objectDossier(world.context, otto)
+    expect(dossier?.recentSources.map((source) => source.createdAt)).toEqual([
+      '2025-09-02T08:00:00.000Z',
+      '2025-03-01T09:00:00.000Z',
+    ])
   })
 })

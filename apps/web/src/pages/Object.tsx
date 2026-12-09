@@ -165,8 +165,10 @@ export function ObjectPage(): React.ReactElement {
               </div>
               <h1 className="mt-2 break-words text-3xl leading-tight text-ink">{object.label}</h1>
               <p className="mt-1 text-xs text-faint">
-                {object.kind === 'entity' ? '' : `${kindLabel(object.kind)} · `}Added{' '}
-                {formatDate(object.createdAt)}
+                {object.kind === 'entity' ? '' : `${kindLabel(object.kind)} · `}
+                {data.entity?.noted
+                  ? notedLine(data.entity.noted)
+                  : `Added ${formatDate(object.createdAt)}`}
               </p>
             </div>
           </div>
@@ -402,10 +404,12 @@ export function ObjectPage(): React.ReactElement {
                       </p>
                     </section>
                   ) : null}
-                  <section>
-                    <SectionHeading title="Facts" />
-                    <PropertyList claims={visibleProperties} onWhy={setWhyId} />
-                  </section>
+                  {visibleProperties.length || !data.relations.length ? (
+                    <section>
+                      <SectionHeading title="Facts" />
+                      <PropertyList claims={visibleProperties} onWhy={setWhyId} />
+                    </section>
+                  ) : null}
                   {data.relations.length ? (
                     <section>
                       <SectionHeading title="Connections" />
@@ -633,4 +637,16 @@ export function ObjectPage(): React.ReactElement {
       <ProvenanceDialog assertionId={whyId} onClose={() => setWhyId(null)} />
     </div>
   )
+}
+
+/** When the notes about something were written: "In 3 notes, from March 2025 to June 2026". */
+function notedLine(noted: { notes: number; first: string; last: string }): string {
+  const month = (iso: string) =>
+    new Date(iso).toLocaleDateString('en', { month: 'long', year: 'numeric' })
+  const first = month(noted.first)
+  const last = month(noted.last)
+  if (noted.notes === 1) return `In one note, from ${formatDate(noted.first)}`
+  return first === last
+    ? `In ${noted.notes} notes, from ${first}`
+    : `In ${noted.notes} notes, from ${first} to ${last}`
 }

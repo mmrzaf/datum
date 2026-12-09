@@ -146,6 +146,8 @@ export interface EntityDetailView {
   description?: string
   mergedInto?: { id: string; label: string }
   counts: { assertions: number; relations: number; sources: number }
+  /** The notes that say anything about it, by when each was written, not when it was stored. */
+  noted?: { notes: number; first: string; last: string }
 }
 
 export interface RelationDetailView {

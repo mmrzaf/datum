@@ -101,6 +101,26 @@ export async function getObjectDetail(
        LIMIT 1
     `.execute(context.db)
     const merged = merge.rows[0]
+    // A note imported or captured late keeps the time it was written, so that is what dates it.
+    const noted = await sql<{ notes: number; first_at: Date | null; last_at: Date | null }>`
+      WITH touched AS (
+        SELECT ar.id FROM assertion_revisions ar
+          JOIN propositions p ON p.id = ar.proposition_id
+         WHERE p.subject_id = ${objectId}
+        UNION
+        SELECT ar.id FROM assertion_revisions ar
+          JOIN propositions p ON p.id = ar.proposition_id
+          JOIN relation_participants rp ON rp.relation_revision_id = p.relation_revision_id
+         WHERE p.kind = 'relation' AND rp.object_id = ${objectId}
+      )
+      SELECT count(DISTINCT sr.source_id)::int AS notes,
+             min(COALESCE((sr.metadata->>'recordedAt')::timestamptz, sr.created_at)) AS first_at,
+             max(COALESCE((sr.metadata->>'recordedAt')::timestamptz, sr.created_at)) AS last_at
+        FROM touched t
+        JOIN evidence e ON e.assertion_revision_id = t.id
+        JOIN source_revisions sr ON sr.id = e.source_revision_id
+    `.execute(context.db)
+    const seen = noted.rows[0]
     entity = {
       typeKeys: summary.typeKeys,
       typeLabels: summary.typeLabels,
@@ -126,6 +146,15 @@ export async function getObjectDetail(
         relations: relations.length,
         sources: new Set(evidence.map((item) => item.sourceId)).size,
       },
+      ...(seen?.notes && seen.first_at && seen.last_at
+        ? {
+            noted: {
+              notes: Number(seen.notes),
+              first: iso(seen.first_at),
+              last: iso(seen.last_at),
+            },
+          }
+        : {}),
     }
   }
 

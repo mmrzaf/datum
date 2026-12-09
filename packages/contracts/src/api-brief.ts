@@ -69,6 +69,7 @@ export type BriefQuery = z.infer<typeof briefQuerySchema>
 export interface DossierSource {
   id: string
   title: string
+  /** When the note was written, which for an imported note is earlier than when it was stored. */
   createdAt: string
   excerpt: string
 }
