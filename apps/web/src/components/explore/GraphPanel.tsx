@@ -2,7 +2,9 @@ import type { ConnectionHolding } from '@datum/contracts'
 import { Link } from '@tanstack/react-router'
 import { Search, X } from 'lucide-react'
 import * as React from 'react'
+import { useObject } from '../../lib/hooks'
 import { ObjectLink } from '../../lib/shell'
+import { ProvenanceDialog } from '../ProvenanceDialog'
 import { Button } from '../ui'
 import { PossibleConnectionCard } from '../understanding/PossibleConnectionCard'
 import {
@@ -498,12 +500,7 @@ export function GraphSelection({
             Open details
           </ObjectLink>
         ) : selectedRelation ? (
-          <ObjectLink
-            id={selectedRelation.node.id}
-            className="text-sm font-medium text-accent hover:underline"
-          >
-            Where this comes from
-          </ObjectLink>
+          <WhyConnected relationId={selectedRelation.node.id} />
         ) : null}
         {selectedNode && !selectedNode.hub ? (
           <div className="flex flex-wrap gap-2">
@@ -543,6 +540,30 @@ export function GraphSelection({
         onSelect={onSelect}
         hover={onHover}
       />
+    </>
+  )
+}
+
+/** A connection's evidence opens over the graph, so reading why keeps your place in it. */
+function WhyConnected({ relationId }: { relationId: string }): React.ReactElement {
+  const detail = useObject(relationId)
+  const [open, setOpen] = React.useState<string | null>(null)
+  const existence = detail.data?.relation?.existence?.id
+  return (
+    <>
+      {existence ? (
+        <button
+          type="button"
+          onClick={() => setOpen(existence)}
+          className="text-sm font-medium text-accent hover:underline"
+        >
+          Why we know this
+        </button>
+      ) : null}
+      <ObjectLink id={relationId} className="text-sm text-muted hover:text-ink hover:underline">
+        Open the connection
+      </ObjectLink>
+      <ProvenanceDialog assertionId={open} onClose={() => setOpen(null)} />
     </>
   )
 }
