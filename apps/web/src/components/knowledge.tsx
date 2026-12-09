@@ -522,9 +522,15 @@ export function Markdown({
   children: string
   hideCitations?: boolean
 }): React.ReactElement {
+  // `[[id|Name]]` can appear while an answer streams; the finished answer is tidied by the server.
   const transformed = children.replace(
-    /\[\[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]\]/gi,
-    (_match, id: string) => (hideCitations ? '' : `[object ${id.slice(0, 8)}](datum-object:${id})`),
+    /\[\[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\|([^\]|]+))?\]\]/gi,
+    (_match, id: string, name: string | undefined) =>
+      name
+        ? `[${name}](datum-object:${id})`
+        : hideCitations
+          ? ''
+          : `[object ${id.slice(0, 8)}](datum-object:${id})`,
   )
   return (
     <div className="prose-datum">

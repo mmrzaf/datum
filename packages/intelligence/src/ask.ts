@@ -171,8 +171,8 @@ export async function* runAsk(
         }
         continue
       }
-      const text = response.content.trim()
-      if (!text) {
+      const raw = response.content.trim()
+      if (!raw) {
         yield {
           type: 'error',
           code: 'AI_INVALID_OUTPUT',
@@ -180,11 +180,10 @@ export async function* runAsk(
         }
         return
       }
-      if (!streamed) yield { type: 'text', delta: text }
+      if (!streamed) yield { type: 'text', delta: raw }
+      const text = tidyMarkers(response.content.trim())
       const citationIds = new Set<string>()
-      for (const match of text.matchAll(
-        /\[\[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]\]/gi,
-      )) {
+      for (const match of text.matchAll(SOURCE_MARKER)) {
         if (match[1] && retrievedObjectIds.has(match[1].toLowerCase())) {
           citationIds.add(match[1].toLowerCase())
         }
@@ -215,8 +214,9 @@ export async function* runAsk(
       temperature: 0.2,
       ...(options.signal ? { signal: options.signal } : {}),
     })
-    const text =
-      final.content.trim() || 'I could not produce a complete answer within the tool budget.'
+    const text = tidyMarkers(
+      final.content.trim() || 'I could not produce a complete answer within the tool budget.',
+    )
     yield { type: 'text', delta: text }
     yield { type: 'done', text, citations: [], steps, truncated: true }
   } catch (error) {
@@ -226,4 +226,20 @@ export async function* runAsk(
       message: error instanceof Error ? error.message : String(error),
     }
   }
+}
+
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+const SOURCE_MARKER = new RegExp(`\\[\\[(${UUID})\\]\\]`, 'gi')
+
+/**
+ * Models told to cite with `[[id]]` also write `[[id|Name]]` and `[[Name]]`. Both carry what the
+ * model meant: the first is the name followed by its source, the second only a name, which the
+ * mention pass links if it names something the answer drew on.
+ */
+export function tidyMarkers(text: string): string {
+  return text
+    .replace(new RegExp(`\\[\\[(${UUID})\\|([^\\]|]+)\\]\\]`, 'gi'), '$2 [[$1]]')
+    .replace(/\[\[([^\]|[]+)\]\]/g, (marker: string, inner: string) =>
+      new RegExp(`^${UUID}$`, 'i').test(inner) ? marker : inner,
+    )
 }
