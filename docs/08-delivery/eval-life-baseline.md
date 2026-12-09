@@ -198,9 +198,9 @@ after the Phases 3–4 runs: a connection that begins as the note is written sta
 date, and a move ends the previous home; and when someone else gives a connection's dates, that is
 recorded as their own claim beside the first, never as a revision of it ("Ines says she is
 staying" no longer rewrites Sam's rumour). Ask now sees each connection's period and whose word it
-is, and all of an item's connections rather than the first thirty. Review-all was recorded live
-with questions asked; review-none was replayed from its recording, so only deterministic changes
-reach it.
+is, up to eighty of an item's connections rather than thirty, who takes part in a connection, and
+with `past` a neighbourhood as it was. Both policies were recorded live on the final tree;
+review-all with questions asked.
 
 | Measure                   | Review all: Phases 3–4 | Review all: 1.4.0   | Review none: Phases 3–4 | Review none: 1.4.0  |
 | ------------------------- | ---------------------- | ------------------- | ----------------------- | ------------------- |
@@ -211,21 +211,27 @@ reach it.
 | … with the right dates    | 9 / 15                 | 14 / 15             | 2 / 9                   | 9 / 12              |
 | Forbidden conclusions     | 0                      | 0                   | 0                       | 0                   |
 | Hidden connections        | 0 / 5 (2 offered)      | 0 / 5 (2 offered)   | 0 / 5 (3 offered)       | 0 / 5 (2 offered)   |
-| Questions                 | not asked              | 8 / 12              | not asked               | not asked           |
+| Questions                 | not asked              | 9 / 12              | not asked               | not asked           |
 
 **How to read it.** Dates are the real gain: the starts of the squad and of Tomas and Sam knowing
 each other, and the end of Lotte's Utrecht home, are now right. The remaining review-all miss is
-Lotte's start at the institute, which one live reading dated and the next did not. In review-none
+Lotte's start at the institute, which one live reading dated and another did not. In review-none
 two of the three misses are corrections (Sam's last day, the first Havenwerk end) waiting for the
-owner, as they should. An earlier live recording of this tree scored F1 0.881 and 15 / 15 dates;
-the difference to 0.873 is the spread between live readings.
+owner, as they should.
 
-**Questions.** Before the Ask changes the same recording scored 5 / 12; after them, 8 / 12. Ask now
-answers where Lotte lives, when Sam left and who is in the squad now, because it sees periods. It
-still misses Tomas's sister (a hidden connection the rules do not make), the people around Kiln
-Labs, Ines staying (it found Sam's rumour, not her own word), and the owner's work before
-Brightline (it said one employer although both Havenwerk stints are stored). Same-code runs have
-moved this score by four, so it is a direction, not a measurement.
+Review-all identity is lower than the 1.3.6 baseline, not level with it. Every 1.4.0 recording
+(0.873, 0.881) is below every 1.3.6 run (0.897 to 0.932): recall fell from 0.87 to 0.78, with 20
+missed mentions against 12. Precision stayed perfect and duplicates went from 2 to 0: the resolver
+leaves more later mentions unlinked than 1.3.6 did. Which rule costs the most recall has not been
+measured. Without review the change goes the other way, 0.555 to 0.654.
+
+**Questions.** Before the Ask changes a recording of the same notes scored 5 / 12; the final tree
+scores 9 / 12. Ask now answers where Lotte lives, when Sam left, that Ines is staying and where the
+owner worked before Brightline, because it sees periods and whose word a connection is, and can
+look at a neighbourhood as it was. It misses Tomas's sister (a hidden connection the rules do not
+make) and the people around Kiln Labs, and this run left Yusuf in the squad after he moved, which
+the run before answered right. Same-code runs have moved this score by four, so it is a direction,
+not a measurement.
 
 **Scoring.** An earlier 1.4.0 recording showed one duplicate and one forbidden conclusion. Both
 were the scorer aligning a descriptive gold name by one shared word ("harbour monitoring data" to
@@ -234,7 +240,8 @@ the EU rule). A described gold item (a concept, a regulation) now aligns only as
 **Replays.** A replay must send the model exactly what was recorded. One diverged mid-run because
 two identities with the same name (two climbing sessions at one gym) tied in candidate order and
 fell back to database order. Ties now break on the name, then on which was known first, in both the
-name and the meaning search.
+name and the meaning search. Replaying the final review-all recording without the model gave the
+same scores with no live call.
 
 ## Fixed during the baseline
 

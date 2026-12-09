@@ -27,7 +27,8 @@ which slots changed, so a query as of an earlier time still reads the identities
 unmerge reverses only those slots. A connection only between the two merged identities is retracted
 rather than joined to itself. Identities that may be one are offered under "Who is this?" in the
 Inbox with their reasons, never merged on their own; telling Datum two are different is remembered.
-Duplicate cleanup keeps separate stints apart: two periods at one employer stay two connections.
+Duplicate cleanup keeps separate stints apart, two periods at one employer stay two connections,
+and never merges one person's claim into another's.
 
 **What Datum works out (ADR-053, ADR-054).** Exact rules (two people at one place at the same time,
 a part of a part, people often seen together) and model-judged hypotheses live in their own tier,
@@ -61,7 +62,10 @@ Clusters is now Groups, and tasks join "Tasks and other things" so events have t
   2026"), not by when the record was stored, and a page with connections no longer says "No details
   yet".
 - Ask's answers read the `[[id|Name]]` and `[[Name]]` markers models write besides `[[id]]`, and
-  Ask sees all of an item's connections, not the first thirty.
+  Ask sees up to eighty of an item's connections, and is told when there are more.
+- A connection's own page lists who takes part in it; since 1.0 that list was empty.
+- Ask can look at a neighbourhood as it was, not only as it is today, so "where did I work before"
+  finds jobs that have ended.
 - The interface says connections, facts and kinds throughout, never relations, claims or entity
   types.
 - Phone capture keeps Ask and the receipt, fields no longer zoom, and the theme no longer flashes.
@@ -78,11 +82,12 @@ appear in the Inbox after the next capture or a Reflect.
 1. Back up the database and artifacts.
 2. Set `DATUM_VERSION=1.4.0`, `docker compose pull`, `docker compose up -d`.
 3. Run the integrity audit, `docker compose exec datum node dist/integrity.js`, and read it. It
-   changes nothing. It lists separate periods an earlier duplicate cleanup merged, names attached by
-   an unconfirmed link, links a note never names, merges whose history earlier versions rewrote,
-   possible duplicate people, and the claims by others that now show as theirs. A claim of someone
-   else's that an earlier version folded your own later note into is marked: agree with it to keep
-   it in your view. Repair only the items you choose with `--repair <id>,<id>`.
+   changes nothing. It lists separate periods an earlier duplicate cleanup merged, a person's claim
+   it folded into someone else's, names attached by an unconfirmed link, links a note never names,
+   merges whose history earlier versions rewrote, possible duplicate people, and the claims by
+   others that now show as theirs. A claim of someone else's that an earlier version folded your own
+   later note into is marked: agree with it to keep it in your view. Repair only the items you
+   choose with `--repair <id>,<id>`.
 
 A database written by 1.3.6 was upgraded in testing: every entity, fact and connection read the same
 through the 1.4.0 API, and the audit found nothing to repair.
@@ -97,11 +102,13 @@ every reading reviewed and with none:
 | Connections found      | 28 / 30           | 27 / 30           | 13 / 30            | 19 / 30            |
 | … with the right dates | 8 / 15            | 14 / 15           | 5 / 7              | 9 / 12             |
 | Forbidden conclusions  | 0                 | 0                 | 0                  | 0                  |
-| Questions              | 10 / 12           | 8 / 12            | 9 / 12             | not asked          |
+| Questions              | 10 / 12           | 9 / 12            | 9 / 12             | not asked          |
 
-With review, identity and connections hold within the spread between live runs (same-code reruns of
-1.3.6 gave F1 0.897 and 0.908, and question scores moved by four); dates are the gain. Without
-review, half again as many connections reach the graph, every one with the right standing but one.
+With review, dates are the gain and identity is the cost: every 1.4.0 recording scores below every
+1.3.6 run (0.897 to 0.932), because more later mentions stay unlinked (20 against 12), while no two
+people are merged and none is duplicated. Connections found and questions are within the spread
+between live runs. Without review, half again as many connections reach the graph, every one with
+the right standing but one.
 
 | Check (1.4.0 working tree)    | Result                                                           |
 | ----------------------------- | ---------------------------------------------------------------- |
