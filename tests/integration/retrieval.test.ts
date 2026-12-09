@@ -241,6 +241,45 @@ describe('retrieval, graph, timeline and views', () => {
     expect(overview.keyItems[0]?.label).toBe('Noor')
   })
 
+  it('shows the assistant ended connections only when it asks about the past', async () => {
+    const created = await runCommands(world.context, {
+      idempotencyKey: 'past-create',
+      commands: [
+        { kind: 'createEntity', label: 'Wren Hollis', typeKeys: ['core.person'] },
+        { kind: 'createEntity', label: 'Old dockyard', typeKeys: ['core.organization'] },
+      ],
+    })
+    const ids = Object.fromEntries(
+      created.affectedObjects.filter((o) => o.kind === 'entity').map((o) => [o.label, o.id]),
+    )
+    await runCommands(world.context, {
+      idempotencyKey: 'past-job',
+      commands: [
+        {
+          kind: 'recordRelation',
+          typeKey: 'core.employment',
+          roles: {
+            employee: { entityId: ids['Wren Hollis']! },
+            employer: { entityId: ids['Old dockyard']! },
+          },
+          basis: 'stated',
+          status: 'accepted',
+          modality: 'actual',
+          polarity: 'positive',
+          validity: {
+            kind: 'interval',
+            from: { kind: 'date', value: '2016', precision: 'year' },
+            to: { kind: 'date', value: '2019', precision: 'year' },
+          },
+        },
+      ],
+    })
+    const reached = async (past: boolean) =>
+      (await traverseTool(world.context, { objectId: ids['Wren Hollis']!, past })).objectIds
+    expect(await reached(false)).not.toContain(ids['Old dockyard'])
+    expect(await reached(true)).toContain(ids['Old dockyard'])
+  })
+
   it('builds occurrence and recorded timelines', async () => {
     await seedRetrievalWorld()
     const occurrence = await buildTimeline(queryContext(), {

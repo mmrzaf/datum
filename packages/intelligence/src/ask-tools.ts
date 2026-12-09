@@ -206,6 +206,11 @@ export const TOOLS: ToolDefinition[] = [
           objectId: { type: 'string' },
           depth: { type: 'integer', minimum: 1, maximum: 3 },
           relationTypes: { type: 'array', items: { type: 'string' } },
+          past: {
+            type: 'boolean',
+            description:
+              'Also connections that have ended. Without it only what holds today is shown; use it for anything about before, earlier or the history of something.',
+          },
         },
         required: ['objectId'],
         additionalProperties: false,

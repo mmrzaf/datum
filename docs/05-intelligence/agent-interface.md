@@ -9,15 +9,15 @@ actions, automatic emails or payments.
 
 All tools call the same authorized application services used by HTTP and the SDK.
 
-| Tool                 | Purpose                                                        | Access |
-| -------------------- | -------------------------------------------------------------- | ------ |
-| `ontology_search`    | Discover definitions by label, key, alias or description       | Read   |
-| `ontology_describe`  | Return roles, accepted types/kinds, properties and value kinds | Read   |
-| `knowledge_resolve`  | Identity candidates with scores; ambiguity stays ambiguity     | Read   |
-| `knowledge_search`   | Hybrid lexical/semantic discovery                              | Read   |
-| `knowledge_query`    | Exact versioned semantic query via the unified query service   | Read   |
-| `knowledge_inspect`  | One object, claims, relations, evidence and history summary    | Read   |
-| `knowledge_traverse` | Bounded role-aware graph traversal                             | Read   |
+| Tool                 | Purpose                                                         | Access |
+| -------------------- | --------------------------------------------------------------- | ------ |
+| `ontology_search`    | Discover definitions by label, key, alias or description        | Read   |
+| `ontology_describe`  | Return roles, accepted types/kinds, properties and value kinds  | Read   |
+| `knowledge_resolve`  | Identity candidates with scores; ambiguity stays ambiguity      | Read   |
+| `knowledge_search`   | Hybrid lexical/semantic discovery                               | Read   |
+| `knowledge_query`    | Exact versioned semantic query via the unified query service    | Read   |
+| `knowledge_inspect`  | One object, claims, relations, evidence and history summary     | Read   |
+| `knowledge_traverse` | Graph traversal: what holds today, or with `past` also the past | Read   |
 
 There is no `knowledge_explain`. The model explains using the object IDs and evidence returned by
 these tools. It has no deletion, shell, raw SQL, filesystem, arbitrary HTTP or payment tool.
