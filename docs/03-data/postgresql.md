@@ -77,7 +77,7 @@ add a second authoritative database for graph or search.
 
 Kysely runs numbered, forward-only migrations. `001_initial` is the schema as first released:
 tables, constraints, indexes, the `v_object_label` view and the `datum_cosine` function. Every later
-change is a new migration that runs on existing data (`002_identity_distinctions` onwards), because
+change is a new migration that runs on existing data (`002_understanding` onwards), because
 installations hold knowledge that must carry forward (ADR-051).
 
 Commands, capture, integration, deletion and import run in one PostgreSQL transaction. Each
