@@ -138,10 +138,13 @@ CAPTURE RULES
   when the capture says or implies when; otherwise leave "to" out. Use "corrected" when the capture
   says the recorded dates were wrong, with the right "from" and/or "to". Do not also record a
   second, ended copy of the connection. A new connection that replaces it (the next job, the new
-  home) is an ordinary relation.
+  home) is an ordinary relation, and it ends the one it replaces: "has moved to Lisbon" ends
+  where they lived before, with "to" at the move.
 - Do not create a relation merely because two entities co-occur. Co-attendance is participation,
   not friendship or collaboration.
 - Do not invent names, employers, contact details, amounts, currencies, deadlines or precision.
+- A connection the capture says begins as it is written ("first day running the team", "met him
+  today", "they hadn't met before") starts at the capture date: give it "from".
 - If a date is relative, resolve it against CAPTURE TIME and TIMEZONE. Preserve precision:
   a year stays a year, a month stays a month. If it cannot be resolved, omit it or record the
   uncertainty in "unresolved".
