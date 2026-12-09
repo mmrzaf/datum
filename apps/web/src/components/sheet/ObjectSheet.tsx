@@ -20,11 +20,12 @@ import {
   X,
 } from 'lucide-react'
 import * as React from 'react'
-import { useDossier, useObject } from '../../lib/hooks'
+import { useDossier, useObject, usePossibleConnections } from '../../lib/hooks'
 import { ObjectLink, useShell } from '../../lib/shell'
 import { cn, formatBytes, formatDate, formatMoney, relativeTime } from '../../lib/utils'
 import { ObjectChip, ObjectIcon, ValueView } from '../knowledge'
 import { Badge, Button, Spinner } from '../ui'
+import { PossibleConnectionCard } from '../understanding/PossibleConnectionCard'
 
 function SheetSection({
   title,
@@ -103,9 +104,26 @@ function Facts({ properties }: { properties: PropertyClaimView[] }): React.React
       <dl className="space-y-1.5">
         {shown.map((property) => (
           <div key={property.assertionId} className="grid grid-cols-[9rem_1fr] gap-3 text-sm">
-            <dt className="text-muted">{property.propertyLabel}</dt>
+            {/* Each fact opens its own page: where it came from, its history, and Revise. A
+                reference value is already a link to what it names, so its label opens the fact. */}
+            <dt className="text-muted">
+              {property.value.kind === 'reference' ? (
+                <FactLink id={property.assertionId}>{property.propertyLabel}</FactLink>
+              ) : (
+                property.propertyLabel
+              )}
+            </dt>
             <dd className="min-w-0 text-ink">
-              <ValueView value={property.value} />
+              {property.assertedBy ? (
+                <span className="text-muted">{property.assertedBy.label} says </span>
+              ) : null}
+              {property.value.kind === 'reference' ? (
+                <ValueView value={property.value} />
+              ) : (
+                <FactLink id={property.assertionId}>
+                  <ValueView value={property.value} />
+                </FactLink>
+              )}
             </dd>
           </div>
         ))}
@@ -123,6 +141,14 @@ function Facts({ properties }: { properties: PropertyClaimView[] }): React.React
   )
 }
 
+function FactLink({ id, children }: { id: string; children: React.ReactNode }): React.ReactElement {
+  return (
+    <Link to="/objects/$id" params={{ id }} className="hover:text-accent hover:underline">
+      {children}
+    </Link>
+  )
+}
+
 function Connections({
   selfId,
   relations,
@@ -133,11 +159,15 @@ function Connections({
   const rows = relations.filter((relation) => relation.status === 'accepted')
   const groups = new Map<string, Map<string, ObjectRef>>()
   for (const relation of rows) {
-    const members = groups.get(relation.typeLabel) ?? new Map<string, ObjectRef>()
+    // Someone else's say-so is grouped apart and named, so it never reads as the owner's.
+    const label = relation.assertedBy
+      ? `${relation.typeLabel} · ${relation.assertedBy} says`
+      : relation.typeLabel
+    const members = groups.get(label) ?? new Map<string, ObjectRef>()
     for (const role of relation.roles) {
       if (role.object && role.object.id !== selfId) members.set(role.object.id, role.object)
     }
-    if (members.size) groups.set(relation.typeLabel, members)
+    if (members.size) groups.set(label, members)
   }
   if (!groups.size) return null
   return (
@@ -157,6 +187,22 @@ function Connections({
           </li>
         ))}
       </ul>
+    </SheetSection>
+  )
+}
+
+/** What Datum worked out about this, kept apart from the connections the owner holds. */
+function PossibleConnections({ id }: { id: string }): React.ReactElement | null {
+  const possible = usePossibleConnections(id)
+  const items = possible.data?.items ?? []
+  if (!items.length) return null
+  return (
+    <SheetSection title="Possible connections">
+      <div className="space-y-2">
+        {items.map((connection) => (
+          <PossibleConnectionCard key={connection.id} connection={connection} compact />
+        ))}
+      </div>
     </SheetSection>
   )
 }
@@ -251,6 +297,7 @@ function Body({ detail }: { detail: ObjectDetail }): React.ReactElement {
         <OpenItems id={object.id} />
         <Facts properties={detail.properties} />
         <Connections selfId={object.id} relations={detail.relations} />
+        <PossibleConnections id={object.id} />
         <Mentions id={object.id} />
       </>
     )

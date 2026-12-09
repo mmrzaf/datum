@@ -1,4 +1,4 @@
-import type { ConflictGroup, ProposalSummary } from '@datum/contracts'
+import type { ConflictGroup, PossibleDuplicate, ProposalSummary } from '@datum/contracts'
 import { canCreateSuggestion } from '@datum/contracts'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { AlertTriangle, ArrowRight, BookOpen, Check, Inbox, Link2, Sparkles } from 'lucide-react'
@@ -30,6 +30,7 @@ import {
   TabsList,
   TabsTrigger,
 } from '../components/ui'
+import { PossibleConnectionCard } from '../components/understanding/PossibleConnectionCard'
 import { api, invalidateKnowledge, queryClient } from '../lib/api'
 import {
   useClarifications,
@@ -234,7 +235,10 @@ function ProposalCard({
   onOpen: () => void
 }): React.ReactElement {
   const added = proposal.autoApplied
-    ? proposal.autoApplied.claims + proposal.autoApplied.relations + proposal.autoApplied.entities
+    ? proposal.autoApplied.claims +
+      proposal.autoApplied.relations +
+      proposal.autoApplied.entities +
+      proposal.autoApplied.updates
     : 0
   return (
     <div className="surface p-4">
@@ -260,6 +264,7 @@ function ProposalCard({
               plural(proposal.entityCount, 'thing', 'things'),
               plural(proposal.relationCount, 'connection', 'connections'),
               plural(proposal.claimCount, 'fact', 'facts'),
+              plural(proposal.updateCount, 'change', 'changes'),
             ]
               .filter(Boolean)
               .map((part) => (
@@ -272,6 +277,7 @@ function ProposalCard({
             {!proposal.entityCount &&
             !proposal.relationCount &&
             !proposal.claimCount &&
+            !proposal.updateCount &&
             !proposal.unresolvedCount &&
             !added ? (
               <span>Nothing clear was found</span>
@@ -367,6 +373,103 @@ function ConflictCard({ conflict }: { conflict: ConflictGroup }): React.ReactEle
   )
 }
 
+function PossibleDuplicateCard({
+  duplicate,
+}: {
+  duplicate: PossibleDuplicate
+}): React.ReactElement {
+  const [busy, setBusy] = React.useState<'merge' | 'distinct' | null>(null)
+  const decide = async (decision: 'merge' | 'distinct') => {
+    setBusy(decision)
+    try {
+      if (decision === 'merge') {
+        await api.merge(duplicate.merge.id, duplicate.keep.id)
+        toast.success(`Merged into ${duplicate.keep.label}`)
+      } else {
+        await api.markDistinct(duplicate.keep.id, duplicate.merge.id)
+        toast.success('Kept apart')
+      }
+      invalidateKnowledge()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error))
+    } finally {
+      setBusy(null)
+    }
+  }
+  return (
+    <div className="surface p-3">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+        <Link
+          to="/objects/$id"
+          params={{ id: duplicate.merge.id }}
+          className="font-medium text-ink hover:underline"
+        >
+          {duplicate.merge.label}
+        </Link>
+        <span className="text-faint">and</span>
+        <Link
+          to="/objects/$id"
+          params={{ id: duplicate.keep.id }}
+          className="font-medium text-ink hover:underline"
+        >
+          {duplicate.keep.label}
+        </Link>
+      </div>
+      <ul className="mt-1.5 space-y-0.5 text-xs text-muted">
+        {duplicate.reasons.map((reason) => (
+          <li key={reason}>{reason}</li>
+        ))}
+      </ul>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button size="sm" disabled={busy !== null} onClick={() => void decide('merge')}>
+          {busy === 'merge' ? <Spinner /> : null}
+          Same, keep {duplicate.keep.label}
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={busy !== null}
+          onClick={() => void decide('distinct')}
+        >
+          {busy === 'distinct' ? <Spinner /> : null}
+          Different
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+/** The owner's deep pass: look across everything, not just what the latest notes touched. */
+function ReflectBar(): React.ReactElement {
+  const [busy, setBusy] = React.useState(false)
+  return (
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <p className="text-xs text-muted">
+        Worked out from what you hold true. Nothing here is a fact until you confirm it.
+      </p>
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true)
+          try {
+            await api.reflect()
+            toast.success('Looking across everything; new finds will appear here')
+          } catch (error) {
+            toast.error(error instanceof Error ? error.message : String(error))
+          } finally {
+            setBusy(false)
+          }
+        }}
+      >
+        {busy ? <Spinner /> : <Sparkles className="h-3.5 w-3.5" />}
+        Reflect
+      </Button>
+    </div>
+  )
+}
+
 export function InboxPage(): React.ReactElement {
   const review = useReview()
   const proposals = useProposals()
@@ -391,7 +494,13 @@ export function InboxPage(): React.ReactElement {
   const changeTab = (next: string) => {
     void navigate({
       search: {
-        tab: next as 'proposals' | 'conflicts' | 'unresolved' | 'suggestions' | 'questions',
+        tab: next as
+          | 'proposals'
+          | 'conflicts'
+          | 'unresolved'
+          | 'suggestions'
+          | 'questions'
+          | 'connections',
         ...(openProposal ? { proposal: openProposal } : {}),
       },
       replace: true,
@@ -449,6 +558,12 @@ export function InboxPage(): React.ReactElement {
             Questions{' '}
             {count.questions ? <span className="ml-1 text-faint">{count.questions}</span> : null}
           </TabsTrigger>
+          <TabsTrigger value="connections">
+            Worth a look{' '}
+            {count.connections ? (
+              <span className="ml-1 text-faint">{count.connections}</span>
+            ) : null}
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="proposals">
@@ -491,10 +606,30 @@ export function InboxPage(): React.ReactElement {
               Conflicts and review counts could not be loaded: {review.error.message}
             </div>
           ) : review.data?.conflicts.length ? (
-            <div className="space-y-2">
-              {review.data.conflicts.map((conflict) => (
-                <ConflictCard key={conflict.id} conflict={conflict} />
-              ))}
+            <div className="space-y-5">
+              {[
+                {
+                  kind: 'conflict',
+                  title: null,
+                },
+                {
+                  kind: 'disagreement',
+                  title: 'People disagree',
+                },
+              ].map(({ kind, title }) => {
+                const groups = review.data.conflicts.filter((conflict) => conflict.kind === kind)
+                if (!groups.length) return null
+                return (
+                  <div key={kind}>
+                    {title ? <div className="section-title mb-2">{title}</div> : null}
+                    <div className="space-y-2">
+                      {groups.map((conflict) => (
+                        <ConflictCard key={conflict.id} conflict={conflict} />
+                      ))}
+                    </div>
+                  </div>
+                )
+              })}
             </div>
           ) : (
             <div className="surface">
@@ -508,6 +643,19 @@ export function InboxPage(): React.ReactElement {
         </TabsContent>
 
         <TabsContent value="unresolved">
+          {review.data?.possibleDuplicates.length ? (
+            <div className="mb-5">
+              <div className="section-title mb-2">Possibly the same</div>
+              <div className="space-y-2">
+                {review.data.possibleDuplicates.map((duplicate) => (
+                  <PossibleDuplicateCard
+                    key={`${duplicate.keep.id}-${duplicate.merge.id}`}
+                    duplicate={duplicate}
+                  />
+                ))}
+              </div>
+            </div>
+          ) : null}
           {merges.data?.length ? (
             <div className="mb-5">
               <div className="section-title mb-2">Merged items</div>
@@ -569,12 +717,37 @@ export function InboxPage(): React.ReactElement {
                 </div>
               ))}
             </div>
-          ) : (
+          ) : review.data?.possibleDuplicates.length ? null : (
             <div className="surface">
               <EmptyState
                 icon={<Link2 className="h-6 w-6" />}
                 title="Nothing to identify"
-                description="Things without a type appear here."
+                description="Things without a type, and things that may be the same, appear here."
+              />
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="connections">
+          <ReflectBar />
+          {review.data?.possibleConnections.length ? (
+            <div className="space-y-2">
+              {review.data.possibleConnections.map((connection) => (
+                <PossibleConnectionCard key={connection.id} connection={connection} />
+              ))}
+              {count.connections > review.data.possibleConnections.length ? (
+                <p className="text-xs text-muted">
+                  {count.connections - review.data.possibleConnections.length} more will follow as
+                  you answer these.
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <div className="surface">
+              <EmptyState
+                icon={<Sparkles className="h-6 w-6" />}
+                title="Nothing new to look at"
+                description="Connections no single note states, worked out from what you know, appear here. None become facts unless you confirm them."
               />
             </div>
           )}

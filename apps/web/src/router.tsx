@@ -66,12 +66,14 @@ function RootLayout(): React.ReactElement {
   return BARE_PATHS.has(pathname) ? <Outlet /> : <AppShell />
 }
 
+// Search parameters arrive from links that may be old, shared or edited by hand. Each one that does
+// not parse falls back to its default so the rest of the link still works.
 const rootRoute = createRootRoute({
   validateSearch: (search) =>
     z
       .object({
-        o: z.string().max(64).optional(),
-        ask: z.string().max(10_000).optional(),
+        o: z.string().max(64).optional().catch(undefined),
+        ask: z.string().max(10_000).optional().catch(undefined),
       })
       .parse(search),
   component: RootLayout,
@@ -101,10 +103,10 @@ const exploreRoute = createRoute({
   validateSearch: (search) =>
     z
       .object({
-        q: z.string().max(500).optional(),
-        type: z.string().max(100).optional(),
-        view: z.enum(['list', 'graph', 'timeline']).optional(),
-        focus: z.string().max(64).optional(),
+        q: z.string().max(500).optional().catch(undefined),
+        type: z.string().max(100).optional().catch(undefined),
+        view: z.enum(['list', 'graph', 'timeline']).optional().catch(undefined),
+        focus: z.string().max(64).optional().catch(undefined),
       })
       .parse(search),
   component: ExplorePage,
@@ -116,10 +118,11 @@ const inboxRoute = createRoute({
   validateSearch: (search) =>
     z
       .object({
-        proposal: z.string().optional(),
+        proposal: z.string().optional().catch(undefined),
         tab: z
-          .enum(['proposals', 'conflicts', 'unresolved', 'suggestions', 'questions'])
-          .optional(),
+          .enum(['proposals', 'conflicts', 'unresolved', 'suggestions', 'questions', 'connections'])
+          .optional()
+          .catch(undefined),
       })
       .parse(search),
   component: InboxPage,
@@ -175,7 +178,10 @@ const settingsRoute = createRoute({
   validateSearch: (search) =>
     z
       .object({
-        section: z.enum(['general', 'model', 'writing', 'access', 'data', 'system']).optional(),
+        section: z
+          .enum(['general', 'model', 'writing', 'access', 'data', 'system'])
+          .optional()
+          .catch(undefined),
       })
       .parse(search),
   component: SettingsPage,

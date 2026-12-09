@@ -1,4 +1,9 @@
-import type { GraphNode, GraphResponse } from '@datum/contracts'
+import type {
+  ConnectionHolding,
+  GraphNode,
+  GraphViewResponse,
+  PossibleConnection,
+} from '@datum/contracts'
 import {
   type Analysis,
   analyse,
@@ -80,6 +85,14 @@ export interface SimLink {
 
 export type Part = Participant
 
+/** Something Datum worked out between two drawn items. It never shapes the layout. */
+export interface PossibleLine {
+  id: string
+  source: SimNode
+  target: SimNode
+  connection: PossibleConnection
+}
+
 export interface Group {
   key: string
   label: string
@@ -108,6 +121,9 @@ export interface Model {
   /** What the drawing means as a graph, shared with the assistant. */
   structure: Structure
   analysis: Analysis
+  possible: PossibleLine[]
+  /** The ways the drawn connections are held, for the key. */
+  holdings: Set<ConnectionHolding>
 }
 
 /**
@@ -115,7 +131,7 @@ export interface Model {
  * more, one line per two-party relation. Everything it says about structure comes from
  * `@datum/graph`, so the assistant describes the same groups and importance.
  */
-export function buildModel(data: GraphResponse, ownerId?: string): Model {
+export function buildModel(data: GraphViewResponse, ownerId?: string): Model {
   const structure = buildStructure(data, { ownerId })
   const analysis = analyse(structure)
 
@@ -230,6 +246,15 @@ export function buildModel(data: GraphResponse, ownerId?: string): Model {
     connectors: present(analysis.connectors),
     structure,
     analysis,
+    possible: data.possible.flatMap((connection) => {
+      const [from, to] = connection.between.map((id) => byId.get(id))
+      return from && to && !from.hub && !to.hub
+        ? [{ id: connection.id, source: from, target: to, connection }]
+        : []
+    }),
+    holdings: new Set(
+      [...structure.relations.values()].flatMap(({ node }) => (node.held ? [node.held] : [])),
+    ),
   }
 }
 
@@ -338,6 +363,9 @@ export interface Focus {
 
 export function focusOf(model: Model, id: string | null): Focus | null {
   if (!id) return null
+  const possible = model.possible.find((line) => line.id === id)
+  if (possible)
+    return { nodes: new Set([possible.source.id, possible.target.id]), relations: new Set() }
   const nodes = new Set<string>([id])
   const relations = new Set<string>()
   const relation = model.relations.get(id)

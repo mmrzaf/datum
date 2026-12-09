@@ -140,6 +140,7 @@ export const Layer = React.memo(function Layer({
   rings,
   groups,
   showEgo,
+  showPossible,
 }: {
   model: Model
   tick: number
@@ -153,6 +154,7 @@ export const Layer = React.memo(function Layer({
   rings: Arrangement['rings']
   groups: Group[]
   showEgo: boolean
+  showPossible: boolean
   // `tick` changes whenever the layout moves, so the memo re-renders then.
 }): React.ReactElement {
   void tick
@@ -245,16 +247,19 @@ export const Layer = React.memo(function Layer({
         const crowded =
           link.source.links > model.entityCount * 0.5 || link.target.links > model.entityCount * 0.5
         const { d } = route(link)
+        // Held on someone's word or worked out: drawn fainter than what the owner said.
+        const firm = (link.relation?.held ?? 'own') === 'own'
+        const strength = dim ? 0.12 : lit ? 0.95 : link.ego ? 0.22 : crowded ? 0.35 : 0.8
         return (
           <g key={link.id}>
             <path
               d={d}
               fill="none"
               stroke={lit ? 'var(--accent)' : 'var(--graph-edge)'}
-              strokeWidth={lit ? 2 : 1.2}
+              strokeWidth={(lit ? 2 : 1.2) * (firm ? 1 : 0.75)}
               strokeLinecap="round"
               vectorEffect="non-scaling-stroke"
-              opacity={dim ? 0.12 : lit ? 0.95 : link.ego ? 0.22 : crowded ? 0.35 : 0.8}
+              opacity={firm ? strength : strength * 0.55}
             />
             {link.relation ? (
               <path
@@ -270,6 +275,37 @@ export const Layer = React.memo(function Layer({
           </g>
         )
       })}
+      {showPossible
+        ? model.possible.map((line) => {
+            if (!visible.has(line.source.id) || !visible.has(line.target.id)) return null
+            if (!placed(line.source) || !placed(line.target)) return null
+            const chosen = selectedId === line.id
+            const d = `M${line.source.x},${line.source.y}L${line.target.x},${line.target.y}`
+            return (
+              <g key={`possible:${line.id}`}>
+                <path
+                  d={d}
+                  fill="none"
+                  stroke="var(--accent)"
+                  strokeWidth={chosen ? 2 : 1.4}
+                  strokeDasharray="4 5"
+                  strokeLinecap="round"
+                  vectorEffect="non-scaling-stroke"
+                  opacity={focus && !chosen ? 0.25 : chosen ? 0.95 : 0.7}
+                />
+                <path
+                  data-link={line.id}
+                  d={d}
+                  fill="none"
+                  stroke="transparent"
+                  strokeWidth={14}
+                  vectorEffect="non-scaling-stroke"
+                  className="cursor-pointer"
+                />
+              </g>
+            )
+          })
+        : null}
       {model.links.map((link) => {
         if (!labels.edges.has(link.id) || !link.relation) return null
         const { mx, my } = route(link)

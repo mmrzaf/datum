@@ -233,6 +233,9 @@ export function ObjectPage(): React.ReactElement {
                   status: data.assertion.revisions[0]?.status ?? 'accepted',
                   modality: data.assertion.revisions[0]?.modality ?? 'actual',
                   validity: data.assertion.revisions[0]?.validity ?? { kind: 'unknown' },
+                  ...(data.assertion.assertedBy ? { assertedBy: data.assertion.assertedBy } : {}),
+                  ...(data.assertion.agreedAs ? { agreedAs: data.assertion.agreedAs } : {}),
+                  ...(data.assertion.value ? { value: data.assertion.value } : {}),
                 }}
                 onDone={() => void detail.refetch()}
               />

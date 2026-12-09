@@ -1,8 +1,10 @@
+import type { ConnectionHolding } from '@datum/contracts'
 import { Link } from '@tanstack/react-router'
 import { Search, X } from 'lucide-react'
 import * as React from 'react'
 import { ObjectLink } from '../../lib/shell'
 import { Button } from '../ui'
+import { PossibleConnectionCard } from '../understanding/PossibleConnectionCard'
 import { CATEGORIES, type Category, type Model, type Path, type SimNode } from './graph-model'
 import { Shape } from './graph-shape'
 
@@ -371,6 +373,119 @@ function Neighbours({
   )
 }
 
+export interface SelectionProps {
+  model: Model
+  selectedId: string | null
+  pinned: Set<string>
+  path: Path | null
+  pathTo: string | null
+  onSelect: (id: string) => void
+  onHover: (id: string | null) => void
+  onCenter: (id: string) => void
+  onExpand: (id: string) => void
+  onUnpin: (id: string) => void
+  onPathTo: (id: string | null) => void
+}
+
+export function hasSelection(model: Model, selectedId: string | null): boolean {
+  return (
+    !!selectedId &&
+    (model.byId.has(selectedId) ||
+      model.relations.has(selectedId) ||
+      model.possible.some((line) => line.id === selectedId))
+  )
+}
+
+/** What is chosen in the graph: an item, a connection, or a possible connection. */
+export function GraphSelection({
+  model,
+  selectedId,
+  pinned,
+  path,
+  pathTo,
+  onSelect,
+  onHover,
+  onCenter,
+  onExpand,
+  onUnpin,
+  onPathTo,
+}: SelectionProps): React.ReactElement | null {
+  const selectedNode = selectedId ? model.byId.get(selectedId) : undefined
+  const selectedRelation = selectedId ? model.relations.get(selectedId) : undefined
+  const selectedPossible = model.possible.find((line) => line.id === selectedId)
+  if (selectedPossible) {
+    return <PossibleConnectionCard connection={selectedPossible.connection} framed={false} />
+  }
+  if (!selectedNode && !selectedRelation) return null
+  return (
+    <>
+      <h3 className="text-lg font-semibold leading-tight text-ink">
+        {(selectedNode ?? selectedRelation)?.node.label}
+      </h3>
+      <p className="mt-1 text-sm text-muted">
+        {selectedRelation
+          ? HELD[selectedRelation.node.held ?? 'own']
+          : selectedNode?.node.typeLabels.slice(0, 2).join(', ')}
+      </p>
+      {selectedNode && !selectedNode.hub ? <Role model={model} node={selectedNode} /> : null}
+      <div className="mt-4 flex flex-col items-start gap-2">
+        {selectedNode && !selectedNode.hub ? (
+          <ObjectLink
+            id={selectedNode.id}
+            className="text-sm font-medium text-accent hover:underline"
+          >
+            Open details
+          </ObjectLink>
+        ) : selectedRelation ? (
+          <ObjectLink
+            id={selectedRelation.node.id}
+            className="text-sm font-medium text-accent hover:underline"
+          >
+            Where this comes from
+          </ObjectLink>
+        ) : null}
+        {selectedNode && !selectedNode.hub ? (
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => onExpand(selectedNode.id)}>
+              Show more around it
+            </Button>
+            <Button size="sm" onClick={() => onCenter(selectedNode.id)}>
+              Center graph here
+            </Button>
+          </div>
+        ) : null}
+        {selectedNode && !selectedNode.hub ? (
+          <Link
+            to="/"
+            search={{ ask: `Tell me about ${selectedNode.node.label}.` }}
+            className="text-sm font-medium text-accent hover:underline"
+          >
+            Ask about it
+          </Link>
+        ) : null}
+        {selectedNode && pinned.has(selectedNode.id) ? (
+          <button
+            type="button"
+            onClick={() => onUnpin(selectedNode.id)}
+            className="text-sm text-muted hover:text-ink"
+          >
+            Pinned in place · release
+          </button>
+        ) : null}
+      </div>
+      {selectedNode && !selectedNode.hub ? (
+        <PathPanel model={model} from={selectedNode} to={pathTo} path={path} onPick={onPathTo} />
+      ) : null}
+      <Neighbours
+        model={model}
+        selectedId={selectedId as string}
+        onSelect={onSelect}
+        hover={onHover}
+      />
+    </>
+  )
+}
+
 export function GraphPanel({
   model,
   selectedId,
@@ -389,6 +504,7 @@ export function GraphPanel({
   onFitGroup,
   onToggleCategory,
   onToggleKind,
+  showPossible,
 }: {
   model: Model
   selectedId: string | null
@@ -407,9 +523,22 @@ export function GraphPanel({
   onFitGroup: (ids: string[]) => void
   onToggleCategory: (key: Category) => void
   onToggleKind: (key: string) => void
+  showPossible: boolean
 }): React.ReactElement {
-  const selectedNode = selectedId ? model.byId.get(selectedId) : undefined
-  const selectedRelation = selectedId ? model.relations.get(selectedId) : undefined
+  const selection = {
+    model,
+    selectedId,
+    pinned,
+    path,
+    pathTo,
+    onSelect,
+    onHover,
+    onCenter,
+    onExpand,
+    onUnpin,
+    onPathTo,
+  }
+  const selected = hasSelection(model, selectedId)
   const present = CATEGORIES.filter((entry) => counts.has(entry.key))
   return (
     <aside className="surface p-4 lg:h-0 lg:min-h-full lg:overflow-y-auto">
@@ -420,72 +549,14 @@ export function GraphPanel({
         label="Find in this graph"
         className="mb-4 hidden lg:block"
       />
-      {selectedNode || selectedRelation ? (
-        <>
-          <h3 className="text-lg font-semibold leading-tight text-ink">
-            {(selectedNode ?? selectedRelation)?.node.label}
-          </h3>
-          <p className="mt-1 text-sm text-muted">
-            {selectedRelation ? 'Connection' : selectedNode?.node.typeLabels.slice(0, 2).join(', ')}
-          </p>
-          {selectedNode && !selectedNode.hub ? <Role model={model} node={selectedNode} /> : null}
-          <div className="mt-4 flex flex-col items-start gap-2">
-            {selectedNode ? (
-              <ObjectLink
-                id={selectedNode.id}
-                className="text-sm font-medium text-accent hover:underline"
-              >
-                Open details
-              </ObjectLink>
-            ) : null}
-            {selectedNode && !selectedNode.hub ? (
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => onExpand(selectedNode.id)}>
-                  Show more around it
-                </Button>
-                <Button size="sm" onClick={() => onCenter(selectedNode.id)}>
-                  Center graph here
-                </Button>
-              </div>
-            ) : null}
-            {selectedNode && !selectedNode.hub ? (
-              <Link
-                to="/"
-                search={{ ask: `Tell me about ${selectedNode.node.label}.` }}
-                className="text-sm font-medium text-accent hover:underline"
-              >
-                Ask about it
-              </Link>
-            ) : null}
-            {selectedNode && pinned.has(selectedNode.id) ? (
-              <button
-                type="button"
-                onClick={() => onUnpin(selectedNode.id)}
-                className="text-sm text-muted hover:text-ink"
-              >
-                Pinned in place · release
-              </button>
-            ) : null}
-          </div>
-          {selectedNode && !selectedNode.hub ? (
-            <PathPanel
-              model={model}
-              from={selectedNode}
-              to={pathTo}
-              path={path}
-              onPick={onPathTo}
-            />
-          ) : null}
-          <Neighbours
-            model={model}
-            selectedId={selectedId as string}
-            onSelect={onSelect}
-            hover={onHover}
-          />
-        </>
-      ) : (
+      {selected ? (
+        <div className="hidden lg:block">
+          <GraphSelection {...selection} />
+        </div>
+      ) : null}
+      <div className={selected ? 'lg:hidden' : undefined}>
         <Overview model={model} onSelect={onSelect} onFitGroup={onFitGroup} hover={onHover} />
-      )}
+      </div>
       <div className="mt-5 border-t border-line pt-4">
         <ul className="space-y-0.5 text-sm">
           {present.map((entry) => {
@@ -543,10 +614,89 @@ export function GraphPanel({
             </ul>
           </>
         ) : null}
+        <LineKey model={model} showPossible={showPossible} />
         <p className="mt-3 text-xs leading-relaxed text-faint">
           Click a kind to hide or show it. Bigger dots are better connected.
         </p>
       </div>
     </aside>
+  )
+}
+
+/** How a selected connection is held, in the owner's terms. */
+const HELD: Record<ConnectionHolding, string> = {
+  own: 'Connection · in your words',
+  told: 'Connection · someone told you',
+  inferred: 'Connection · worked out, and you confirmed it',
+  theirs: 'Connection · only someone else says so',
+}
+
+/** What the kinds of line mean, for the ones in this picture. */
+function LineKey({
+  model,
+  showPossible,
+}: {
+  model: Model
+  showPossible: boolean
+}): React.ReactElement | null {
+  const rows: Array<{ key: string; label: string; line: React.ReactNode }> = []
+  const faint = [...model.holdings].some((held) => held !== 'own')
+  if (!faint && !(showPossible && model.possible.length)) return null
+  rows.push({
+    key: 'own',
+    label: 'In your words',
+    line: <line x1="1" y1="5" x2="23" y2="5" stroke="var(--graph-edge)" strokeWidth="1.6" />,
+  })
+  if (faint) {
+    rows.push({
+      key: 'faint',
+      label: 'Someone told you, or you confirmed a suggestion',
+      line: (
+        <line
+          x1="1"
+          y1="5"
+          x2="23"
+          y2="5"
+          stroke="var(--graph-edge)"
+          strokeWidth="1.2"
+          opacity="0.5"
+        />
+      ),
+    })
+  }
+  if (showPossible && model.possible.length) {
+    rows.push({
+      key: 'possible',
+      label: 'Possible, not yet known',
+      line: (
+        <line
+          x1="1"
+          y1="5"
+          x2="23"
+          y2="5"
+          stroke="var(--accent)"
+          strokeWidth="1.4"
+          strokeDasharray="4 5"
+          opacity="0.8"
+        />
+      ),
+    })
+  }
+  return (
+    <>
+      <div className="mt-4">
+        <Heading>Lines</Heading>
+      </div>
+      <ul className="mt-1 space-y-1 text-sm text-muted">
+        {rows.map((row) => (
+          <li key={row.key} className="flex items-center gap-2 px-1">
+            <svg viewBox="0 0 24 10" className="h-2.5 w-6 shrink-0" aria-hidden="true">
+              {row.line}
+            </svg>
+            {row.label}
+          </li>
+        ))}
+      </ul>
+    </>
   )
 }

@@ -6,6 +6,7 @@ export const JOB_LABELS: Record<string, string> = {
   'interpret.source': 'Reading a note',
   'foundation.run': 'Reading a long text',
   'embeddings.refresh': 'Updating semantic search',
+  understand: 'Looking for connections across notes',
 }
 
 export function ProcessingPanel(): React.ReactElement {

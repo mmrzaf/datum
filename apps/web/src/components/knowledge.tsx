@@ -37,7 +37,15 @@ import remarkGfm from 'remark-gfm'
 import { api } from '../lib/api'
 import { useOwnerLabel } from '../lib/hooks'
 import { ObjectLink } from '../lib/shell'
-import { cn, formatDate, formatMoney, modalityLabel, statusTone } from '../lib/utils'
+import {
+  basisLabel,
+  cn,
+  formatDate,
+  formatMoney,
+  modalityLabel,
+  statusLabel,
+  statusTone,
+} from '../lib/utils'
 import { Badge } from './ui'
 
 export function ObjectIcon({
@@ -149,7 +157,7 @@ export function StatusBadge({
 }): React.ReactElement | null {
   if (quiet && status === 'accepted') return null
   const tone = statusTone(status)
-  return <Badge tone={tone}>{status.replaceAll('_', ' ')}</Badge>
+  return <Badge tone={tone}>{statusLabel(status)}</Badge>
 }
 
 export function ModalityBadge({
@@ -160,7 +168,7 @@ export function ModalityBadge({
   quiet?: boolean
 }): React.ReactElement | null {
   if (quiet && modality === 'actual') return null
-  if (modality === 'actual') return <Badge tone="outline">actual</Badge>
+  if (modality === 'actual') return <Badge tone="outline">{modalityLabel(modality)}</Badge>
   return <Badge tone="info">{modalityLabel(modality)}</Badge>
 }
 
@@ -184,7 +192,7 @@ export function BasisBadge({
             : basis === 'assumed'
               ? 'danger'
               : 'outline'
-  return <Badge tone={tone}>{basis}</Badge>
+  return <Badge tone={tone}>{basisLabel(basis)}</Badge>
 }
 
 export function ValidityText({
@@ -340,6 +348,9 @@ export function AssertionList({
         >
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-sm font-medium text-ink group-hover:text-accent">
+              {assertion.assertedBy ? (
+                <span className="font-normal text-muted">{assertion.assertedBy} says: </span>
+              ) : null}
               {assertion.summary}
             </span>
             <StatusBadge status={assertion.status} quiet />
@@ -348,7 +359,6 @@ export function AssertionList({
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs text-faint">
             <ValidityText validity={assertion.validity} />
-            {assertion.assertedBy ? <span>by {assertion.assertedBy}</span> : null}
             {assertion.evidenceCount > 0 ? (
               <span>
                 {assertion.evidenceCount} {assertion.evidenceCount === 1 ? 'source' : 'sources'}
@@ -382,6 +392,9 @@ export function PropertyList({
           <dt className="text-sm font-medium text-muted">{claim.propertyLabel}</dt>
           <dd className="min-w-0">
             <div className="text-sm leading-relaxed text-ink">
+              {claim.assertedBy ? (
+                <span className="text-muted">{claim.assertedBy.label} says </span>
+              ) : null}
               <ValueView value={claim.value} />
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -433,6 +446,9 @@ export function RelationCard({
     >
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="text-sm font-medium text-ink group-hover:text-accent">
+          {relation.assertedBy ? (
+            <span className="font-normal text-muted">{relation.assertedBy} says: </span>
+          ) : null}
           {relation.typeLabel}
         </span>
         <StatusBadge status={relation.status} quiet />

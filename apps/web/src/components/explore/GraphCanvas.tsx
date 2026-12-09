@@ -1,10 +1,10 @@
 import { useNavigate } from '@tanstack/react-router'
 import type { Simulation } from 'd3-force'
-import { Maximize2, Minus, Plus, RotateCcw } from 'lucide-react'
+import { Maximize2, Minus, Plus, RotateCcw, X } from 'lucide-react'
 import * as React from 'react'
 import { Button, Segmented } from '../ui'
 import { Layer } from './GraphLayer'
-import { FindBox, GraphPanel } from './GraphPanel'
+import { FindBox, GraphPanel, GraphSelection, hasSelection } from './GraphPanel'
 import {
   type Arrange,
   type Arrangement,
@@ -75,6 +75,8 @@ export function Canvas({
   const [hiddenKinds, setHiddenKinds] = React.useState<Set<string>>(new Set())
   const [labelMode, setLabelMode] = React.useState<LabelMode>('auto')
   const [showYou, setShowYou] = React.useState(false)
+  // Possible connections are a question, not part of the picture, so they are shown on request.
+  const [showPossible, setShowPossible] = React.useState(false)
   const [pinned, setPinned] = React.useState<Set<string>>(new Set())
   const lastTap = React.useRef<{ id: string; at: number } | null>(null)
   const fitted = React.useRef(false)
@@ -439,6 +441,19 @@ export function Canvas({
                 Lines to you
               </Button>
             ) : null}
+            {model.possible.length ? (
+              <Button
+                size="sm"
+                aria-pressed={showPossible}
+                onClick={() => {
+                  setShowPossible((value) => !value)
+                  if (model.possible.some((line) => line.id === selectedId)) select(null)
+                }}
+                className={`shrink-0 ${showPossible ? 'border-accent text-accent' : ''}`}
+              >
+                Possible connections · {model.possible.length}
+              </Button>
+            ) : null}
           </div>
         </div>
       )}
@@ -473,6 +488,33 @@ export function Canvas({
               <Maximize2 className="h-4 w-4" />
             </Button>
           </div>
+          {compact || !hasSelection(model, selectedId) ? null : (
+            // On a phone the side panel sits below the canvas, out of sight; what is chosen
+            // opens just above the tab bar instead, and the drawing stays usable above it.
+            <div className="fixed inset-x-2 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-30 max-h-[45dvh] overflow-y-auto rounded-xl border border-line bg-panel p-4 pr-11 shadow-lg sm:bottom-4 lg:hidden">
+              <button
+                type="button"
+                onClick={() => select(null)}
+                aria-label="Close"
+                className="absolute right-1.5 top-1.5 flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-panel-sunken hover:text-ink"
+              >
+                <X className="h-4 w-4" />
+              </button>
+              <GraphSelection
+                model={model}
+                selectedId={selectedId}
+                pinned={pinned}
+                path={path}
+                pathTo={pathTo}
+                onSelect={reveal}
+                onHover={setHoverId}
+                onCenter={onFocus}
+                onExpand={onExpand}
+                onUnpin={unpin}
+                onPathTo={setPathTo}
+              />
+            </div>
+          )}
           {compact ? null : (
             <>
               <Segmented
@@ -572,6 +614,7 @@ export function Canvas({
                 rings={arrange === 'rings' ? rings : []}
                 groups={groups}
                 showEgo={showYou || arrange === 'rings'}
+                showPossible={showPossible}
               />
             </g>
           </svg>
@@ -596,6 +639,7 @@ export function Canvas({
             onFitGroup={fitIds}
             onToggleCategory={(key) => setHidden((value) => addTo(value, key))}
             onToggleKind={(key) => setHiddenKinds((value) => addTo(value, key))}
+            showPossible={showPossible}
           />
         )}
       </div>

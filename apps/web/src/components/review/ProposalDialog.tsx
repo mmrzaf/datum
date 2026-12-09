@@ -87,7 +87,11 @@ export function ProposalDialog({
   // Only what is actually broken blocks. Leftover mentions and suggested types are optional.
   const blockers = diagnosable.length
   const hasSubstance =
-    extraction.entities.length + extraction.relations.length + extraction.claims.length > 0
+    extraction.entities.length +
+      extraction.relations.length +
+      extraction.claims.length +
+      extraction.updates.length >
+    0
   const canApprove =
     data.status === 'pending' && blockers === 0 && hasSubstance && !editing && !update.isPending
   const propertyLabel = (key: string) =>
@@ -201,6 +205,9 @@ export function ProposalDialog({
             ) : null}
             {data.claimCount ? (
               <Badge tone="outline">{plural(data.claimCount, 'fact', 'facts')}</Badge>
+            ) : null}
+            {data.updateCount ? (
+              <Badge tone="outline">{plural(data.updateCount, 'change', 'changes')}</Badge>
             ) : null}
             {data.edited ? <Badge tone="info">edited</Badge> : null}
           </div>
@@ -372,6 +379,40 @@ export function ProposalDialog({
                         </div>
                       )
                     })}
+                  </div>
+                </section>
+              ) : null}
+              {data.preview.updates.length ? (
+                <section>
+                  <div className="section-title mb-2">Changes to what you know</div>
+                  <div className="space-y-1">
+                    {data.preview.updates.map((item) => (
+                      <div
+                        key={`${item.change}:${item.connectionLabel}:${item.toLabel ?? ''}`}
+                        className="rounded border border-line px-2.5 py-1.5 text-sm"
+                      >
+                        <div>
+                          <span className="font-medium text-ink">{item.connectionLabel}</span>
+                          <span className="text-muted">
+                            {item.change === 'ended'
+                              ? item.toLabel
+                                ? ` · ended ${item.toLabel}`
+                                : ' · has ended'
+                              : ` · corrected to ${[
+                                  item.fromLabel ? `from ${item.fromLabel}` : null,
+                                  item.toLabel ? `until ${item.toLabel}` : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' ')}`}
+                          </span>
+                        </div>
+                        {item.quote ? (
+                          <blockquote className="mt-1 border-l border-accent/40 pl-2 text-xs italic text-muted">
+                            “{item.quote}”
+                          </blockquote>
+                        ) : null}
+                      </div>
+                    ))}
                   </div>
                 </section>
               ) : null}

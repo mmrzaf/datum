@@ -657,6 +657,159 @@ test('captures comfortably from a phone-sized screen', async ({ page }) => {
   await expect(page.getByRole('dialog', { name: 'New note' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog', { name: 'New note' })).toHaveCount(0)
+
+  // Quick capture asks as well as writes: the question opens the conversation on home.
+  await page.getByRole('button', { name: 'Write' }).click()
+  const quick = page.getByRole('dialog', { name: 'New note' })
+  await quick.getByRole('textbox').fill('What is still open?')
+  await quick.getByRole('button', { name: 'Ask', exact: true }).click()
+  await expect(page.getByText(/This is a read-only answer/)).toBeVisible({ timeout: 15_000 })
+})
+
+test('keeps what someone else said as theirs until the owner agrees', async ({ page }) => {
+  await ensureSignedIn(page)
+  const created = await page.request.post('/api/commands', {
+    headers: await headers(page),
+    data: {
+      idempotencyKey: 'e2e-perspective-people',
+      commands: [
+        { kind: 'createEntity', label: 'Wren Talley', typeKeys: ['core.person'] },
+        { kind: 'createEntity', label: 'Oriel Brandt', typeKeys: ['core.person'] },
+        { kind: 'createEntity', label: 'Saltmarsh Press', typeKeys: ['core.organization'] },
+      ],
+    },
+  })
+  const body = (await created.json()) as { affectedObjects: Array<{ id: string; label: string }> }
+  const id = (label: string) => body.affectedObjects.find((object) => object.label === label)!.id
+  const said = await page.request.post('/api/commands', {
+    headers: await headers(page),
+    data: {
+      idempotencyKey: 'e2e-perspective-claim',
+      commands: [
+        {
+          kind: 'recordRelation',
+          typeKey: 'core.employment',
+          roles: {
+            employee: { entityId: id('Oriel Brandt') },
+            employer: { entityId: id('Saltmarsh Press') },
+          },
+          basis: 'reported',
+          status: 'accepted',
+          assertedById: id('Wren Talley'),
+        },
+      ],
+    },
+  })
+  expect(said.ok()).toBe(true)
+
+  await page.goto(`/objects/${id('Oriel Brandt')}`)
+  const connection = page.getByRole('link', { name: /Wren Talley says: Employment/ }).first()
+  await expect(connection).toBeVisible()
+  await connection.click()
+  await page
+    .getByRole('link', { name: /Wren Talley says/ })
+    .first()
+    .click()
+  await expect(page.getByText('Wren Talley says this')).toBeVisible()
+  await page.getByRole('button', { name: 'I agree' }).click()
+  await page.getByRole('link', { name: 'You agree' }).click()
+  await expect(page.getByText('says this')).toHaveCount(0)
+
+  await page.goto(`/objects/${id('Oriel Brandt')}`)
+  await expect(
+    page
+      .getByRole('link', { name: /^Employment/ })
+      .filter({ hasNotText: 'says' })
+      .first(),
+  ).toBeVisible()
+})
+
+test('corrects a fact’s value and dates from its page, keeping the earlier version', async ({
+  page,
+}) => {
+  await ensureSignedIn(page)
+  const created = await page.request.post('/api/commands', {
+    headers: await headers(page),
+    data: {
+      idempotencyKey: 'e2e-correct-person',
+      commands: [{ kind: 'createEntity', label: 'Ilse Marrow', typeKeys: ['core.person'] }],
+    },
+  })
+  const person = ((await created.json()) as { affectedObjects: Array<{ id: string }> })
+    .affectedObjects[0]!.id
+  const recorded = await page.request.post('/api/commands', {
+    headers: await headers(page),
+    data: {
+      idempotencyKey: 'e2e-correct-fact',
+      commands: [
+        {
+          kind: 'recordProperty',
+          subjectId: person,
+          propertyKey: 'core.note',
+          value: { kind: 'text', value: 'Teaches piano' },
+        },
+      ],
+    },
+  })
+  const fact = (
+    (await recorded.json()) as { affectedObjects: Array<{ id: string; kind: string }> }
+  ).affectedObjects.find((object) => object.kind === 'assertion')!.id
+
+  await page.goto(`/objects/${fact}`)
+  await page.getByRole('button', { name: 'Revise claim' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Value').fill('Teaches cello')
+  await dialog.getByLabel('From').fill('2019-09')
+  await dialog.getByLabel('Until').fill('20x')
+  await dialog.getByRole('button', { name: /Save|Update/ }).click()
+  await expect(dialog.getByText('“20x” is not a date.')).toBeVisible()
+  await dialog.getByLabel('Until').fill('')
+  await dialog.getByRole('button', { name: /Save|Update/ }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByText(/Teaches cello/).first()).toBeVisible()
+  await expect(page.getByText(/2019/).first()).toBeVisible()
+  await expect(page.getByText(/revision 2/).first()).toBeVisible()
+})
+
+test('shows what is chosen in the graph over the drawing on a phone', async ({ page }) => {
+  await ensureSignedIn(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const created = await page.request.post('/api/commands', {
+    headers: await headers(page),
+    data: {
+      idempotencyKey: 'e2e-phone-graph',
+      commands: [
+        { kind: 'createEntity', label: 'Pocket Person', typeKeys: ['core.person'] },
+        { kind: 'createEntity', label: 'Pocket Skill', typeKeys: ['core.skill'] },
+      ],
+    },
+  })
+  const body = (await created.json()) as { affectedObjects: Array<{ id: string; label: string }> }
+  const person = body.affectedObjects.find((object) => object.label === 'Pocket Person')!
+  const skill = body.affectedObjects.find((object) => object.label === 'Pocket Skill')!
+  await page.request.post('/api/commands', {
+    headers: await headers(page),
+    data: {
+      idempotencyKey: 'e2e-phone-graph-relation',
+      commands: [
+        {
+          kind: 'recordRelation',
+          typeKey: 'core.expertise',
+          roles: { person: { entityId: person.id }, skill: { entityId: skill.id } },
+          basis: 'stated',
+          status: 'accepted',
+        },
+      ],
+    },
+  })
+
+  await page.goto(`/explore?view=graph&focus=${person.id}`)
+  const graph = page.getByRole('application', { name: /Graph of connections/ })
+  await graph.getByRole('button', { name: /Pocket Skill/ }).click()
+  const heading = page.getByRole('heading', { name: 'Pocket Skill' }).locator('visible=true')
+  await expect(heading).toBeInViewport()
+  await page.getByRole('button', { name: 'Close' }).locator('visible=true').click()
+  await expect(heading).toHaveCount(0)
 })
 
 test('keeps a failed session check separate from sign-out and recovers', async ({ page }) => {
