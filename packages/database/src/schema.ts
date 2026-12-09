@@ -91,6 +91,49 @@ export interface IdentityMappingsTable {
   payload: Generated<JsonColumn>
 }
 
+export interface IdentityDistinctionsTable {
+  id: Generated<string>
+  first_entity_id: string
+  second_entity_id: string
+  changeset_id: string | null
+  reason: string | null
+  created_at: Generated<Timestamp>
+}
+
+export interface DerivationsTable {
+  id: Generated<string>
+  kind: 'rule' | 'hypothesis'
+  rule_key: string
+  rule_version: number
+  conclusion_key: string
+  conclusion: JsonColumn
+  participant_ids: string[]
+  explanation: string
+  label: 'follows' | 'plausible' | 'correlation'
+  score: Generated<number>
+  premise_count: number
+  /** For a hypothesis, the premises the judge was shown, so it is not asked twice. */
+  judged_on: string | null
+  state: Generated<'current' | 'withdrawn' | 'unsupported' | 'confirmed' | 'rejected'>
+  state_reason: string | null
+  assertion_id: string | null
+  snoozed_until: Timestamp | null
+  computed_seq: string
+  created_at: Generated<Timestamp>
+  updated_at: Generated<Timestamp>
+}
+
+export interface DerivationPremisesTable {
+  derivation_id: string
+  assertion_revision_id: string
+}
+
+export interface UnderstandingStateTable {
+  id: Generated<number>
+  processed_seq: Generated<string>
+  updated_at: Generated<Timestamp>
+}
+
 export interface SourcesTable {
   id: Generated<string>
   object_kind: Generated<'source'>
@@ -502,6 +545,10 @@ export interface Database {
   definition_revisions: DefinitionRevisionsTable
   identity_aliases: IdentityAliasesTable
   identity_mappings: IdentityMappingsTable
+  identity_distinctions: IdentityDistinctionsTable
+  derivations: DerivationsTable
+  derivation_premises: DerivationPremisesTable
+  understanding_state: UnderstandingStateTable
   capture_threads: CaptureThreadsTable
   sources: SourcesTable
   source_revisions: SourceRevisionsTable

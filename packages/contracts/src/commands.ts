@@ -26,18 +26,6 @@ const assertionQualifiers = {
   evidence: evidenceList,
 }
 
-export const captureSourceCommandSchema = z.object({
-  kind: z.literal('captureSource'),
-  text: z.string().min(1).max(1_000_000),
-  title: z.string().max(300).optional(),
-  sourceKind: z.enum(['capture', 'observation', 'import']).default('capture'),
-  recordedAt: z.iso.datetime({ offset: true }).optional(),
-  clientTimezone: z.string().max(64).optional(),
-  locale: z.string().max(20).optional(),
-  attachmentIds: z.array(z.uuid()).max(20).optional(),
-})
-export type CaptureSourceCommand = z.infer<typeof captureSourceCommandSchema>
-
 export const createEntityCommandSchema = z.object({
   kind: z.literal('createEntity'),
   label: z.string().trim().min(1).max(300),
@@ -114,6 +102,17 @@ export const retractAssertionCommandSchema = z.object({
 })
 export type RetractAssertionCommand = z.infer<typeof retractAssertionCommandSchema>
 
+/**
+ * The owner takes someone else's claim as their own: a new claim of the owner's, with the other
+ * person as the one who reported it. The original stays theirs.
+ */
+export const adoptAssertionCommandSchema = z.object({
+  kind: z.literal('adoptAssertion'),
+  assertionId: z.uuid(),
+  expectedRevision: z.number().int().min(1),
+})
+export type AdoptAssertionCommand = z.infer<typeof adoptAssertionCommandSchema>
+
 export const reviseRelationCommandSchema = z.object({
   kind: z.literal('reviseRelation'),
   relationId: z.uuid(),
@@ -133,6 +132,24 @@ export const mergeEntitiesCommandSchema = z.object({
   reason: z.string().max(2_000).optional(),
 })
 export type MergeEntitiesCommand = z.infer<typeof mergeEntitiesCommandSchema>
+
+/** Removes a name that does not belong to an identity. The identity always keeps one name. */
+export const removeAliasCommandSchema = z.object({
+  kind: z.literal('removeAlias'),
+  entityId: z.uuid(),
+  label: z.string().trim().min(1).max(300),
+  reason: z.string().max(2_000).optional(),
+})
+export type RemoveAliasCommand = z.infer<typeof removeAliasCommandSchema>
+
+/** Records that two identities are different, so they are never offered as one again. */
+export const markDistinctCommandSchema = z.object({
+  kind: z.literal('markDistinct'),
+  firstId: z.uuid(),
+  secondId: z.uuid(),
+  reason: z.string().max(2_000).optional(),
+})
+export type MarkDistinctCommand = z.infer<typeof markDistinctCommandSchema>
 
 export const unmergeEntitiesCommandSchema = z.object({
   kind: z.literal('unmergeEntities'),
@@ -233,8 +250,11 @@ export const knowledgeCommandSchema = z.discriminatedUnion('kind', [
   reviseRelationCommandSchema,
   reviseAssertionCommandSchema,
   retractAssertionCommandSchema,
+  adoptAssertionCommandSchema,
   mergeEntitiesCommandSchema,
   unmergeEntitiesCommandSchema,
+  markDistinctCommandSchema,
+  removeAliasCommandSchema,
   splitEntityCommandSchema,
   createDefinitionCommandSchema,
   reviseDefinitionCommandSchema,

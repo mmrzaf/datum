@@ -9,7 +9,7 @@ import { reviewExtraction } from './extraction-review'
 export interface PruneInvalidResult {
   extraction: ExtractionResult
   diagnostics: ExtractionDiagnostic[]
-  removed: { entities: number; relations: number; claims: number }
+  removed: { entities: number; relations: number; claims: number; updates: number }
   removedItems: ExtractionDiagnostic[]
   remainingBlocking: ExtractionDiagnostic[]
 }
@@ -34,7 +34,7 @@ export async function pruneInvalidExtraction(
   input: ExtractionResult,
 ): Promise<PruneInvalidResult> {
   let extraction = input
-  const removed = { entities: 0, relations: 0, claims: 0 }
+  const removed = { entities: 0, relations: 0, claims: 0, updates: 0 }
   const removedItems: ExtractionDiagnostic[] = []
   const note = (message: string) => {
     if (removedItems.length >= MAX_REMOVED_NOTICES) return
@@ -59,6 +59,7 @@ export async function pruneInvalidExtraction(
     const entityIds = new Set<string>()
     const relationIndices = new Set<number>()
     const claimIndices = new Set<number>()
+    const updateIndices = new Set<number>()
     for (const diagnostic of blocking) {
       const entityId = diagnostic.item?.startsWith('entity:')
         ? diagnostic.item.slice('entity:'.length)
@@ -68,6 +69,8 @@ export async function pruneInvalidExtraction(
       if (relationIndex !== null) relationIndices.add(relationIndex)
       const claimIndex = itemIndex(diagnostic.item, 'claim:')
       if (claimIndex !== null) claimIndices.add(claimIndex)
+      const updateIndex = itemIndex(diagnostic.item, 'update:')
+      if (updateIndex !== null) updateIndices.add(updateIndex)
     }
 
     const seen = new Set<string>()
@@ -99,10 +102,19 @@ export async function pruneInvalidExtraction(
       return false
     })
 
+    const updates = extraction.updates.filter((_update, index) => {
+      if (!updateIndices.has(index)) return true
+      removed.updates += 1
+      const diagnostic = blocking.find((item) => item.item === `update:${index}`)
+      note(`Removed a change to a connection: ${diagnostic?.message ?? 'invalid change'}.`)
+      return false
+    })
+
     const changed =
       entities.length !== extraction.entities.length ||
       relations.length !== extraction.relations.length ||
-      claims.length !== extraction.claims.length
+      claims.length !== extraction.claims.length ||
+      updates.length !== extraction.updates.length
     if (!changed) {
       return {
         extraction,
@@ -112,7 +124,7 @@ export async function pruneInvalidExtraction(
         remainingBlocking: blocking,
       }
     }
-    extraction = { ...extraction, entities, relations, claims }
+    extraction = { ...extraction, entities, relations, claims, updates }
   }
 
   const { review } = await reviewExtraction(context, sourceText, extraction)

@@ -1,20 +1,27 @@
 import { randomUUID } from 'node:crypto'
-import type { JsonValue } from '@datum/contracts'
+import { canonicalJson, type JsonValue } from '@datum/contracts'
 import { SEED_DEFINITIONS, validateSeedSet } from '@datum/ontology'
 import { sql } from 'kysely'
-import type { DatabaseHandle } from './connection'
+import { type DatabaseHandle, lockChangesetSequence, nextChangesetSeq } from './connection'
 import { uuidv5 } from './ids'
 
 export interface SeedReport {
   inserted: number
+  /** Core definitions that gained a revision because the software's definition changed. */
+  revised: number
+  /** Core definitions the owner has revised, kept as the owner left them. */
+  kept: number
   skipped: number
   changesetId: string
 }
 
 /**
- * Seed only missing core definitions. An existing definition is never
- * overwritten: owner revisions and historical meaning take precedence over a
- * software upgrade. New seed keys are added idempotently.
+ * Seed missing core definitions, and carry a changed core definition to an existing installation
+ * as a new revision, so earlier revisions keep their meaning for what was recorded under them.
+ * A definition whose latest revision is the owner's own is never revised by an upgrade: the
+ * owner's version takes precedence. Seeding the same software twice changes nothing. A core
+ * definition may only change compatibly (a role made optional, a type accepted, a better label):
+ * what was recorded under the earlier revision must stay valid under the new one.
  */
 export async function seedCoreOntology(handle: DatabaseHandle): Promise<SeedReport> {
   const { db } = handle
@@ -52,16 +59,88 @@ export async function seedCoreOntology(handle: DatabaseHandle): Promise<SeedRepo
   }
 
   let inserted = 0
+  let revised = 0
+  let kept = 0
   let skipped = 0
   await db.transaction().execute(async (tx) => {
+    let revisionChangeset: string | null = null
     for (const seed of SEED_DEFINITIONS) {
       const existing = await tx
         .selectFrom('definitions')
-        .select(['id'])
+        .select(['id', 'current_revision'])
         .where('key', '=', seed.key)
         .executeTakeFirst()
       if (existing) {
-        skipped += 1
+        const latest = await tx
+          .selectFrom('definition_revisions')
+          .innerJoin('changesets', 'changesets.id', 'definition_revisions.changeset_id')
+          .select([
+            'definition_revisions.revision',
+            'definition_revisions.label',
+            'definition_revisions.description',
+            'definition_revisions.aliases',
+            'definition_revisions.status',
+            'definition_revisions.body',
+            'changesets.kind as changeset_kind',
+          ])
+          .where('definition_revisions.definition_id', '=', existing.id)
+          .where('definition_revisions.revision', '=', existing.current_revision)
+          .executeTakeFirstOrThrow()
+        const unchanged =
+          latest.label === seed.label &&
+          latest.description === seed.description &&
+          canonicalJson(latest.aliases ?? []) === canonicalJson(seed.aliases ?? []) &&
+          latest.status === (seed.status ?? 'active') &&
+          canonicalJson(latest.body) === canonicalJson(seed.body)
+        if (unchanged) {
+          skipped += 1
+          continue
+        }
+        if (latest.changeset_kind !== 'seed') {
+          kept += 1
+          continue
+        }
+        if (!revisionChangeset) {
+          await lockChangesetSequence(tx)
+          const seq = await nextChangesetSeq(tx)
+          revisionChangeset = randomUUID()
+          await tx
+            .insertInto('changesets')
+            .values({
+              id: revisionChangeset,
+              actor_id: null,
+              kind: 'seed',
+              idempotency_key: `core-ontology-revision-${seq}`,
+              request_hash: null,
+              committed_seq: seq,
+              note: 'Core ontology update',
+              metadata: JSON.stringify({ seed: true }),
+              result: JSON.stringify({}),
+            })
+            .execute()
+        }
+        await tx
+          .insertInto('definition_revisions')
+          .values({
+            id: randomUUID(),
+            definition_id: existing.id,
+            revision: latest.revision + 1,
+            label: seed.label,
+            description: seed.description,
+            aliases: seed.aliases ?? [],
+            status: seed.status ?? 'active',
+            body: JSON.stringify(seed.body),
+            author_id: null,
+            note: 'Core definition updated with the software',
+            changeset_id: revisionChangeset,
+          })
+          .execute()
+        await tx
+          .updateTable('definitions')
+          .set({ current_revision: latest.revision + 1 })
+          .where('id', '=', existing.id)
+          .execute()
+        revised += 1
         continue
       }
       const definitionId = uuidv5(`definition:${seed.key}`)
@@ -100,7 +179,7 @@ export async function seedCoreOntology(handle: DatabaseHandle): Promise<SeedRepo
       inserted += 1
     }
   })
-  return { inserted, skipped, changesetId: changeset.id }
+  return { inserted, revised, kept, skipped, changesetId: changeset.id }
 }
 
 export async function seedDefaultViews(handle: DatabaseHandle): Promise<number> {

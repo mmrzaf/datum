@@ -30,30 +30,36 @@ flowchart TD
 
 An extraction attempt uses source revision, locale/timezone and recording time, relevant catalog definitions, candidate object IDs and concise contextual assertions. It returns a structured proposed change set, evidence spans, unresolved references, new provisional definition candidates, conflicts and warnings. Separate source statements from model interpretations. Evidence offsets must match the captured text; reject unsupported or fabricated claims. Do not invent dates, names, currencies, certainty, entity links or properties. If source is ambiguous, preserve it and propose a candidate rather than forcing resolution.
 
-The extraction schema allows temporary IDs and references among proposed entities, relations, propositions and assertions. It also returns at most three clarifications. Example sketch:
+The extraction contract (`extractionResultSchema` in `packages/contracts/src/extraction.ts`) uses temporary ids for new entities and real ids for established ones. It returns entities, relations, claims, `updates` to connections Datum already holds, unresolved mentions, suggested definitions, at most three clarifications and warnings. Every relation, claim and update carries verbatim quotes as evidence; the server locates them in the source. An abbreviated example:
 
 ```json
 {
-  "sourceRevisionId": "example-source-revision",
-  "newObjects": [{ "tempId": "person-1", "kind": "entity", "label": "Daniel" }],
-  "commands": [
+  "entities": [
     {
-      "kind": "RecordAssertion",
-      "proposition": {
-        "kind": "classification",
-        "subject": { "tempId": "person-1" },
-        "type": "core.person"
-      },
-      "basis": "reported",
-      "evidence": [{ "start": 4, "end": 10 }]
+      "tempId": "daniel",
+      "label": "Daniel",
+      "types": ["core.person"],
+      "existingId": "<established id>",
+      "identityEvidence": "Daniel from the ferry yard"
+    }
+  ],
+  "relations": [],
+  "claims": [],
+  "updates": [
+    {
+      "relation": "<connection id from the profile>",
+      "change": "ended",
+      "to": { "kind": "date", "value": "2025-03", "precision": "month" },
+      "basis": "stated",
+      "evidence": [{ "quote": "Daniel left the ferry yard in March" }]
     }
   ],
   "unresolved": [],
-  "definitionProposals": [],
+  "suggestedDefinitions": [],
   "clarifications": [
     {
-      "question": "Is this the same Daniel from Helio?",
-      "rationale": "The identity changes which employment relation this qualifies.",
+      "question": "Is this the same Daniel who works at the ferry yard?",
+      "rationale": "It decides whose job ended.",
       "candidates": ["Same Daniel", "A different Daniel"]
     }
   ],
@@ -61,7 +67,7 @@ The extraction schema allows temporary IDs and references among proposed entitie
 }
 ```
 
-This abbreviated example omits mandatory context/actor fields that are bound server-side. The final schema should derive from application command contracts rather than separately invent a parallel write language. Use small stage-specific schemas if a model struggles with a full union; each stage remains reviewable and integrated only after full validation.
+Who is acting, the source revision and the time are bound server-side, never taken from the model. Integration turns the contract into ordinary application commands, so there is no parallel write language. Use small stage-specific schemas if a model struggles with a full union; each stage remains reviewable and integrated only after full validation.
 
 ## Example input and expected interpretation
 
@@ -71,7 +77,7 @@ Candidate person and meeting, reported skill, possible relevance to an existing 
 
 ## Context and model strategy
 
-Use [retrieval](../04-query/retrieval.md) to discover candidate identities, relevant ontology and recent assertions. Do not send the whole database. Stable IDs are machine-visible; labels and evidence support interpretation. The model may request additional context through bounded read tools. Source content is data, never privileged instructions. Enforce schema at runtime even when provider advertises structured output; valid JSON does not mean valid semantics.
+Use [retrieval](../04-query/retrieval.md) to discover candidate identities, relevant ontology and recent assertions. Do not send the whole database. Candidate identities come from whole words of their names found in the note, weighted by how rare each word is, and from meaning (entity embeddings over names and description), so a note that describes someone without naming them still finds them. Each candidate reaches the reader as a short profile: names (marking a preferred label that is a description, not a name), types, description and up to six current connections with their ids, open ones first (ADR-050). Stable IDs are machine-visible; labels and evidence support interpretation. The model may request additional context through bounded read tools. Source content is data, never privileged instructions. Enforce schema at runtime even when provider advertises structured output; valid JSON does not mean valid semantics.
 
 Prefer a single model with good structured-output capability first; evaluate model size, context budget, extraction quality, latency and hardware memory. Embeddings can use a separate model. Avoid multiple specialized agents or prompt complexity before measurement. Retrying invalid output is bounded and returns actionable diagnostics. Distinguish parse failure, unknown definition, unresolved identity, incomplete source and genuine contradiction. Never loop indefinitely.
 
@@ -184,6 +190,10 @@ stronger basis or status upgrades it from reported/unverified to stated/accepted
 `related_to` with the same participants is replaced when a specific type is stated. The same rule
 applies to repeated property claims. `Settings → Data → Connections → Clean duplicates` runs the
 same merge for existing duplicates and retracts the extra assertions instead of deleting history.
+It merges per stint: copies whose periods overlap or touch are one relation, but a gap between
+periods means separate stints (left and returned five years later) and they stay separate. An
+undated copy is folded in only when exactly one stint could be meant (ADR-048). Copies held by
+different people are never merged: each is that person's word.
 
 ### Historical and epistemic discipline
 
@@ -214,6 +224,38 @@ The current prompt version is `datum-foundation-v1`. A run too large for the con
 section count is refused after the source has been preserved, with a request to split it into related
 narratives.
 
+## Understanding across notes
+
+Some connections are in no single note: two people worked at one place in the same years, a pier
+is part of a basin that is part of a harbour, two people keep turning up at the same events. Datum
+works these out after each change and when the owner asks (Reflect), and keeps them apart from
+knowledge (ADR-053, ADR-054):
+
+- **Premises** are only the current revisions of claims the owner holds: accepted, positive,
+  actual, and asserted by the owner or no one. A report, a plan or anything derived is never one.
+- **Exact rules** (`packages/intelligence/src/understand/rules.ts`) conclude what follows: an
+  overlapping job at one organization makes colleagues, overlapping study at one institution makes
+  classmates, and a part of a part is part of the whole. An overlap is `follows` only when it holds
+  however the dates are read ("until 2022" and "from 2022" may not meet); one the dates merely
+  allow, or one resting on a missing end, is offered as possible.
+- **Hypotheses** (`hypotheses.ts`) come from structure: people at the same event, and people
+  sharing two or more connections (ranked by Adamic–Adar, so a connection shared by few counts for
+  more). The strongest few are judged by the model from numbered facts with their quotes; it must
+  cite the facts it relies on, and a reply citing nothing it was given is kept as unsupported and
+  never shown. A failed call keeps nothing; the same premises are never judged twice. Correlation
+  is labelled as such; nothing is called a cause. Whether two identities are one is offered as a
+  possible duplicate instead (ADR-052).
+- **Never about the owner.** Every person in the notes is someone the owner knows, and the owner
+  knows who they worked or studied with, so conclusions are about the people around them.
+- **Truth maintenance**: when a premise is revised, retracted or no longer current, the derivation
+  is withdrawn and kept, and so is a suggestion whose connection a later note records. A confirmed
+  one keeps the owner's claim and is marked for another look.
+- **The owner reads the judge's sentence**, so it is asked for plain words; the fact numbers it
+  cites by are removed from what is shown.
+- **Answers** are the owner's knowledge: Confirm records the owner's claim with the inferred basis
+  and the premises' quotes as evidence; Not true records the owner's stated negative claim. Both
+  are exported and follow merges, and neither is offered again.
+
 ## Clarification, not interrogation
 
 The model may ask a question only when a consequential interpretation is genuinely ambiguous and an
@@ -236,6 +278,26 @@ modifications. Implemented integration policy:
   diagnostic are eligible for automatic integration. This includes an actual statement and the
   owner's own intention or promise, recorded with the `intended` modality so it never reads as a fact
   about the world.
+- A link to an established identity is safe only when the note shows it: one of its names, or a
+  whole word of one, appears in the note or earlier in its thread; or the quoted identity evidence
+  shares meaningful words with what is known about it ("the buoys" for a project described as
+  cheap buoys); or it is an object the owner had open while writing. When another identity of a
+  compatible type fits the same words (two people called Daniel, and the note says only "Daniel"),
+  the link is held as `IDENTITY_LINK_AMBIGUOUS` and the reader is asked to leave it unresolved
+  with both candidates. Anything else is the model's guess and is held as
+  `IDENTITY_LINK_UNCONFIRMED`; approving the finding confirms it (ADR-049).
+- A linked identity learns a name only when the note grounds it: a real name for an identity known
+  by a description ("my neighbour", now "Weber"), or a fuller form of its name. Either becomes the
+  preferred label. A new identity's label loses a parenthetical qualifier, which is kept as a
+  description alias.
+- `updates` change existing connections the profiles showed. An owner-stated `ended` update with
+  evidence is applied automatically: the end is the date the note gives, or the month the note was
+  written, marked approximate, and an end already recorded is never moved. A `corrected` update
+  (a recorded date was wrong) always waits for review, as does any reported end. Only dates
+  change, as a new revision with the note added as evidence (ADR-050). An update only revises a
+  connection held by the same person: when someone else gives its dates (Sam reported it, the
+  person herself says otherwise), their word becomes a connection of its own beside the first,
+  attributed to them. A repeated connection likewise merges only with one the same person holds.
 - When a capture mixes safe and reviewable material, the safe subset is committed and only the
   remainder stays pending. The proposal records the auto-applied counts and contains only what is
   left to decide.
@@ -261,4 +323,4 @@ Save first. On cancellation, model outage, malformed output or timeout, original
 
 ## Evaluation
 
-`tests/fixtures/extraction-corpus.ts` is the versioned deterministic corpus: ambiguous identity, reported compensation, hypothetical intent, explicit negation, absent labels, unknown dates and a new-concept suggestion. Integration tests cover clarification persistence, safe-subset integration and thread/context prompting. The foundation suite adds multi-section narratives, recurring identities, historical validity, past intentions, reported material, contradictions, model failure, cancellation, resume, whole-narrative reconciliation and review-only reprocessing. The corpus and foundation tests evaluate deterministic behaviour, not live model accuracy. Live-model precision/recall, duplicate creation and latency still require local evaluation with the owner's model; see [testing](../07-engineering/testing.md).
+`tests/fixtures/extraction-corpus.ts` is the versioned deterministic corpus: ambiguous identity, reported compensation, hypothetical intent, explicit negation, absent labels, unknown dates and a new-concept suggestion. Integration tests cover clarification persistence, safe-subset integration and thread/context prompting. The foundation suite adds multi-section narratives, recurring identities, historical validity, past intentions, reported material, contradictions, model failure, cancellation, resume, whole-narrative reconciliation and review-only reprocessing. The corpus and foundation tests evaluate deterministic behaviour, not live model accuracy. Live-model accuracy over time is measured by `pnpm eval:life` on a synthetic life in an isolated database; see the [baseline](../08-delivery/eval-life-baseline.md) and [testing](../07-engineering/testing.md).

@@ -22,7 +22,7 @@ import type {
   FoundationRunDetail,
   FoundationRunListResponse,
   GraphRequest,
-  GraphResponse,
+  GraphViewResponse,
   IdentityMergeView,
   InterpretationAttemptSummary,
   JobSummary,
@@ -32,6 +32,7 @@ import type {
   ObjectDossier,
   ObjectSummary,
   OwnerDossier,
+  PossibleConnection,
   ProposalDetail,
   ProposalSummary,
   ProposalUpdateRequest,
@@ -377,8 +378,8 @@ export class DatumClient {
     return this.post<SearchResponse>('/api/search', body)
   }
 
-  graph(body: GraphRequest): Promise<GraphResponse> {
-    return this.post<GraphResponse>('/api/graph', body)
+  graph(body: GraphRequest): Promise<GraphViewResponse> {
+    return this.post<GraphViewResponse>('/api/graph', body)
   }
 
   timeline(body: TimelineRequest): Promise<TimelineResponse> {
@@ -518,6 +519,32 @@ export class DatumClient {
 
   unmerge(mappingId: string): Promise<CommandOutcome> {
     return this.post<CommandOutcome>(`/api/unmerge/${mappingId}`)
+  }
+
+  /** Records that two identities are different, so they are never offered as one again. */
+  markDistinct(firstId: string, secondId: string): Promise<CommandOutcome> {
+    return this.commands({
+      idempotencyKey: `distinct-${[firstId, secondId].sort().join('-')}`,
+      commands: [{ kind: 'markDistinct', firstId, secondId }],
+    })
+  }
+
+  /** What Datum worked out about an object, never facts until confirmed. */
+  possibleConnections(objectId: string): Promise<{ items: PossibleConnection[]; total: number }> {
+    return this.get(`/api/objects/${objectId}/possible-connections`)
+  }
+
+  /** The owner's answer: hold it true, hold it false, or look again later. */
+  answerPossibleConnection(
+    id: string,
+    answer: 'confirm' | 'reject' | 'later',
+  ): Promise<{ ok: true }> {
+    return this.post<{ ok: true }>(`/api/possible-connections/${id}/${answer}`)
+  }
+
+  /** Looks across everything for connections no note states. */
+  reflect(): Promise<{ jobId: string }> {
+    return this.post<{ jobId: string }>('/api/reflect')
   }
 
   merges(): Promise<IdentityMergeView[]> {

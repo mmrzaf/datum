@@ -1,9 +1,124 @@
 # Release report
 
-**Current release:** Datum 1.3.6. The sections below the 1.3.6 summary describe 1.3.5, 1.3.4, 1.3.3,
-1.3.2, 1.3.1, 1.3.0, 1.2.5, 1.2.4, 1.2.3, 1.2.2, 1.2.1, 1.2.0, 1.1.1, 1.1.0 and 1.0.0 and are kept
-as the record of those releases; surface names in the 1.0.0 record (Desk, Perspectives, Decisions)
-are the 1.0.0 names.
+**Current release:** Datum 1.4.0. The sections below the 1.4.0 summary describe 1.3.6, 1.3.5,
+1.3.4, 1.3.3, 1.3.2, 1.3.1, 1.3.0, 1.2.5, 1.2.4, 1.2.3, 1.2.2, 1.2.1, 1.2.0, 1.1.1, 1.1.0 and 1.0.0
+and are kept as the record of those releases; surface names in the 1.0.0 record (Desk,
+Perspectives, Decisions) are the 1.0.0 names.
+
+## 1.4.0
+
+Datum used to read each note on its own. It now reads a note against what it already knows, works
+out what no single note says, keeps what other people told you as theirs, and draws the graph
+around the people in it.
+
+**Reading in context (ADR-050).** One resolver serves ordinary capture and Foundation. Candidates
+for who or what a note means come from whole-word name matches weighted by rarity and from meaning,
+not substring hits ("same" no longer suggests Sam), and reach the model as short profiles of their
+facts and connections with their ids. The reading can return `updates`: a note that says a job, a
+home or a team has ended closes that connection, dated by the note, and a correction to a recorded
+date waits for you. A connection that begins as the note is written starts at the note's date, and
+a move ends the previous home. A person is never linked under a name they are not known by unless
+something else in the note points to them; that becomes a question instead. Each person's word on a
+connection stays theirs: when someone else gives its dates, that is recorded beside the first claim,
+never as a revision of it, and a repeated connection merges only with one the same person holds.
+
+**Identity without rewriting history (ADR-052).** A merge appends revisions and records exactly
+which slots changed, so a query as of an earlier time still reads the identities as they were, and
+unmerge reverses only those slots. A connection only between the two merged identities is retracted
+rather than joined to itself. Identities that may be one are offered under "Who is this?" in the
+Inbox with their reasons, never merged on their own; telling Datum two are different is remembered.
+Duplicate cleanup keeps separate stints apart, two periods at one employer stay two connections,
+and never merges one person's claim into another's.
+
+**What Datum works out (ADR-053, ADR-054).** Exact rules (two people at one place at the same time,
+a part of a part, people often seen together) and model-judged hypotheses live in their own tier,
+each with the claims it rests on. A hypothesis is never a fact and never a premise; it is withdrawn,
+not deleted, when a premise stops holding or a note records it. After every write a durable job
+refreshes the rules and judges at most three hypotheses around what changed; Reflect in the Inbox
+does the same over everything with a budget of twelve. There are no timers. Possible connections
+appear in the Inbox, the object sheet and as a dashed graph layer, each with Why, Confirm, Not true
+and Later.
+
+**Your view, others attributed (ADR-055).** Queries, saved views, the timeline, the graph and Ask
+show by default what you hold. Someone else's accepted claim reads "Sam says…" and is reachable with
+`perspective: everyone`; I agree records your own claim of it. Ask starts from your view, looks at
+what others said when yours is silent, and then names who said it; it sees each connection with its
+period, so two stints stay two. A conflict is two of your own claims
+that cannot both hold; you against someone else is a disagreement, shown apart.
+
+**A people-first graph (ADR-056).** The server says what each item is at root and how many of your
+notes speak of it. People are tinted discs with initials, sized by those notes and named first;
+under a name, a relation stated between you says how they stand to you ("Family", "Manager"). Groups
+come from the people, tied by what is stated between them and by the settings they share, and are
+named after a setting all of them share or else after them. A thing with a single tie hangs beside
+the item it belongs to. Selecting a connection opens its evidence over the graph. Rings name each
+ring in an empty stretch and fade lines that skip rings; on a phone the graph opens on about a dozen
+people and a pick slides above its card. The Kinds arrangement and the names switch were removed,
+Clusters is now Groups, and tasks join "Tasks and other things" so events have their own colour.
+
+**Smaller fixes.**
+
+- An item's page and sheet date it by the notes about it ("In 3 notes, from March 2025 to June
+  2026"), not by when the record was stored, and a page with connections no longer says "No details
+  yet".
+- Ask's answers read the `[[id|Name]]` and `[[Name]]` markers models write besides `[[id]]`, and
+  Ask sees up to eighty of an item's connections, and is told when there are more.
+- A connection's own page lists who takes part in it; since 1.0 that list was empty. It no longer
+  shows its internal definition revision or an empty details section.
+- Ask can look at a neighbourhood as it was, not only as it is today, so "where did I work before"
+  finds jobs that have ended.
+- The interface says connections, facts and kinds throughout, never relations, claims or entity
+  types.
+- Phone capture keeps Ask and the receipt, fields no longer zoom, and the theme no longer flashes.
+- `pnpm eval:life` replaces `eval:model`: an invented 18 months of notes scored for identity,
+  connections, dates, standing, pollution, hidden connections and answers
+  ([evaluation](eval-life-baseline.md)).
+
+**Upgrading.** 1.4.0 adds one migration, `002_understanding`, which only creates tables
+(identity distinctions, derivations and their premises, understanding progress); existing rows are
+not touched, and the seeder reports what it added or revised. Two things change what you see: claims
+other people made leave the default view and show as theirs, and derived connections start to
+appear in the Inbox after the next capture or a Reflect.
+
+1. Back up the database and artifacts.
+2. Set `DATUM_VERSION=1.4.0`, `docker compose pull`, `docker compose up -d`.
+3. Run the integrity audit, `docker compose exec datum node dist/integrity.js`, and read it. It
+   changes nothing. It lists separate periods an earlier duplicate cleanup merged, a person's claim
+   it folded into someone else's, names attached by an unconfirmed link, links a note never names,
+   merges whose history earlier versions rewrote, possible duplicate people, and the claims by
+   others that now show as theirs. A claim of someone else's that an earlier version folded your own
+   later note into is marked: agree with it to keep it in your view. Repair only the items you
+   choose with `--repair <id>,<id>`.
+
+A database written by 1.3.6 was upgraded in testing: every entity, fact and connection read the same
+through the 1.4.0 API, and the audit found nothing to repair.
+
+On the synthetic life (an invented 18 months of notes; [evaluation](eval-life-baseline.md)), with
+every reading reviewed and with none:
+
+| Measure                | Review all: 1.3.6 | Review all: 1.4.0 | Review none: 1.3.6 | Review none: 1.4.0 |
+| ---------------------- | ----------------- | ----------------- | ------------------ | ------------------ |
+| Identity B³ F1         | 0.932             | 0.873             | 0.555              | 0.654              |
+| Duplicated people      | 2                 | 0                 | 1                  | 0                  |
+| Connections found      | 28 / 30           | 27 / 30           | 13 / 30            | 19 / 30            |
+| … with the right dates | 8 / 15            | 14 / 15           | 5 / 7              | 9 / 12             |
+| Forbidden conclusions  | 0                 | 0                 | 0                  | 0                  |
+| Questions              | 10 / 12           | 9 / 12            | 9 / 12             | not asked          |
+
+With review, dates are the gain and identity is the cost: every 1.4.0 recording scores below every
+1.3.6 run (0.897 to 0.932), because more later mentions stay unlinked (20 against 12), while no two
+people are merged and none is duplicated. Connections found and questions are within the spread
+between live runs. Without review, half again as many connections reach the graph, every one with
+the right standing but one.
+
+| Check (1.4.0 working tree)    | Result                                                           |
+| ----------------------------- | ---------------------------------------------------------------- |
+| `pnpm typecheck`, `pnpm lint` | Passed.                                                          |
+| `pnpm test`                   | **291 passed** in 44 files.                                      |
+| `pnpm build`                  | Web, server and CLI passed.                                      |
+| `pnpm test:e2e`               | **30 passed**: 27 on desktop Chrome, 3 on a touch phone profile. |
+| Upgrade from 1.3.6            | Same entities, facts and connections; audit found nothing.       |
+| `pnpm eval:life`              | As in the table above, on synthetic notes only.                  |
 
 ## 1.3.6
 

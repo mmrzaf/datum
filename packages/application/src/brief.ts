@@ -41,13 +41,15 @@ export async function buildBrief(
 ): Promise<BriefResponse> {
   const { today, horizon } = briefingRange(window, context.timezone)
   const since = daysAgo(window === 'day' ? 1 : 7)
-  const [agenda, tasks, commitments, finance, conflicts] = await Promise.all([
+  const [agenda, tasks, commitments, finance, groups] = await Promise.all([
     agendaItems(context, { until: horizon }),
     tasksSummary(context),
     commitmentsSummary(context),
     financialSummary(context),
     findConflicts(context),
   ])
+  // Someone else saying otherwise is not a decision waiting for the owner.
+  const conflicts = groups.filter((group) => group.kind === 'conflict')
 
   const proposalRows = await sql<{
     id: string

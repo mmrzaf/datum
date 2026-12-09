@@ -170,7 +170,7 @@ export function ReviseRelationDialog({
     setError(null)
     if (duplicateRoles.size) {
       setError(
-        'This relation has multi-valued roles. Revise it through the SDK so every participant is preserved explicitly.',
+        'This connection has several people or things in one role. Revise it through the SDK so each of them is kept.',
       )
       return
     }
@@ -242,7 +242,7 @@ export function ReviseRelationDialog({
                 <div className="rounded-md border border-line p-3">
                   <Label className="mb-0">{role.label}</Label>
                   <p className="mt-2 text-sm text-ink-soft">
-                    Literal value is preserved; edit it through a claim command.
+                    This value is kept as it is; change it as a fact.
                   </p>
                 </div>
               ) : (

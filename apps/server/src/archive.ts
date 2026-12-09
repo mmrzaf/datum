@@ -24,6 +24,7 @@ const CANONICAL_TABLES = [
   'ingestion_run_entities',
   'identity_aliases',
   'identity_mappings',
+  'identity_distinctions',
   'values',
   'relations',
   'relation_revisions',
@@ -43,6 +44,9 @@ const CANONICAL_TABLES = [
   'deletion_events',
 ] as const
 
+/** Tables an archive written by an earlier release of format 1 does not contain. */
+const TABLES_ADDED_SINCE_FORMAT_1: ReadonlySet<string> = new Set(['identity_distinctions'])
+
 const INSERT_ORDER = [
   'objects',
   'changesets',
@@ -56,6 +60,7 @@ const INSERT_ORDER = [
   'ingestion_runs',
   'identity_aliases',
   'identity_mappings',
+  'identity_distinctions',
   'ingestion_run_entities',
   'values',
   'relations',
@@ -196,8 +201,9 @@ export async function exportArchive(
       'This archive contains canonical information, ontology revisions, capture threads, sources,',
       'changesets, evidence, proposals, clarifications, foundation reading checkpoints and referenced',
       'artifact bytes. Authentication',
-      'secrets, sessions, API tokens, search documents and embeddings are intentionally',
-      'excluded; the indexes are rebuilt after import.',
+      'secrets, sessions, API tokens, search documents, embeddings and possible connections are',
+      'intentionally excluded; they are rebuilt after import. Answers you gave to possible',
+      'connections are ordinary facts and are included.',
       '',
       'Import replaces canonical data in a Datum instance. It does not replace logins.',
       'For operational recovery prefer a PostgreSQL backup plus the artifact volume.',
@@ -288,6 +294,10 @@ export function parseArchive(buffer: Uint8Array): ParsedArchive {
   const tables = new Map<string, Array<Record<string, unknown>>>()
   for (const table of INSERT_ORDER) {
     const content = files[`data/${table}.jsonl`]
+    if (!content && TABLES_ADDED_SINCE_FORMAT_1.has(table)) {
+      tables.set(table, [])
+      continue
+    }
     if (!content) throw new Error(`The archive is missing data/${table}.jsonl`)
     tables.set(table, parseJsonl(content))
   }
@@ -415,12 +425,13 @@ export async function applyImport(
     await database.db.transaction().execute(async (tx) => {
       await sql`TRUNCATE TABLE
       objects, entities, definitions, definition_revisions, identity_aliases,
-      identity_mappings, capture_threads, sources, source_revisions, artifacts, values, relations,
+      identity_mappings, identity_distinctions, capture_threads, sources, source_revisions, artifacts, values, relations,
       relation_revisions, relation_participants, propositions, assertions,
       assertion_revisions, assertion_contexts, evidence, changesets, change_items,
       interpretation_attempts, proposals, clarifications, ingestion_runs, ingestion_segments,
       ingestion_run_entities, saved_queries, app_settings,
-      deletion_events, search_documents, embeddings CASCADE`.execute(tx)
+      deletion_events, search_documents, embeddings,
+      derivations, derivation_premises, understanding_state CASCADE`.execute(tx)
       for (const table of INSERT_ORDER) {
         const rows = parsed.tables.get(table) ?? []
         for (const row of rows) {

@@ -9,7 +9,7 @@ type Fragment = RawBuilder<unknown>
  * One definition of assertion visibility for every query surface: structured
  * queries, graph traversal, timelines, evidence and Ask. A revision is visible
  * when it is the latest revision committed at or before the knowledge cutoff and
- * it satisfies the requested status, modality, polarity and validity scope.
+ * it satisfies the requested status, modality, polarity, perspective and validity scope.
  */
 export function visibleAssertionsCte(scope: ResolvedScope): Fragment {
   const statuses =
@@ -33,6 +33,11 @@ export function visibleAssertionsCte(scope: ResolvedScope): Fragment {
           sql`, `,
         )})`
   const polarityCondition = scope.includeNegative ? sql`TRUE` : sql`ar.polarity = 'positive'`
+  // Someone else's claim is theirs; the owner holds it only by adopting it as their own claim.
+  const perspectiveCondition =
+    scope.perspective === 'everyone'
+      ? sql`TRUE`
+      : sql`(ar.asserted_by_id IS NULL OR ar.asserted_by_id = ${scope.ownerEntityId}::uuid)`
   const validityCondition = sql`(
     ar.validity_kind = 'atemporal'
     OR (ar.validity_kind = 'unknown' AND ${scope.includeUnknownValidity}::boolean)
@@ -60,7 +65,8 @@ export function visibleAssertionsCte(scope: ResolvedScope): Fragment {
            ar.valid_to_date, ar.asserted_by_id, ar.revision, ar.created_at
       FROM assertion_revisions ar
       ${currentJoin}
-     WHERE ${statusCondition} AND ${modalityCondition} AND ${polarityCondition} AND ${validityCondition}
+     WHERE ${statusCondition} AND ${modalityCondition} AND ${polarityCondition}
+       AND ${perspectiveCondition} AND ${validityCondition}
        ${revisionCondition}
   )`
 }

@@ -2,6 +2,7 @@ import louvain from 'graphology-communities-louvain'
 import { connectedComponents } from 'graphology-components'
 import betweenness from 'graphology-metrics/centrality/betweenness.js'
 import pagerank from 'graphology-metrics/centrality/pagerank.js'
+import { partOf, type Social, seeded, socialOf } from './social'
 import { isJoint, type Structure, type StructureGraph } from './structure'
 
 export interface Group {
@@ -9,10 +10,14 @@ export interface Group {
   index: number
   /** The member the group is organised around. */
   anchor: string
-  /** What to call it: the pair for two, otherwise the member it is organised around. */
+  /** What to call it: the setting its people share, or its people, or what it is organised around. */
   name: string
   /** Most important first. */
   members: string[]
+  /** The people in it, most mentioned first; empty for a group of things. */
+  people: string[]
+  /** The setting it is named after, when there is one. */
+  setting: string | null
 }
 
 export interface Analysis {
@@ -35,18 +40,13 @@ export interface Analysis {
   pieces: string[][]
   /** Separate pieces of the whole picture, owner included. */
   islands: number
-}
-
-/** A small seeded generator, so the same graph always gets the same groups. */
-function seeded(seed: number): () => number {
-  let state = seed >>> 0
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0
-    let t = state
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
+  /** The people and what binds them. */
+  social: Social
+  /**
+   * Things tied to exactly one other item, by that item: they belong to it and are drawn
+   * beside it instead of being given a place of their own. People are never satellites.
+   */
+  satellites: Map<string, string>
 }
 
 /** Largest first, then by the first id, so numbering never depends on iteration order. */
@@ -93,24 +93,9 @@ export function analyse(structure: Structure): Analysis {
         (a < b ? -1 : 1),
     )
 
-  // Groups are the communities with more than one real member; the rest stand alone.
-  const members = new Map<number, string[]>()
-  for (const id of ranked) {
-    const index = community[id]
-    if (index !== undefined) members.set(index, [...(members.get(index) ?? []), id])
-  }
-  const real = [...members.values()].filter((list) => list.length > 1).sort(bySize)
-  const groupOf = new Map<string, number>()
-  const groups: Group[] = real.map((list, index) => {
-    for (const id of list) groupOf.set(id, index)
-    const [first, second] = list as [string, string]
-    return {
-      index,
-      anchor: first,
-      name: list.length === 2 ? `${name(first)} & ${name(second)}` : `Around ${name(first)}`,
-      members: list,
-    }
-  })
+  const social = socialOf(structure)
+  const satellites = satellitesOf(structure, ranked)
+  const { groups, groupOf } = grouping(structure, social, satellites, ranked, community, name)
   const loose = ranked.filter((id) => !groupOf.has(id))
 
   const connectors =
@@ -131,7 +116,113 @@ export function analyse(structure: Structure): Analysis {
     ranked,
     pieces: piecesOf(structural),
     islands: piecesOf(full).length,
+    social,
+    satellites,
   }
+}
+
+/**
+ * Groups, people first: the communities among people, each joined by the settings and subjects
+ * tied straight to its members; what no group of people reaches is grouped by the communities of
+ * the whole structure, and a satellite goes where the item it hangs from goes. Groups have more
+ * than one member; the rest stand alone.
+ */
+function grouping(
+  structure: Structure,
+  social: Social,
+  satellites: Map<string, string>,
+  ranked: string[],
+  community: Record<string, number>,
+  name: (id: string) => string,
+): { groups: Group[]; groupOf: Map<string, number> } {
+  const { structural, items } = structure
+  const groupOf = new Map<string, number>()
+  const order = new Map(ranked.map((id, i) => [id, i]))
+  const byRank = (a: string, b: string) => (order.get(a) ?? 0) - (order.get(b) ?? 0)
+  const groups: Group[] = social.groups.map((group, index) => {
+    for (const id of group.people) groupOf.set(id, index)
+    return {
+      index,
+      anchor: group.setting ?? (group.people[0] as string),
+      name: group.name,
+      members: [...group.people],
+      people: group.people,
+      setting: group.setting,
+    }
+  })
+
+  // Items next to a group's people join the group most of their people belong to.
+  const near = (id: string) =>
+    structural
+      .neighbors(id)
+      .flatMap((next) => (isJoint(structural, next) ? structural.neighbors(next) : [next]))
+      .filter((next) => next !== id)
+  for (const id of ranked) {
+    if (groupOf.has(id) || satellites.has(id) || partOf(items.get(id)) === 'person') continue
+    const votes = new Map<number, number>()
+    for (const next of near(id)) {
+      const index = partOf(items.get(next)) === 'person' ? groupOf.get(next) : undefined
+      if (index !== undefined) votes.set(index, (votes.get(index) ?? 0) + 1)
+    }
+    const [winner] = [...votes].sort(([a, x], [b, y]) => y - x || a - b)
+    if (winner) groupOf.set(id, winner[0])
+  }
+
+  // The rest keep the communities of the whole structure, counted with their satellites.
+  const rest = new Map<number, string[]>()
+  for (const id of ranked) {
+    const index = community[satellites.get(id) ?? id]
+    if (groupOf.has(id) || index === undefined) continue
+    rest.set(index, [...(rest.get(index) ?? []), id])
+  }
+  for (const list of [...rest.values()].filter((list) => list.length > 1).sort(bySize)) {
+    if (list.some((id) => groupOf.has(satellites.get(id) ?? ''))) continue
+    const members = list.sort(byRank)
+    const index = groups.length
+    for (const id of members) groupOf.set(id, index)
+    const [first, second] = members as [string, string]
+    groups.push({
+      index,
+      anchor: first,
+      name: members.length === 2 ? `${name(first)} & ${name(second)}` : `Around ${name(first)}`,
+      members,
+      people: members.filter((id) => partOf(items.get(id)) === 'person'),
+      setting: null,
+    })
+  }
+  for (const [id, anchor] of satellites) {
+    const index = groupOf.get(anchor)
+    if (index === undefined) groupOf.delete(id)
+    else groupOf.set(id, index)
+  }
+  for (const group of groups) {
+    group.members = ranked.filter((id) => groupOf.get(id) === group.index)
+  }
+  // An item and what hangs from it alone are not a group.
+  const kept = groups.filter(
+    (group) => group.members.filter((id) => !satellites.has(id)).length > 1,
+  )
+  const renumber = new Map(kept.map((group, index) => [group.index, index]))
+  for (const [id, index] of groupOf) {
+    const next = renumber.get(index)
+    if (next === undefined) groupOf.delete(id)
+    else groupOf.set(id, next)
+  }
+  return { groups: kept.map((group, index) => ({ ...group, index })), groupOf }
+}
+
+/** Things with a single tie, outside the focus, by the one item they hang from. */
+function satellitesOf(structure: Structure, ranked: string[]): Map<string, string> {
+  const { structural, items } = structure
+  const satellites = new Map<string, string>()
+  for (const id of [...ranked].reverse()) {
+    const item = items.get(id)
+    if (!item || item.isFocus || partOf(item) === 'person' || structural.degree(id) !== 1) continue
+    const [anchor] = structural.neighbors(id) as [string]
+    if (isJoint(structural, anchor) || satellites.has(anchor)) continue
+    satellites.set(id, anchor)
+  }
+  return satellites
 }
 
 function piecesOf(graph: StructureGraph): string[][] {

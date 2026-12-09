@@ -9,6 +9,8 @@ import { newId } from './ids'
 
 export interface CreateEntityOptions {
   label: string
+  /** The label only describes the entity ("my neighbour"); a real name replaces it later. */
+  labelKind?: 'name' | 'description'
   typeKeys?: string[]
   aliases?: string[]
   description?: string
@@ -37,7 +39,7 @@ export async function createEntity(
       entity_id: entityId,
       label,
       normalized: normalizeLabel(label),
-      kind: 'name',
+      kind: options.labelKind ?? 'name',
       language: options.language ?? null,
       is_preferred: true,
       created_changeset_id: options.changesetId,
@@ -151,6 +153,62 @@ export async function addAlias(
   })
   recorder.affect({ id: options.entityId, kind: 'entity', label })
   return row.id
+}
+
+/**
+ * Removes every spelling of one name from an identity. Names are lookup affordances, not claims,
+ * so the row goes; the changeset keeps the label and reason. An identity always keeps one name,
+ * and losing the preferred name promotes the oldest remaining one.
+ */
+export async function removeAlias(
+  db: Executor,
+  recorder: ChangeRecorder,
+  options: { entityId: string; label: string; reason?: string },
+): Promise<void> {
+  const aliases = await db
+    .selectFrom('identity_aliases')
+    .select(['id', 'label', 'normalized', 'is_preferred', 'created_at'])
+    .where('entity_id', '=', options.entityId)
+    .orderBy('created_at')
+    .orderBy('id')
+    .execute()
+  const normalized = normalizeLabel(options.label)
+  const removed = aliases.filter((alias) => alias.normalized === normalized)
+  if (!removed.length) {
+    const error = new Error(`"${options.label}" is not a name of this identity`)
+    Object.assign(error, { code: 'NOT_FOUND' })
+    throw error
+  }
+  const remaining = aliases.filter((alias) => alias.normalized !== normalized)
+  const survivor = remaining[0]
+  if (!survivor) {
+    const error = new Error('An identity keeps at least one name')
+    Object.assign(error, { code: 'CONFLICT' })
+    throw error
+  }
+  await db
+    .deleteFrom('identity_aliases')
+    .where(
+      'id',
+      'in',
+      removed.map((alias) => alias.id),
+    )
+    .execute()
+  if (
+    removed.some((alias) => alias.is_preferred) &&
+    !remaining.some((alias) => alias.is_preferred)
+  ) {
+    await setPreferredAlias(db, options.entityId, survivor.id)
+  }
+  for (const alias of removed) {
+    recorder.record({
+      kind: 'alias_removed',
+      objectId: options.entityId,
+      label: alias.label,
+      payload: { aliasId: alias.id, reason: options.reason ?? null },
+    })
+  }
+  recorder.affect({ id: options.entityId, kind: 'entity', label: survivor.label })
 }
 
 export async function setPreferredAlias(

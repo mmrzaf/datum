@@ -8,6 +8,7 @@ export {
   type Reach,
   reachFrom,
 } from './paths'
+export { type Part, partOf, type Social, type SocialGroup, socialOf } from './social'
 export {
   buildStructure,
   type EdgeAttributes,

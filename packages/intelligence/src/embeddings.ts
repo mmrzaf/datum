@@ -154,6 +154,10 @@ export async function semanticSearch(
        AND dimensions <> ${normalizedQuery.length}
   `.execute(context.db)
   const dimensionMismatch = Number(mismatch.rows[0]?.count ?? '0')
+  // Filtered in the query, so the nearest documents of the wanted kinds are never crowded out.
+  const ownerKinds = options.kinds?.length
+    ? options.kinds.map((kind) => (kind === 'source' ? 'source_revision' : kind))
+    : null
   const rows = await sql<{
     owner_kind: 'entity' | 'source_revision' | 'definition'
     owner_id: string
@@ -163,7 +167,22 @@ export async function semanticSearch(
       FROM embeddings
      WHERE model = ${provider.embeddingModel}
        AND dimensions = ${normalizedQuery.length}
-     ORDER BY score DESC, owner_kind ASC, owner_id ASC
+       ${
+         ownerKinds
+           ? sql`AND owner_kind IN (${sql.join(
+               ownerKinds.map((kind) => sql`${kind}`),
+               sql`, `,
+             )})`
+           : sql``
+       }
+     -- Identical texts score the same; the one known first comes first, so the same knowledge
+     -- gives the same order everywhere (ids differ between installations).
+     ORDER BY score DESC, owner_kind ASC,
+              COALESCE(
+                (SELECT o.created_at FROM objects o WHERE o.id = embeddings.owner_id),
+                (SELECT sr.created_at FROM source_revisions sr WHERE sr.id = embeddings.owner_id)
+              ) ASC,
+              owner_id ASC
      LIMIT ${(options.limit ?? 30) * 2}
   `.execute(context.db)
   const dimensionWarning =

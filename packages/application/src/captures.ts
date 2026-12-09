@@ -35,6 +35,12 @@ export async function captureSource(
 ): Promise<CaptureResult> {
   const text = request.text
   if (!text.trim()) throw new Error('Capture text is empty')
+  const recordedAt = request.recordedAt ? new Date(request.recordedAt) : new Date()
+  if (recordedAt.getTime() > Date.now() + 5 * 60_000) {
+    const error = new Error('A capture cannot be recorded in the future')
+    Object.assign(error, { code: 'VALIDATION' })
+    throw error
+  }
   const requestHash = hashObject(request)
   const existing = await findChangeset(context.db, context.actorId, request.idempotencyKey)
   if (existing) {
@@ -133,7 +139,7 @@ export async function captureSource(
           media_type: 'text/plain',
           byte_size: Buffer.byteLength(text, 'utf8'),
           metadata: JSON.stringify({
-            recordedAt: new Date().toISOString(),
+            recordedAt: recordedAt.toISOString(),
             timezone: request.clientTimezone ?? context.timezone,
             locale: request.locale ?? context.locale,
             threadId,

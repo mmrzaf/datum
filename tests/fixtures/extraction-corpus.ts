@@ -10,6 +10,7 @@ export interface ExtractionCorpusCase {
 }
 
 const base = {
+  updates: [],
   unresolved: [],
   suggestedDefinitions: [],
   clarifications: [],

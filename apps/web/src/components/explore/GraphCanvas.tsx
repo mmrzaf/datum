@@ -1,16 +1,15 @@
 import { useNavigate } from '@tanstack/react-router'
 import type { Simulation } from 'd3-force'
-import { Maximize2, Minus, Plus, RotateCcw } from 'lucide-react'
+import { Maximize2, Minus, Plus, RotateCcw, X } from 'lucide-react'
 import * as React from 'react'
 import { Button, Segmented } from '../ui'
 import { Layer } from './GraphLayer'
-import { FindBox, GraphPanel } from './GraphPanel'
+import { FindBox, GraphPanel, GraphSelection, hasSelection } from './GraphPanel'
 import {
   type Arrange,
   type Arrangement,
   arrangement,
   fit,
-  type LabelMode,
   MAX_K,
   MIN_K,
   neighbourToward,
@@ -30,6 +29,27 @@ import {
 } from './graph-model'
 
 export type Memory = Map<string, { x: number; y: number }>
+
+/**
+ * What a phone opens on: a dozen people around the one written about most, in the piece that
+ * holds the most people, so names are readable at once. The rest is a pinch away.
+ */
+function framing(model: Model, width: number): SimNode[] {
+  if (width >= 640) return model.nodes
+  const pieces = model.analysis.pieces.map((ids) => new Set(ids))
+  const peopleIn = (piece: Set<string>) => model.people.filter((node) => piece.has(node.id)).length
+  const core = [...pieces].sort((a, b) => peopleIn(b) - peopleIn(a))[0]
+  if (!core || peopleIn(core) < 2) return model.nodes
+  const people = model.people.filter((node) => core.has(node.id))
+  const lead = model.nodes.find((node) => node.node.isFocus && !node.you) ?? people[0]
+  if (!lead) return model.nodes
+  const near = [...people]
+    .sort((a, b) => Math.hypot(a.x - lead.x, a.y - lead.y) - Math.hypot(b.x - lead.x, b.y - lead.y))
+    .slice(0, PHONE_PEOPLE)
+  return [lead, ...near, ...model.nodes.filter((node) => node.node.isFocus)]
+}
+
+const PHONE_PEOPLE = 12
 
 export function addTo<T>(set: Set<T>, value: T): Set<T> {
   const next = new Set(set)
@@ -73,8 +93,9 @@ export function Canvas({
   const [panning, setPanning] = React.useState(false)
   const [hidden, setHidden] = React.useState<Set<Category>>(new Set())
   const [hiddenKinds, setHiddenKinds] = React.useState<Set<string>>(new Set())
-  const [labelMode, setLabelMode] = React.useState<LabelMode>('auto')
   const [showYou, setShowYou] = React.useState(false)
+  // Possible connections are a question, not part of the picture, so they are shown on request.
+  const [showPossible, setShowPossible] = React.useState(false)
   const [pinned, setPinned] = React.useState<Set<string>>(new Set())
   const lastTap = React.useRef<{ id: string; at: number } | null>(null)
   const fitted = React.useRef(false)
@@ -105,7 +126,7 @@ export function Canvas({
     const kept = seedPositions(model, memory)
     const next = arrangement(model, arrange, compact)
     const sim = next.simulation
-    const pad = compact ? 28 : arrange === 'kinds' || arrange === 'clusters' ? 84 : 56
+    const pad = compact ? 28 : arrange === 'clusters' ? 84 : 56
     const remember = () => {
       for (const node of model.nodes) {
         if (Number.isFinite(node.x) && Number.isFinite(node.y)) {
@@ -134,7 +155,7 @@ export function Canvas({
     settle(sim, kept === 0 ? 1 : calm ? 0.35 : 0.8)
     remember()
     const { width, height } = sizeRef.current
-    const target = width && height ? fit(model.nodes, width, height, pad) : null
+    const target = width && height ? fit(framing(model, width), width, height, pad) : null
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     let frame = 0
     if (kept === 0 || reduced) {
@@ -193,7 +214,7 @@ export function Canvas({
   React.useEffect(() => {
     if (fitted.current || !size.width || !size.height) return
     fitted.current = true
-    setView(fit(model.nodes, size.width, size.height, compact ? 28 : 56))
+    setView(fit(framing(model, size.width), size.width, size.height, compact ? 28 : 56))
   }, [model, size, compact])
 
   const zoomAt = React.useCallback((px: number, py: number, factor: number) => {
@@ -351,7 +372,7 @@ export function Canvas({
     })
   }
 
-  const padFor = compact ? 28 : arrange === 'kinds' || arrange === 'clusters' ? 84 : 56
+  const padFor = compact ? 28 : arrange === 'clusters' ? 84 : 56
   const fitIds = (ids: string[]) => {
     const wanted = new Set(ids)
     setView(
@@ -379,6 +400,29 @@ export function Canvas({
       return { k, x: size.width / 2 - node.x * k, y: size.height / 2 - node.y * k }
     })
   }
+
+  // On a phone the chosen item's card covers the lower part of the drawing; if the item itself is
+  // under it, the drawing slides up so the item stays in sight above the card.
+  const sheet = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    if (!selectedId || !sheet.current || !frame.current) return
+    // An item, or the middle of a line between two.
+    const line = model.links.find((link) => link.relation?.id === selectedId)
+    const node =
+      model.byId.get(selectedId) ?? (line ? { y: (line.source.y + line.target.y) / 2 } : null)
+    if (!node || !Number.isFinite(node.y)) return
+    const card = sheet.current.getBoundingClientRect()
+    // The card is only laid out below the large breakpoint; elsewhere it has no size.
+    if (!card.height) return
+    const box = frame.current.getBoundingClientRect()
+    const cover = card.top
+    const { x, y, k } = viewRef.current
+    const top = Math.max(box.top, 0)
+    const screenY = box.top + y + node.y * k
+    if (screenY < cover - 32 && screenY > top + 16) return
+    const target = (top + Math.min(cover, box.bottom)) / 2
+    setView({ k, x, y: y + target - screenY })
+  }, [selectedId, model])
 
   const connectionCount = model.relations.size + model.links.filter((link) => !link.relation).length
   const zoomBy = (factor: number) => zoomAt(size.width / 2, size.height / 2, factor)
@@ -424,12 +468,11 @@ export function Canvas({
               onChange={setArrange}
               options={[
                 { value: 'network', label: 'Network' },
-                { value: 'clusters', label: 'Clusters' },
-                { value: 'kinds', label: 'Kinds' },
+                { value: 'clusters', label: 'Groups' },
                 { value: 'rings', label: 'Rings' },
               ]}
             />
-            {model.you && arrange !== 'rings' ? (
+            {model.you ? (
               <Button
                 size="sm"
                 aria-pressed={showYou}
@@ -439,10 +482,23 @@ export function Canvas({
                 Lines to you
               </Button>
             ) : null}
+            {model.possible.length ? (
+              <Button
+                size="sm"
+                aria-pressed={showPossible}
+                onClick={() => {
+                  setShowPossible((value) => !value)
+                  if (model.possible.some((line) => line.id === selectedId)) select(null)
+                }}
+                className={`shrink-0 ${showPossible ? 'border-accent text-accent' : ''}`}
+              >
+                Possible connections · {model.possible.length}
+              </Button>
+            ) : null}
           </div>
         </div>
       )}
-      <div className={compact ? '' : 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]'}>
+      <div className={compact ? '' : 'grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_280px]'}>
         <div
           ref={frame}
           className={`surface relative overflow-hidden ${compact ? 'h-[380px]' : 'h-[clamp(420px,66dvh,720px)] lg:h-[clamp(520px,calc(100dvh-11rem),900px)]'}`}
@@ -473,33 +529,51 @@ export function Canvas({
               <Maximize2 className="h-4 w-4" />
             </Button>
           </div>
-          {compact ? null : (
-            <>
-              <Segmented
-                value={labelMode}
-                onChange={setLabelMode}
-                className="absolute left-3 top-3 z-10 shadow-sm"
-                options={[
-                  { value: 'auto', label: 'Names' },
-                  { value: 'all', label: 'All names' },
-                  { value: 'off', label: 'No names' },
-                ]}
+          {compact || !hasSelection(model, selectedId) ? null : (
+            // On a phone the side panel sits below the canvas, out of sight; what is chosen
+            // opens just above the tab bar instead, and the drawing stays usable above it.
+            <div
+              ref={sheet}
+              className="fixed inset-x-2 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-30 max-h-[45dvh] overflow-y-auto rounded-xl border border-line bg-panel p-4 pr-11 shadow-lg sm:bottom-4 lg:hidden"
+            >
+              <button
+                type="button"
+                onClick={() => select(null)}
+                aria-label="Close"
+                className="absolute right-1.5 top-1.5 flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-panel-sunken hover:text-ink"
+              >
+                <X className="h-4 w-4" />
+              </button>
+              <GraphSelection
+                model={model}
+                selectedId={selectedId}
+                pinned={pinned}
+                path={path}
+                pathTo={pathTo}
+                onSelect={reveal}
+                onHover={setHoverId}
+                onCenter={onFocus}
+                onExpand={onExpand}
+                onUnpin={unpin}
+                onPathTo={setPathTo}
               />
-              <p className="pointer-events-none absolute bottom-3 left-4 right-16 z-10 truncate text-xs text-faint">
-                {model.entityCount} {model.entityCount === 1 ? 'item' : 'items'} · {connectionCount}{' '}
-                {connectionCount === 1 ? 'connection' : 'connections'}
-                {partial ? (
-                  <span title={partial}>
-                    {' '}
-                    · part of the whole, ask for more steps or expand an item
-                  </span>
-                ) : null}
-                <span className="hidden sm:inline">
+            </div>
+          )}
+          {compact ? null : (
+            <p className="pointer-events-none absolute bottom-3 left-4 right-16 z-10 truncate text-xs text-faint">
+              {model.entityCount} {model.entityCount === 1 ? 'item' : 'items'} · {connectionCount}{' '}
+              {connectionCount === 1 ? 'connection' : 'connections'}
+              {partial ? (
+                <span title={partial}>
                   {' '}
-                  · Drag to move · drag a dot to pin it · Shift-click two dots to trace a path
+                  · part of the whole, ask for more steps or expand an item
                 </span>
-              </p>
-            </>
+              ) : null}
+              <span className="hidden sm:inline">
+                {' '}
+                · Drag to move · drag a dot to pin it · Shift-click two dots to trace a path
+              </span>
+            </p>
           )}
           <svg
             ref={svgRef}
@@ -568,10 +642,10 @@ export function Canvas({
                 focus={focus}
                 hidden={hidden}
                 hiddenKinds={hiddenKinds}
-                labelMode={labelMode}
                 rings={arrange === 'rings' ? rings : []}
                 groups={groups}
-                showEgo={showYou || arrange === 'rings'}
+                showEgo={showYou}
+                showPossible={showPossible}
               />
             </g>
           </svg>
@@ -596,6 +670,7 @@ export function Canvas({
             onFitGroup={fitIds}
             onToggleCategory={(key) => setHidden((value) => addTo(value, key))}
             onToggleKind={(key) => setHiddenKinds((value) => addTo(value, key))}
+            showPossible={showPossible}
           />
         )}
       </div>

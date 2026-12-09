@@ -85,6 +85,12 @@ export const queryScopeSchema = z
       .default('actual'),
     includeUnknownValidity: z.boolean().default(true),
     includeNegative: z.boolean().default(false),
+    /**
+     * Whose claims count. `owner`: what the owner asserts (a claim with no asserter is the
+     * owner's) or has adopted, which is what the owner holds true. `everyone`: also what others
+     * said, accurately recorded but attributed to them.
+     */
+    perspective: z.enum(['owner', 'everyone']).default('owner'),
   })
   .strict()
 export type QueryScope = z.input<typeof queryScopeSchema>
@@ -98,5 +104,6 @@ export type ResolvedQueryScope = {
   modalities: Modality[] | 'any'
   includeUnknownValidity: boolean
   includeNegative: boolean
+  perspective: 'owner' | 'everyone'
   current: boolean
 }

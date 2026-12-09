@@ -1,11 +1,14 @@
 import * as React from 'react'
 import {
   type Arrangement,
+  CAPTION_LINE,
   clip,
+  DIAGONAL,
   hull,
-  type LabelMode,
   placeLabels,
   RING_NAMES,
+  ringNameAngle,
+  ringOf,
   type Side,
 } from './graph-layout'
 import {
@@ -69,9 +72,18 @@ export function lineShown(
 
 export function labelProps(side: Side, r: number, k: number) {
   const gap = 6 / k
+  const d = r * DIAGONAL
   if (side === 'right') return { x: r + gap, y: 0, textAnchor: 'start' as const, central: true }
   if (side === 'left') return { x: -r - gap, y: 0, textAnchor: 'end' as const, central: true }
   if (side === 'above') return { x: 0, y: -r - gap, textAnchor: 'middle' as const, central: false }
+  if (side === 'below-right')
+    return { x: d + gap, y: d + 11 / k, textAnchor: 'start' as const, central: false }
+  if (side === 'below-left')
+    return { x: -d - gap, y: d + 11 / k, textAnchor: 'end' as const, central: false }
+  if (side === 'above-right')
+    return { x: d + gap, y: -d - gap, textAnchor: 'start' as const, central: false }
+  if (side === 'above-left')
+    return { x: -d - gap, y: -d - gap, textAnchor: 'end' as const, central: false }
   return { x: 0, y: r + 13 / k, textAnchor: 'middle' as const, central: false }
 }
 
@@ -99,6 +111,9 @@ export function Outline({
   )
   const top = Math.min(...nodes.map((node) => node.y - node.radius))
   const cx = nodes.reduce((sum, node) => sum + node.x, 0) / nodes.length
+  // The name may be as wide as the outline, at about 6.5 screen pixels a character.
+  const xs = nodes.map((node) => node.x)
+  const room = Math.floor(((Math.max(...xs) - Math.min(...xs) + HALO_PAD * 2) * k) / 6.5) - 4
   return (
     <g pointerEvents="none">
       <g opacity={0.1}>
@@ -121,9 +136,40 @@ export function Outline({
         strokeWidth={4 / k}
         paintOrder="stroke"
       >
-        {clip(group.label)} · {nodes.length}
+        {clip(group.label, Math.max(34, room))} · {nodes.length}
       </text>
     </g>
+  )
+}
+
+/** A ring's name, set just outside the ring where nothing else sits. */
+function RingName({
+  ring,
+  k,
+  angle,
+  children,
+}: {
+  ring: Arrangement['rings'][number]
+  k: number
+  angle: number
+  children: React.ReactNode
+}): React.ReactElement {
+  const out = ring.radius + 10 / k
+  const cos = Math.cos(angle)
+  const sin = Math.sin(angle)
+  return (
+    <text
+      x={cos * out}
+      y={sin * out + (sin > 0.3 ? 9 / k : sin < -0.3 ? 0 : 4 / k)}
+      textAnchor={cos > 0.3 ? 'start' : cos < -0.3 ? 'end' : 'middle'}
+      fontSize={11 / k}
+      fill="var(--muted)"
+      stroke="var(--panel)"
+      strokeWidth={4 / k}
+      paintOrder="stroke"
+    >
+      {children}
+    </text>
   )
 }
 
@@ -136,10 +182,10 @@ export const Layer = React.memo(function Layer({
   focus,
   hidden,
   hiddenKinds,
-  labelMode,
   rings,
   groups,
   showEgo,
+  showPossible,
 }: {
   model: Model
   tick: number
@@ -149,10 +195,10 @@ export const Layer = React.memo(function Layer({
   focus: Focus | null
   hidden: Set<Category>
   hiddenKinds: Set<string>
-  labelMode: LabelMode
   rings: Arrangement['rings']
   groups: Group[]
   showEgo: boolean
+  showPossible: boolean
   // `tick` changes whenever the layout moves, so the memo re-renders then.
 }): React.ReactElement {
   void tick
@@ -186,19 +232,8 @@ export const Layer = React.memo(function Layer({
           (link) => lineShown(link, visible, hiddenKinds, focus, showEgo) && isLit(link, focus),
         )
       : []
-    return placeLabels(model, stepK, { focus, selectedId, visible, mode: labelMode, edgeLines })
-  }, [model, epoch, stepK, focus, selectedId, visible, hiddenKinds, labelMode, showEgo])
-
-  // Things tied to you directly, marked by a ring while the lines to you are hidden.
-  const tiedToYou = React.useMemo(() => {
-    const ids = new Set<string>()
-    for (const link of model.links) {
-      if (!link.ego) continue
-      ids.add(link.source.you ? link.target.id : link.source.id)
-    }
-    // When nearly everything is tied to you the ring says nothing, so it only appears when it tells things apart.
-    return ids.size < 0.8 * Math.max(1, model.entityCount - 1) ? ids : new Set<string>()
-  }, [model])
+    return placeLabels(model, stepK, { focus, selectedId, visible, edgeLines })
+  }, [model, epoch, stepK, focus, selectedId, visible, hiddenKinds, showEgo])
 
   return (
     <>
@@ -213,17 +248,9 @@ export const Layer = React.memo(function Layer({
             vectorEffect="non-scaling-stroke"
           />
           {120 * k >= 40 || ring.step % 3 === 0 ? (
-            <text
-              y={-ring.radius - 8 / k}
-              textAnchor="middle"
-              fontSize={11 / k}
-              fill="var(--muted)"
-              stroke="var(--panel)"
-              strokeWidth={4 / k}
-              paintOrder="stroke"
-            >
+            <RingName ring={ring} k={k} angle={ringNameAngle(ring, model.nodes)}>
               {RING_NAMES[ring.step] ?? `${ring.step} steps away`}
-            </text>
+            </RingName>
           ) : null}
         </g>
       ))}
@@ -245,16 +272,36 @@ export const Layer = React.memo(function Layer({
         const crowded =
           link.source.links > model.entityCount * 0.5 || link.target.links > model.entityCount * 0.5
         const { d } = route(link)
+        // Held on someone's word or worked out: drawn fainter than what the owner said.
+        const firm = (link.relation?.held ?? 'own') === 'own'
+        const hanging = !!(link.source.satelliteOf || link.target.satelliteOf)
+        // A relation between two people is the social fabric, drawn in the people colour.
+        const social = link.source.person && link.target.person
+        // In Rings a line that does not step from one ring to the next cuts across the picture.
+        const across =
+          rings.length > 0 &&
+          Math.abs(ringOf(link.source, rings) - ringOf(link.target, rings)) !== 1
+        const strength = dim
+          ? 0.12
+          : lit
+            ? 0.95
+            : link.ego
+              ? 0.22
+              : across
+                ? 0.2
+                : crowded || hanging
+                  ? 0.35
+                  : 0.8
         return (
           <g key={link.id}>
             <path
               d={d}
               fill="none"
-              stroke={lit ? 'var(--accent)' : 'var(--graph-edge)'}
-              strokeWidth={lit ? 2 : 1.2}
+              stroke={lit ? 'var(--accent)' : social ? 'var(--viz-1)' : 'var(--graph-edge)'}
+              strokeWidth={(lit ? 2 : social ? 1.8 : 1.2) * (firm ? 1 : 0.75)}
               strokeLinecap="round"
               vectorEffect="non-scaling-stroke"
-              opacity={dim ? 0.12 : lit ? 0.95 : link.ego ? 0.22 : crowded ? 0.35 : 0.8}
+              opacity={firm ? strength : strength * 0.55}
             />
             {link.relation ? (
               <path
@@ -270,6 +317,37 @@ export const Layer = React.memo(function Layer({
           </g>
         )
       })}
+      {showPossible
+        ? model.possible.map((line) => {
+            if (!visible.has(line.source.id) || !visible.has(line.target.id)) return null
+            if (!placed(line.source) || !placed(line.target)) return null
+            const chosen = selectedId === line.id
+            const d = `M${line.source.x},${line.source.y}L${line.target.x},${line.target.y}`
+            return (
+              <g key={`possible:${line.id}`}>
+                <path
+                  d={d}
+                  fill="none"
+                  stroke="var(--accent)"
+                  strokeWidth={chosen ? 2 : 1.4}
+                  strokeDasharray="4 5"
+                  strokeLinecap="round"
+                  vectorEffect="non-scaling-stroke"
+                  opacity={focus && !chosen ? 0.25 : chosen ? 0.95 : 0.7}
+                />
+                <path
+                  data-link={line.id}
+                  d={d}
+                  fill="none"
+                  stroke="transparent"
+                  strokeWidth={14}
+                  vectorEffect="non-scaling-stroke"
+                  className="cursor-pointer"
+                />
+              </g>
+            )
+          })
+        : null}
       {model.links.map((link) => {
         if (!labels.edges.has(link.id) || !link.relation) return null
         const { mx, my } = route(link)
@@ -330,6 +408,8 @@ export const Layer = React.memo(function Layer({
                 strokeWidth={1.5}
                 vectorEffect="non-scaling-stroke"
               />
+            ) : node.person || node.you ? (
+              <Person node={node} r={r} k={k} color={color} single={single} />
             ) : (
               <Shape
                 category={node.category}
@@ -339,18 +419,6 @@ export const Layer = React.memo(function Layer({
                 strokeWidth={single ? 2.5 : 1.5}
               />
             )}
-            {tiedToYou.has(node.id) && !showEgo ? (
-              <circle
-                r={r + 3.5 / k}
-                fill="none"
-                stroke="var(--accent)"
-                strokeWidth={1.4}
-                strokeDasharray="2 2.5"
-                opacity={0.7}
-                vectorEffect="non-scaling-stroke"
-                pointerEvents="none"
-              />
-            ) : null}
             <circle
               className="ring opacity-0"
               r={r + 4 / k}
@@ -363,12 +431,12 @@ export const Layer = React.memo(function Layer({
             {place ? (
               <text
                 x={place.x}
-                y={place.y}
+                y={place.y - (side?.startsWith('above') && node.caption ? CAPTION_LINE / k : 0)}
                 textAnchor={place.textAnchor}
                 dominantBaseline={place.central ? 'central' : undefined}
-                fontSize={12 / k}
-                fontWeight={node.node.isFocus || node.you || active ? 600 : 450}
-                fill="var(--ink)"
+                fontSize={(node.person || node.you ? 12.5 : 11.5) / k}
+                fontWeight={node.node.isFocus || node.you || active ? 650 : node.person ? 550 : 420}
+                fill={node.person || node.you ? 'var(--ink)' : 'var(--ink-soft)'}
                 stroke="var(--panel)"
                 strokeWidth={4 / k}
                 strokeLinejoin="round"
@@ -376,6 +444,17 @@ export const Layer = React.memo(function Layer({
                 pointerEvents="none"
               >
                 {clip(shownName(node))}
+                {node.caption ? (
+                  <tspan
+                    x={place.x}
+                    dy={CAPTION_LINE / k}
+                    fontSize={10.5 / k}
+                    fontWeight={450}
+                    fill="var(--muted)"
+                  >
+                    {node.caption}
+                  </tspan>
+                ) : null}
               </text>
             ) : null}
           </g>
@@ -384,3 +463,48 @@ export const Layer = React.memo(function Layer({
     </>
   )
 })
+
+/**
+ * A person: a tinted disc in the people colour with their initials, so people stand apart from
+ * the things around them at any size. You are drawn solid.
+ */
+function Person({
+  node,
+  r,
+  k,
+  color,
+  single,
+}: {
+  node: SimNode
+  r: number
+  k: number
+  color: string
+  single: boolean
+}): React.ReactElement {
+  const solid = node.you
+  return (
+    <>
+      <circle r={r} fill="var(--panel)" />
+      <circle
+        r={r}
+        fill={color}
+        fillOpacity={solid ? 1 : 0.16}
+        stroke={single && !solid ? 'var(--ink)' : color}
+        strokeWidth={single ? 2.5 : 1.6}
+        vectorEffect="non-scaling-stroke"
+      />
+      {node.initials && r * k >= 8 ? (
+        <text
+          textAnchor="middle"
+          dominantBaseline="central"
+          fontSize={r * (node.initials.length > 1 ? 0.78 : 0.95)}
+          fontWeight={650}
+          fill={solid ? 'var(--panel)' : color}
+          pointerEvents="none"
+        >
+          {node.initials}
+        </text>
+      ) : null}
+    </>
+  )
+}

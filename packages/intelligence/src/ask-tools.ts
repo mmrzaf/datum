@@ -154,7 +154,7 @@ export const TOOLS: ToolDefinition[] = [
     function: {
       name: 'knowledge_query',
       description:
-        'Execute a versioned semantic query AST. Use for exact filters, joins, typed comparisons, temporal scope, counts and aggregates. A search requirement is resolved into real candidates and the result states its completeness.',
+        'Execute a versioned semantic query AST. Use for exact filters, joins, typed comparisons, temporal scope, counts and aggregates. A search requirement is resolved into real candidates and the result states its completeness. By default it reads what the owner holds and what is valid today: set scope.perspective to "everyone" for what other people told the owner, and a validity range for the past.',
       parameters: {
         type: 'object',
         properties: {
@@ -199,13 +199,18 @@ export const TOOLS: ToolDefinition[] = [
     function: {
       name: 'knowledge_traverse',
       description:
-        'Bounded role-aware graph traversal from an object. Returns an overview (the most important items, the groups that hang together, what bridges them, what is tied to nothing but the owner) followed by the entities, relation hubs, edges, limits, incomplete roles and truncation. Groups and importance are structural, computed without the owner: do not read them as friendship, collaboration or causality.',
+        'Bounded role-aware graph traversal from an object. Returns an overview (the people, how often the owner writes about each and how each stands to the owner when a relation between them is stated; the most important items; the groups that hang together, named after a setting all their people share or else after the people; the settings two or more people share; what bridges them; what is tied to nothing but the owner) followed by the entities, relation hubs, edges, limits, incomplete roles and truncation. Groups and importance are structural, computed without the owner: a group sharing a setting is not evidence of friendship, collaboration or causality.',
       parameters: {
         type: 'object',
         properties: {
           objectId: { type: 'string' },
           depth: { type: 'integer', minimum: 1, maximum: 3 },
           relationTypes: { type: 'array', items: { type: 'string' } },
+          past: {
+            type: 'boolean',
+            description:
+              'Also connections that have ended. Without it only what holds today is shown; use it for anything about before, earlier or the history of something.',
+          },
         },
         required: ['objectId'],
         additionalProperties: false,
@@ -272,6 +277,9 @@ export function compactQueryResult(result: QueryResult): string {
     })),
   })
 }
+
+/** The owner can hold a hundred connections; most items far fewer. */
+const INSPECT_RELATIONS = 80
 
 export async function executeTool(
   context: ServiceContext,
@@ -505,15 +513,26 @@ export async function executeTool(
           status: claim.status,
           basis: claim.basis,
           validity: claim.validity,
+          ...(claim.assertedBy ? { saidBy: claim.assertedBy.label } : {}),
           evidenceCount: claim.evidenceCount,
         })),
-        relations: detail.relations.slice(0, 30).map((relation) => ({
+        // Each connection with its period and, when it is not the owner's, whose word it is: two
+        // stints at one place are two entries, and one that has ended carries its end.
+        relations: detail.relations.slice(0, INSPECT_RELATIONS).map((relation) => ({
           id: relation.relationId,
           type: relation.typeLabel,
           roles: relation.roles.map((role) => ({ role: role.roleLabel, display: role.display })),
+          validity: relation.validity,
           status: relation.status,
           modality: relation.modality,
+          ...(relation.assertedBy ? { saidBy: relation.assertedBy } : {}),
         })),
+        // Said outright when the list is cut, so a missing period is never read as none.
+        ...(detail.relations.length > INSPECT_RELATIONS
+          ? {
+              relationsLeftOut: `${detail.relations.length - INSPECT_RELATIONS} more; use knowledge_query for a kind of connection`,
+            }
+          : {}),
         assertions: detail.assertions.slice(0, 30).map((assertion) => ({
           id: assertion.id,
           summary: assertion.summary,

@@ -4,6 +4,7 @@ import {
   type ExtractedClaim,
   type ExtractedEntity,
   type ExtractedRelation,
+  type ExtractedUpdate,
   type ExtractionRef,
   type ExtractionResult,
   type ExtractionValue,
@@ -431,6 +432,7 @@ export function mergeFoundationExtractions(
   const unresolved = new Map<string, ExtractionResult['unresolved'][number]>()
   const definitions = new Map<string, ExtractionResult['suggestedDefinitions'][number]>()
   const warnings = new Set<string>()
+  const updates = new Map<string, ExtractedUpdate>()
   const summaries: string[] = []
   let duplicateEntities = 0
   let duplicateClaims = 0
@@ -525,6 +527,7 @@ export function mergeFoundationExtractions(
       relationKeys.add(key)
       relations.push(relation)
     }
+    for (const update of prefixed.updates) updates.set(updateKey(update), update)
     for (const mention of prefixed.unresolved) {
       unresolved.set(`${mention.mention}\u0000${mention.reason}`, mention)
     }
@@ -539,6 +542,7 @@ export function mergeFoundationExtractions(
       entities: [...entities.values()],
       relations,
       claims,
+      updates: [...updates.values()],
       unresolved: [...unresolved.values()],
       suggestedDefinitions: [...definitions.values()],
       clarifications: [],
@@ -655,6 +659,17 @@ export function mergeSynthesisIntoExtraction(
       entities,
       relations,
       claims,
+      updates: [
+        ...new Map(
+          [
+            ...base.updates,
+            ...synthesis.updates.map((update) => ({
+              ...update,
+              ...(update.assertedBy ? { assertedBy: ref(update.assertedBy) } : {}),
+            })),
+          ].map((update) => [updateKey(update), update]),
+        ).values(),
+      ],
       unresolved,
       suggestedDefinitions: [...suggested.values()],
       clarifications: [...base.clarifications, ...synthesis.clarifications].slice(0, 3),
@@ -663,6 +678,13 @@ export function mergeSynthesisIntoExtraction(
     duplicateClaims,
     duplicateRelations,
   }
+}
+
+/** Two readings asking for the same change to the same connection ask once. */
+function updateKey(update: ExtractedUpdate): string {
+  return [update.relation, update.change, update.from?.value ?? '', update.to?.value ?? ''].join(
+    '|',
+  )
 }
 
 function prefixExtraction(extraction: ExtractionResult, ordinal: number): ExtractionResult {
@@ -706,6 +728,11 @@ function prefixExtraction(extraction: ExtractionResult, ordinal: number): Extrac
     entities,
     relations,
     claims,
+    updates: extraction.updates.map((update) => ({
+      ...update,
+      ...(update.assertedBy ? { assertedBy: ref(update.assertedBy) } : {}),
+      evidence: update.evidence.map((entry) => ({ ...entry })),
+    })),
     unresolved: extraction.unresolved.map((mention) => ({
       ...mention,
       ...(mention.candidateIds ? { candidateIds: [...mention.candidateIds] } : {}),
@@ -766,6 +793,7 @@ export function batchFoundationExtraction(extraction: ExtractionResult): Extract
     entities: [],
     relations: [],
     claims: [],
+    updates: [],
     unresolved: [],
     suggestedDefinitions: [],
     clarifications: [],
@@ -800,6 +828,7 @@ export function batchFoundationExtraction(extraction: ExtractionResult): Extract
       entities: [],
       relations: [],
       claims: [],
+      updates: [],
       unresolved: [],
       suggestedDefinitions: [],
       clarifications: [],
@@ -832,6 +861,7 @@ export function batchFoundationExtraction(extraction: ExtractionResult): Extract
   flush()
   const first = batches[0]
   if (first) {
+    first.updates = extraction.updates
     first.unresolved = extraction.unresolved
     first.suggestedDefinitions = extraction.suggestedDefinitions
     first.clarifications = extraction.clarifications

@@ -28,7 +28,7 @@ export function Shape({
     }).join(' ')
     return <polygon points={points} strokeLinejoin="round" {...common} />
   }
-  if (category === 'tasks') {
+  if (category === 'events') {
     const h = r * 1.15
     return (
       <polygon

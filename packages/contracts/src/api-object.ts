@@ -49,6 +49,8 @@ export interface RelationAppearanceView {
   modality: string
   evidenceCount: number
   isSubject: boolean
+  /** Who says so, when the owner holds no claim of it. */
+  assertedBy?: string
 }
 
 export interface AssertionSummaryView {
@@ -61,6 +63,7 @@ export interface AssertionSummaryView {
   modality: string
   polarity: string
   validity: Validity
+  /** Who made the claim, when it is not the owner. */
   assertedBy?: string
   evidenceCount: number
   createdAt: string
@@ -143,6 +146,8 @@ export interface EntityDetailView {
   description?: string
   mergedInto?: { id: string; label: string }
   counts: { assertions: number; relations: number; sources: number }
+  /** The notes that say anything about it, by when each was written, not when it was stored. */
+  noted?: { notes: number; first: string; last: string }
 }
 
 export interface RelationDetailView {
@@ -179,6 +184,12 @@ export interface AssertionDetailView {
   summary: string
   propositionKind: string
   revision: number
+  /** Whose claim it is now; absent when it is the owner's. */
+  assertedBy?: { id: string; label: string }
+  /** The owner's own claim of the same thing, once they agree with someone else's. */
+  agreedAs?: string
+  /** The value a property claim gives, so it can be corrected. */
+  value?: Value
   revisions: AssertionSummaryView[]
   evidence: EvidenceView[]
 }

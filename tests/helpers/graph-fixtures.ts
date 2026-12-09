@@ -1,4 +1,4 @@
-import type { GraphEdge, GraphNode, GraphResponse } from '@datum/contracts'
+import type { GraphEdge, GraphNode, GraphViewResponse } from '@datum/contracts'
 
 export const entity = (id: string, focus = false, label = id.toUpperCase()): GraphNode => ({
   id,
@@ -6,6 +6,7 @@ export const entity = (id: string, focus = false, label = id.toUpperCase()): Gra
   label,
   typeKeys: ['core.person'],
   typeLabels: ['Person'],
+  nature: 'person',
   isFocus: focus,
   degree: 1,
 })
@@ -30,11 +31,11 @@ export const edge = (relationId: string, to: string, role = 'member'): GraphEdge
   roleLabel: role,
 })
 
-export const response = (nodes: GraphNode[], edges: GraphEdge[]): GraphResponse =>
-  ({ nodes, edges }) as unknown as GraphResponse
+export const response = (nodes: GraphNode[], edges: GraphEdge[]): GraphViewResponse =>
+  ({ nodes, edges, possible: [] }) as unknown as GraphViewResponse
 
 /** Two-party relations among the given pairs, one relation node per pair. */
-export function pairs(list: Array<[string, string]>, type = 'core.knows'): GraphResponse {
+export function pairs(list: Array<[string, string]>, type = 'core.knows'): GraphViewResponse {
   const ids = [...new Set(list.flat())]
   const relations = list.map(([, ,], i) => relation(`rel${i}`, type))
   return response(

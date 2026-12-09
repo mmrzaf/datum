@@ -1,5 +1,5 @@
 import { captureSource } from '@datum/application'
-import type { ExtractionResult } from '@datum/contracts'
+import { type ExtractionRef, type ExtractionResult, todayIsoDate } from '@datum/contracts'
 import type { DatabaseHandle } from '@datum/database'
 import {
   type AiProvider,
@@ -87,6 +87,7 @@ function extraction(overrides: Partial<ExtractionResult> = {}): ExtractionResult
         evidence: [{ quote: 'need to renew my passport', relation: 'supports' }],
       },
     ],
+    updates: [],
     unresolved: [],
     suggestedDefinitions: [],
     clarifications: [],
@@ -308,6 +309,589 @@ describe('AI interpretation pipeline', () => {
     expect(detail?.preview.claims[0]).toMatchObject({
       subjectLabel: 'Proposal Daniel',
       valueLabel: 'send Daniel the proposal',
+    })
+  })
+
+  async function establish(label: string): Promise<string> {
+    const revision = await sourceRevision(`${label} came by.`)
+    await interpretSource(world.context, {
+      sourceRevisionId: revision,
+      provider: providerReturning(
+        extraction({
+          entities: [{ tempId: 'p', label, types: ['core.person'], confidence: 0.95 }],
+          relations: [],
+          claims: [],
+        }),
+      ),
+      autoIntegrate: true,
+    })
+    return (
+      await handle.db
+        .selectFrom('identity_aliases')
+        .select('entity_id')
+        .where('label', '=', label)
+        .executeTakeFirstOrThrow()
+    ).entity_id
+  }
+
+  async function aliasesOf(entityId: string): Promise<string[]> {
+    const rows = await handle.db
+      .selectFrom('identity_aliases')
+      .select('label')
+      .where('entity_id', '=', entityId)
+      .orderBy('label')
+      .execute()
+    return rows.map((row) => row.label)
+  }
+
+  function skillOf(person: ExtractionRef, quote: string): ExtractionResult['relations'][number] {
+    return {
+      type: 'core.expertise',
+      roles: { person, skill: { kind: 'temp', id: 'skill' } },
+      properties: [],
+      basis: 'stated',
+      modality: 'actual',
+      polarity: 'positive',
+      confidence: 0.95,
+      evidence: [{ quote, relation: 'supports' }],
+    }
+  }
+
+  it('holds a link to an identity whose names the mention does not match', async () => {
+    const oskar = await establish('Oskar Lindqvist')
+    const text = 'Benedikt knows pottery glazing.'
+    const revision = await sourceRevision(text)
+    const result = await interpretSource(world.context, {
+      sourceRevisionId: revision,
+      provider: providerReturning(
+        extraction({
+          entities: [
+            {
+              tempId: 'b',
+              label: 'Benedikt',
+              types: ['core.person'],
+              existingId: oskar,
+              confidence: 0.95,
+            },
+            { tempId: 'skill', label: 'pottery glazing', types: ['core.skill'], confidence: 0.9 },
+          ],
+          relations: [skillOf({ kind: 'temp', id: 'b' }, 'Benedikt knows pottery glazing')],
+          claims: [],
+        }),
+      ),
+      autoIntegrate: true,
+    })
+    expect(result.requiresReview).toBe(true)
+    expect(result.integration?.affectedObjects.map((item) => item.id) ?? []).not.toContain(oskar)
+    expect(await aliasesOf(oskar)).toEqual(['Oskar Lindqvist'])
+    const proposal = await handle.db
+      .selectFrom('proposals')
+      .select('diagnostics')
+      .where('source_revision_id', '=', revision)
+      .executeTakeFirstOrThrow()
+    expect(JSON.stringify(proposal.diagnostics)).toContain('IDENTITY_LINK_UNCONFIRMED')
+  })
+
+  it('asks before giving a person a name they are not known by', async () => {
+    const neighbour = await establish('Daniel')
+    const text = 'Lunch with Daniel Kaya. Daniel Kaya knows pottery glazing.'
+    const revision = await sourceRevision(text)
+    const result = await interpretSource(world.context, {
+      sourceRevisionId: revision,
+      provider: providerReturning(
+        extraction({
+          entities: [
+            {
+              tempId: 'd',
+              label: 'Daniel Kaya',
+              types: ['core.person'],
+              existingId: neighbour,
+              identityEvidence: 'Lunch with Daniel Kaya',
+              confidence: 0.95,
+            },
+            { tempId: 'skill', label: 'pottery glazing', types: ['core.skill'], confidence: 0.9 },
+          ],
+          relations: [skillOf({ kind: 'temp', id: 'd' }, 'Daniel Kaya knows pottery glazing')],
+          claims: [],
+        }),
+      ),
+      autoIntegrate: true,
+    })
+    expect(result.requiresReview).toBe(true)
+    expect(await aliasesOf(neighbour)).toEqual(['Daniel'])
+    const proposal = await handle.db
+      .selectFrom('proposals')
+      .select('diagnostics')
+      .where('source_revision_id', '=', revision)
+      .executeTakeFirstOrThrow()
+    expect(JSON.stringify(proposal.diagnostics)).toContain('who is not known as “Kaya”')
+  })
+
+  it('holds a direct reference to an identity the note never names', async () => {
+    const oskar = await establish('Oskar Lindqvist')
+    const text = 'Someone at the studio knows pottery glazing.'
+    const revision = await sourceRevision(text)
+    const result = await interpretSource(world.context, {
+      sourceRevisionId: revision,
+      provider: providerReturning(
+        extraction({
+          entities: [
+            { tempId: 'skill', label: 'pottery glazing', types: ['core.skill'], confidence: 0.9 },
+          ],
+          relations: [
+            skillOf({ kind: 'existing', id: oskar }, 'Someone at the studio knows pottery glazing'),
+          ],
+          claims: [],
+        }),
+      ),
+      autoIntegrate: true,
+    })
+    expect(result.requiresReview).toBe(true)
+    const relations = await sql<{ count: string }>`
+      SELECT count(*)::text AS count FROM relation_participants WHERE object_id = ${oskar}
+    `.execute(handle.db)
+    expect(relations.rows[0]?.count).toBe('0')
+  })
+
+  it('accepts a first-name reference without adding it as another alias', async () => {
+    const oskar = await establish('Oskar Lindqvist')
+    const text = 'Oskar knows pottery glazing.'
+    const revision = await sourceRevision(text)
+    const result = await interpretSource(world.context, {
+      sourceRevisionId: revision,
+      provider: providerReturning(
+        extraction({
+          entities: [
+            {
+              tempId: 'o',
+              label: 'Oskar',
+              types: ['core.person'],
+              existingId: oskar,
+              confidence: 0.95,
+            },
+            { tempId: 'skill', label: 'pottery glazing', types: ['core.skill'], confidence: 0.9 },
+          ],
+          relations: [skillOf({ kind: 'temp', id: 'o' }, 'Oskar knows pottery glazing')],
+          claims: [],
+        }),
+      ),
+      autoIntegrate: true,
+    })
+    expect(result.requiresReview).toBe(false)
+    expect(await aliasesOf(oskar)).toEqual(['Oskar Lindqvist'])
+    const relations = await sql<{ count: string }>`
+      SELECT count(*)::text AS count FROM relation_participants WHERE object_id = ${oskar}
+    `.execute(handle.db)
+    expect(relations.rows[0]?.count).toBe('1')
+  })
+
+  async function interpret(text: string, value: ExtractionResult) {
+    const revision = await sourceRevision(text)
+    const result = await interpretSource(world.context, {
+      sourceRevisionId: revision,
+      provider: providerReturning(value),
+      autoIntegrate: true,
+    })
+    return { revision, result }
+  }
+
+  async function diagnosticsOf(revision: string): Promise<string> {
+    const proposal = await handle.db
+      .selectFrom('proposals')
+      .select('diagnostics')
+      .where('source_revision_id', '=', revision)
+      .executeTakeFirstOrThrow()
+    return JSON.stringify(proposal.diagnostics)
+  }
+
+  async function preferredName(entityId: string): Promise<string | undefined> {
+    const row = await handle.db
+      .selectFrom('identity_aliases')
+      .select('label')
+      .where('entity_id', '=', entityId)
+      .where('is_preferred', '=', true)
+      .executeTakeFirst()
+    return row?.label
+  }
+
+  function describeAs(label: string, description: string, types = ['core.person']) {
+    return extraction({
+      entities: [{ tempId: 'p', label, types, description, confidence: 0.95 }],
+      relations: [],
+      claims: [],
+    })
+  }
+
+  it('confirms a link the note makes by describing what is known, without a name', async () => {
+    await interpret(
+      'Sketched the harbour sensor project: cheap buoys measuring water temperature.',
+      describeAs('harbour sensor project', 'Cheap buoys measuring water temperature.', [
+        'core.project',
+      ]),
+    )
+    const project = (
+      await handle.db
+        .selectFrom('identity_aliases')
+        .select('entity_id')
+        .where('label', '=', 'harbour sensor project')
+        .executeTakeFirstOrThrow()
+    ).entity_id
+    const text = 'The buoys drained their batteries in five weeks.'
+    const { result } = await interpret(
+      text,
+      extraction({
+        entities: [
+          {
+            tempId: 'h',
+            label: 'harbour sensor project',
+            types: [],
+            existingId: project,
+            identityEvidence: 'The buoys',
+            confidence: 0.9,
+          },
+        ],
+        relations: [],
+        claims: [
+          {
+            subject: { kind: 'temp', id: 'h' },
+            property: 'core.description',
+            value: { kind: 'text', value: 'The buoys drained their batteries in five weeks.' },
+            basis: 'observed',
+            modality: 'actual',
+            polarity: 'positive',
+            confidence: 0.9,
+            evidence: [{ quote: text, relation: 'supports' }],
+          },
+        ],
+      }),
+    )
+    expect(result.requiresReview).toBe(false)
+    const described = await sql<{ count: string }>`
+      SELECT count(*)::text AS count FROM propositions
+       WHERE subject_id = ${project} AND kind = 'property'
+    `.execute(handle.db)
+    expect(described.rows[0]?.count).toBe('2')
+    expect(await aliasesOf(project)).toEqual(['harbour sensor project'])
+  })
+
+  it('asks who is meant when a bare name fits two people, and links when the note tells', async () => {
+    const kaya = (
+      await interpret('Daniel Kaya came by.', describeAs('Daniel Kaya', 'Works with 3D printers.'))
+    ).result
+    const weber = (
+      await interpret('Daniel Weber came by.', describeAs('Daniel Weber', 'An architect.'))
+    ).result
+    const kayaId = kaya.integration?.affectedObjects.find(
+      (item) => item.label === 'Daniel Kaya',
+    )?.id
+    expect(kayaId).toBeDefined()
+    expect(weber.requiresReview).toBe(false)
+    const linkedTo = (text: string, quote: string) =>
+      interpret(
+        text,
+        extraction({
+          entities: [
+            {
+              tempId: 'd',
+              label: 'Daniel',
+              types: ['core.person'],
+              existingId: kayaId as string,
+              identityEvidence: quote,
+              confidence: 0.95,
+            },
+            { tempId: 'skill', label: 'pottery glazing', types: ['core.skill'], confidence: 0.9 },
+          ],
+          relations: [skillOf({ kind: 'temp', id: 'd' }, quote)],
+          claims: [],
+        }),
+      )
+    const bare = await linkedTo('Daniel knows pottery glazing.', 'Daniel knows pottery glazing')
+    expect(bare.result.requiresReview).toBe(true)
+    expect(await diagnosticsOf(bare.revision)).toContain('IDENTITY_LINK_AMBIGUOUS')
+    const told = await linkedTo(
+      'Daniel, the one with the 3D printers, knows pottery glazing.',
+      'Daniel, the one with the 3D printers, knows pottery glazing',
+    )
+    expect(told.result.requiresReview).toBe(false)
+  })
+
+  it('learns a real name for an identity known by a description, and a fuller name', async () => {
+    const company = await interpret(
+      'Sam is starting a company.',
+      extraction({
+        entities: [
+          {
+            tempId: 'c',
+            label: 'the company Sam is starting',
+            labelKind: 'description',
+            types: ['core.organization'],
+            confidence: 0.9,
+          },
+        ],
+        relations: [],
+        claims: [],
+      }),
+    )
+    const companyId = company.result.integration?.affectedObjects.find(
+      (item) => item.kind === 'entity',
+    )?.id as string
+    await interpret(
+      "Sam's company is called Kiln Labs.",
+      extraction({
+        entities: [
+          {
+            tempId: 'c',
+            label: 'Kiln Labs',
+            types: [],
+            existingId: companyId,
+            identityEvidence: "Sam's company",
+            confidence: 0.9,
+          },
+        ],
+        relations: [],
+        claims: [],
+      }),
+    )
+    expect(await preferredName(companyId)).toBe('Kiln Labs')
+
+    const neighbour = await interpret(
+      'My neighbour Daniel came by.',
+      describeAs('Daniel (neighbour)', 'An architect who lives next door.'),
+    )
+    const neighbourId = neighbour.result.integration?.affectedObjects.find(
+      (item) => item.kind === 'entity',
+    )?.id as string
+    expect(await preferredName(neighbourId)).toBe('Daniel')
+    await interpret(
+      "My neighbour Daniel's surname is Weber: a parcel came for Daniel Weber.",
+      extraction({
+        entities: [
+          {
+            tempId: 'd',
+            label: 'Daniel Weber',
+            types: [],
+            existingId: neighbourId,
+            identityEvidence: 'My neighbour Daniel',
+            confidence: 0.9,
+          },
+        ],
+        relations: [],
+        claims: [],
+      }),
+    )
+    expect(await preferredName(neighbourId)).toBe('Daniel Weber')
+  })
+
+  it('ends a connection a later note says has stopped, and holds a correction for the owner', async () => {
+    const started = await interpret(
+      'Tomas works at the Maassluis ferry yard.',
+      extraction({
+        entities: [
+          { tempId: 't', label: 'Tomas', types: ['core.person'], confidence: 0.95 },
+          {
+            tempId: 'y',
+            label: 'Maassluis ferry yard',
+            types: ['core.organization'],
+            confidence: 0.95,
+          },
+        ],
+        relations: [
+          {
+            type: 'core.employment',
+            roles: { employee: { kind: 'temp', id: 't' }, employer: { kind: 'temp', id: 'y' } },
+            properties: [],
+            basis: 'stated',
+            modality: 'actual',
+            polarity: 'positive',
+            validity: {
+              kind: 'interval',
+              from: { kind: 'date', value: '2024', precision: 'year' },
+            },
+            confidence: 0.95,
+            evidence: [{ quote: 'Tomas works at the Maassluis ferry yard', relation: 'supports' }],
+          },
+        ],
+        claims: [],
+      }),
+    )
+    expect(started.result.requiresReview).toBe(false)
+    const relation = await sql<{ id: string }>`
+      SELECT r.id FROM relations r JOIN definitions d ON d.id = r.definition_id
+       WHERE d.key = 'core.employment'
+    `.execute(handle.db)
+    const relationId = relation.rows[0]?.id as string
+    const validity = async () =>
+      (
+        await sql<{
+          valid_from: { value: string } | null
+          valid_to: { value: string; approximate?: boolean } | null
+          evidence: string
+        }>`
+          SELECT ar.valid_from, ar.valid_to,
+                 (SELECT count(*)::text FROM evidence ev WHERE ev.assertion_revision_id = ar.id) AS evidence
+            FROM relations r
+            JOIN relation_revisions rr ON rr.relation_id = r.id AND rr.revision = r.current_revision
+            JOIN propositions p ON p.relation_revision_id = rr.id AND p.kind = 'relation'
+            JOIN assertions a ON a.current_proposition_id = p.id
+            JOIN assertion_revisions ar ON ar.assertion_id = a.id AND ar.revision = a.current_revision
+           WHERE r.id = ${relationId}
+        `.execute(handle.db)
+      ).rows[0]
+
+    const ended = await interpret(
+      'Tomas left the ferry yard.',
+      extraction({
+        entities: [],
+        relations: [],
+        claims: [],
+        updates: [
+          {
+            relation: relationId,
+            change: 'ended',
+            basis: 'stated',
+            confidence: 0.9,
+            evidence: [{ quote: 'Tomas left the ferry yard', relation: 'supports' }],
+          },
+        ],
+      }),
+    )
+    expect(ended.result.requiresReview).toBe(false)
+    const afterEnd = await validity()
+    expect(afterEnd?.valid_from?.value).toBe('2024')
+    expect(afterEnd?.valid_to?.value).toBe(todayIsoDate(world.context.timezone).slice(0, 7))
+    expect(afterEnd?.valid_to?.approximate).toBe(true)
+    expect(afterEnd?.evidence).toBe('2')
+
+    const corrected = await interpret(
+      'Correction: Tomas worked at the ferry yard until September 2025.',
+      extraction({
+        entities: [],
+        relations: [],
+        claims: [],
+        updates: [
+          {
+            relation: relationId,
+            change: 'corrected',
+            to: { kind: 'date', value: '2025-09', precision: 'month' },
+            basis: 'stated',
+            confidence: 0.9,
+            evidence: [{ quote: 'until September 2025', relation: 'supports' }],
+          },
+        ],
+      }),
+    )
+    expect(corrected.result.requiresReview).toBe(true)
+    expect((await validity())?.valid_to?.value).toBe(afterEnd?.valid_to?.value)
+    const pending = await handle.db
+      .selectFrom('proposals')
+      .select('id')
+      .where('source_revision_id', '=', corrected.revision)
+      .executeTakeFirstOrThrow()
+    await approveProposal(world.context, pending.id)
+    expect((await validity())?.valid_to?.value).toBe('2025-09')
+  })
+
+  it("keeps someone's word on a connection beside what another person said of it", async () => {
+    const approved = async (revision: string) => {
+      const proposal = await handle.db
+        .selectFrom('proposals')
+        .select(['id', 'status'])
+        .where('source_revision_id', '=', revision)
+        .executeTakeFirstOrThrow()
+      if (proposal.status !== 'approved') await approveProposal(world.context, proposal.id)
+    }
+    const first = await interpret(
+      'Joss says Priya is leaving Calder Freight in the summer.',
+      extraction({
+        entities: [
+          { tempId: 'j', label: 'Joss', types: ['core.person'], confidence: 0.95 },
+          { tempId: 'p', label: 'Priya', types: ['core.person'], confidence: 0.95 },
+          { tempId: 'c', label: 'Calder Freight', types: ['core.organization'], confidence: 0.95 },
+        ],
+        relations: [
+          {
+            type: 'core.employment',
+            roles: { employee: { kind: 'temp', id: 'p' }, employer: { kind: 'temp', id: 'c' } },
+            properties: [],
+            basis: 'reported',
+            modality: 'possible',
+            polarity: 'positive',
+            validity: {
+              kind: 'interval',
+              from: { kind: 'date', value: '2019', precision: 'year' },
+              to: { kind: 'date', value: '2025-07', precision: 'month' },
+            },
+            assertedBy: { kind: 'temp', id: 'j' },
+            confidence: 0.8,
+            evidence: [{ quote: 'Priya is leaving Calder Freight', relation: 'supports' }],
+          },
+        ],
+        claims: [],
+      }),
+    )
+    await approved(first.revision)
+    const people = await sql<{ label: string; id: string }>`
+      SELECT label, entity_id AS id FROM identity_aliases WHERE label IN ('Joss', 'Priya')
+    `.execute(handle.db)
+    const id = (label: string) => people.rows.find((row) => row.label === label)?.id as string
+    const employment = async () =>
+      (
+        await sql<{
+          id: string
+          asserted_by_id: string | null
+          modality: string
+          valid_from: { value: string } | null
+          valid_to: { value: string } | null
+        }>`
+          SELECT r.id, ar.asserted_by_id, ar.modality, ar.valid_from, ar.valid_to
+            FROM relations r
+            JOIN definitions d ON d.id = r.definition_id AND d.key = 'core.employment'
+            JOIN relation_revisions rr ON rr.relation_id = r.id AND rr.revision = r.current_revision
+            JOIN propositions p ON p.relation_revision_id = rr.id AND p.kind = 'relation'
+            JOIN assertions a ON a.current_proposition_id = p.id
+            JOIN assertion_revisions ar ON ar.assertion_id = a.id AND ar.revision = a.current_revision
+           ORDER BY r.created_at
+        `.execute(handle.db)
+      ).rows
+    const [rumour] = await employment()
+
+    const later = await interpret(
+      "Priya told me she's staying at Calder Freight until 2027.",
+      extraction({
+        entities: [],
+        relations: [],
+        claims: [],
+        updates: [
+          {
+            relation: rumour?.id as string,
+            change: 'corrected',
+            to: { kind: 'date', value: '2027', precision: 'year' },
+            basis: 'reported',
+            assertedBy: { kind: 'existing', id: id('Priya') },
+            confidence: 0.85,
+            evidence: [
+              { quote: "she's staying at Calder Freight until 2027", relation: 'supports' },
+            ],
+          },
+        ],
+      }),
+    )
+    await approved(later.revision)
+
+    const [joss, priya] = await employment()
+    expect(joss).toMatchObject({
+      id: rumour?.id,
+      asserted_by_id: id('Joss'),
+      modality: 'possible',
+      valid_from: { value: '2019' },
+      valid_to: { value: '2025-07' },
+    })
+    // Her own word carries only the date she gave, none of Joss's.
+    expect(priya).toMatchObject({
+      asserted_by_id: id('Priya'),
+      modality: 'actual',
+      valid_from: null,
+      valid_to: { value: '2027' },
     })
   })
 
@@ -826,6 +1410,32 @@ describe('AI interpretation pipeline', () => {
       .where('id', '=', revisionId)
       .executeTakeFirstOrThrow()
     expect(source.content_text).toBe(TEXT)
+  })
+
+  it('asks again from the same messages when an answer is cut off at the output limit', async () => {
+    const revisionId = await sourceRevision()
+    const sent: number[] = []
+    const provider: AiProvider = {
+      ...providerReturning(extraction()),
+      async chat(request) {
+        sent.push(request.messages.length)
+        return sent.length === 1
+          ? {
+              content: '',
+              toolCalls: [],
+              finishReason: 'length',
+              usage: { completionTokens: 8192 },
+            }
+          : { content: JSON.stringify(extraction()), toolCalls: [] }
+      },
+    }
+    const result = await interpretSource(world.context, {
+      sourceRevisionId: revisionId,
+      provider,
+      autoIntegrate: true,
+    })
+    expect(result.status).not.toBe('failed')
+    expect(sent[1]).toBe(sent[0])
   })
 })
 

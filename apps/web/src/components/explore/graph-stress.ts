@@ -83,7 +83,9 @@ export function networkLayout(model: Model, unit: number): void {
   type Piece = { cx: number; cy: number; radius: number; nodes: SimNode[] }
   const placed: Piece[] = []
   for (const ids of tied) {
-    const members = ids.flatMap((id) => model.byId.get(id) ?? [])
+    // Satellites take no part in the layout: they are hung beside their item afterwards.
+    const all = ids.flatMap((id) => model.byId.get(id) ?? [])
+    const members = all.filter((node) => !node.satelliteOf)
     const dist = members.map((from) => {
       const lengths = distancesWithin(structural, from.id)
       return Float64Array.from(members, (to) => lengths.get(to.id) ?? Number.POSITIVE_INFINITY)
@@ -94,20 +96,25 @@ export function networkLayout(model: Model, unit: number): void {
       if (!node.hub && node.importance > (members[anchor]?.importance ?? -1)) anchor = i
     })
     stress(members, dist, unit, seeded, anchor)
-    const cx = members.reduce((sum, node) => sum + node.x, 0) / members.length
-    const cy = members.reduce((sum, node) => sum + node.y, 0) / members.length
-    for (const node of members) {
+    hangSatellites(model, all, unit)
+    const cx = all.reduce((sum, node) => sum + node.x, 0) / all.length
+    const cy = all.reduce((sum, node) => sum + node.y, 0) / all.length
+    for (const node of all) {
       node.x -= cx
       node.y -= cy
     }
-    const radius = Math.max(...members.map((node) => Math.hypot(node.x, node.y) + node.radius)) + 16
-    placed.push({ cx: 0, cy: 0, radius, nodes: members })
+    const radius = Math.max(...all.map((node) => Math.hypot(node.x, node.y) + node.radius)) + 16
+    placed.push({ cx: 0, cy: 0, radius, nodes: all })
   }
-  // Things tied to nothing but the owner are small pieces of their own, grouped by kind so
-  // neighbours in the packing are alike. They pack in after the bigger pieces.
+  // Things tied to nothing but the owner are small pieces of their own. People pack in first,
+  // nearest the middle, then the rest grouped by kind so neighbours in the packing are alike.
   const you = model.you
   const singles = [...lone].sort(
-    (a, b) => a.category.localeCompare(b.category) || a.node.label.localeCompare(b.node.label),
+    (a, b) =>
+      Number(b.person) - Number(a.person) ||
+      b.mentions - a.mentions ||
+      a.category.localeCompare(b.category) ||
+      a.node.label.localeCompare(b.node.label),
   )
   // With nothing else to stand in the middle, the owner holds the centre.
   const youPiece: Piece | null =
@@ -152,11 +159,91 @@ export function networkLayout(model: Model, unit: number): void {
 
   if (you && !youPiece) {
     const mine = model.links
-      .filter((link) => link.ego)
+      .filter((link) => link.source === you || link.target === you)
       .map((link) => (link.source === you ? link.target : link.source))
       .filter((node) => !node.hub && Number.isFinite(node.x))
-    const near = mine.length ? mine : model.nodes.filter((node) => Number.isFinite(node.x))
-    you.x = near.reduce((sum, node) => sum + node.x, 0) / Math.max(1, near.length)
-    you.y = near.reduce((sum, node) => sum + node.y, 0) / Math.max(1, near.length)
+    const [only] = mine
+    if (mine.length === 1 && only) {
+      // Tied to one thing only: you stand beside it, in the room its other lines leave.
+      const { mid } = widestGap(model, only, (node) => node.you)
+      you.x = only.x + Math.cos(mid) * (only.radius + you.radius + unit)
+      you.y = only.y + Math.sin(mid) * (only.radius + you.radius + unit)
+    } else {
+      const near = mine.length ? mine : model.nodes.filter((node) => Number.isFinite(node.x))
+      you.x = near.reduce((sum, node) => sum + node.x, 0) / Math.max(1, near.length)
+      you.y = near.reduce((sum, node) => sum + node.y, 0) / Math.max(1, near.length)
+    }
+  }
+}
+
+/** The widest empty angle around an item between the lines to things already placed. */
+function widestGap(
+  model: Model,
+  anchor: SimNode,
+  skip: (node: SimNode) => boolean,
+): { mid: number; gap: number } {
+  const angles = model.links
+    .flatMap((link) => {
+      const other =
+        link.source === anchor ? link.target : link.target === anchor ? link.source : null
+      return other && !skip(other) && Number.isFinite(other.x)
+        ? [Math.atan2(other.y - anchor.y, other.x - anchor.x)]
+        : []
+    })
+    .sort((a, b) => a - b)
+  if (!angles.length) return { mid: -Math.PI / 2, gap: 2 * Math.PI }
+  let mid = -Math.PI / 2
+  let gap = 0
+  angles.forEach((angle, i) => {
+    const next =
+      i + 1 < angles.length ? (angles[i + 1] as number) : (angles[0] as number) + 2 * Math.PI
+    if (next - angle > gap) {
+      gap = next - angle
+      mid = angle + gap / 2
+    }
+  })
+  return { mid, gap }
+}
+
+/**
+ * Hangs each satellite beside its item, fanned out in the widest gap between that item's other
+ * lines, so they read as belonging to it and never cross the rest of the picture.
+ */
+function hangSatellites(model: Model, nodes: SimNode[], unit: number): void {
+  const byAnchor = new Map<string, SimNode[]>()
+  for (const node of nodes) {
+    if (node.satelliteOf) {
+      byAnchor.set(node.satelliteOf, [...(byAnchor.get(node.satelliteOf) ?? []), node])
+    }
+  }
+  for (const [anchorId, hanging] of byAnchor) {
+    const anchor = model.byId.get(anchorId)
+    if (!anchor) continue
+    const { mid, gap } = widestGap(model, anchor, (other) => !!other.satelliteOf || other.you)
+    hanging.sort(
+      (a, b) => a.category.localeCompare(b.category) || a.node.label.localeCompare(b.node.label),
+    )
+    // Spaced evenly at a fixed distance apart, ring after ring, so any number of them stays
+    // apart: a ring takes as many as its arc holds and the rest go one ring further out.
+    const round = gap >= 2 * Math.PI
+    const spacing = unit * 0.34
+    let placed = 0
+    for (let ring = 0; placed < hanging.length; ring += 1) {
+      const r = anchor.radius + unit * (0.55 + 0.4 * ring)
+      const left = hanging.length - placed
+      const step = spacing / r
+      const fits = round
+        ? Math.max(1, Math.floor((2 * Math.PI) / step))
+        : Math.max(1, Math.floor((gap * 0.85) / step) + 1)
+      const count = Math.min(left, fits)
+      const angle = round ? (2 * Math.PI) / count : step
+      const start = round ? mid : mid - (angle * (count - 1)) / 2
+      for (let i = 0; i < count; i += 1) {
+        const node = hanging[placed + i] as SimNode
+        node.x = anchor.x + Math.cos(start + angle * i) * r
+        node.y = anchor.y + Math.sin(start + angle * i) * r
+      }
+      placed += count
+    }
   }
 }

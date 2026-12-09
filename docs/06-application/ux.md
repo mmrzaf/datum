@@ -28,18 +28,18 @@ places: **Saved views**, **Types**, **System status**, **Settings**, theme and s
 the top bar keeps the logo, search, inbox and account, and a bottom tab bar offers **Home**,
 **Write** and **Explore**. Pressing `c` anywhere opens a quick note.
 
-| Surface                          | What it is                                                                                          |
-| -------------------------------- | --------------------------------------------------------------------------------------------------- |
-| **Home** (`/`)                   | The writing box, live matches while you type, recent notes, questions to answer, what is coming up. |
-| **Finder** (⌘K, `/`)             | Search over everything, a question to ask, a note to save, and jumps to places.                     |
-| **Explore** (`/explore`)         | Browse by type, search, then switch the same results between list, graph and timeline.              |
-| **Object sheet** (`?o=<id>`)     | A side sheet over any page: summary, facts, connections, sources, history. Sheets can stack.        |
-| **Object page** (`/objects/:id`) | The full page for the same object, with every editing action.                                       |
-| **Inbox** (`/inbox`)             | Only decisions: findings, conflicts, unidentified things, suggested types, questions.               |
-| **Imports** (`/imports/:id`)     | Progress and results of a long text being read.                                                     |
-| **Saved views** (`/views`)       | Saved type-scoped lists that can be shown as table, graph or timeline.                              |
-| **Types** (`/ontology`)          | The kinds of things, connections and details Datum knows, with their versions.                      |
-| **Settings** (`/settings`)       | General, Model and search, Writing, Access, Data, System. Diagnostics live only under System.       |
+| Surface                          | What it is                                                                                                                                              |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Home** (`/`)                   | The writing box, live matches while you type, recent notes, questions to answer, what is coming up.                                                     |
+| **Finder** (⌘K, `/`)             | Search over everything, a question to ask, a note to save, and jumps to places.                                                                         |
+| **Explore** (`/explore`)         | Browse by type, search, then switch the same results between list, graph and timeline.                                                                  |
+| **Object sheet** (`?o=<id>`)     | A side sheet over any page: summary, facts, connections, sources, history. An item opened from a sheet replaces it, and Back returns to the one before. |
+| **Object page** (`/objects/:id`) | The full page for the same object, with every editing action.                                                                                           |
+| **Inbox** (`/inbox`)             | Only decisions: findings, conflicts, unidentified things, suggested types, questions.                                                                   |
+| **Imports** (`/imports/:id`)     | Progress and results of a long text being read.                                                                                                         |
+| **Saved views** (`/views`)       | Saved type-scoped lists that can be shown as table, graph or timeline.                                                                                  |
+| **Types** (`/ontology`)          | The kinds of things, connections and details Datum knows, with their versions.                                                                          |
+| **Settings** (`/settings`)       | General, Model and search, Writing, Access, Data, System. Diagnostics live only under System.                                                           |
 
 The overlay state is in the URL (`?o=` for the sheet, `?ask=` for an inline question on Home), so
 every view can be shared, reloaded and reached with the back button.
@@ -107,17 +107,30 @@ The graph is a tool for understanding structure, not a picture to admire.
 - **You are not one more dot.** The owner is drawn as "You". Everything is connected to the owner,
   so those lines carry no information and used to turn every graph into a star. They are left out
   of the layout, the ranking, the groups and the bridges (a "Lines to you" button and selecting an
-  item bring them back; Rings keeps them because distance from you is its point). What remains is
+  item bring them back; in Rings the first ring already says what is tied to you). What remains is
   how everything else hangs together; "You" sits in the middle of what it touches.
+- **People first** (ADR-056). People are tinted discs with their initials (none for someone known
+  only by a description), sized by how many of your notes speak of them, and named before anything
+  else; under a name, a stated relation to you says how they stand to you ("Family", "Manager").
+  Organizations, events, projects and places are the settings that bring people together, drawn as
+  smaller shapes; ideas, tasks and things are smaller still. A line between two people is drawn in
+  the people colour.
 - **Placement.** Network uses stress majorization: each pair is placed as far apart as the route
   between them is long, from a deterministic start, so the same graph always gives the same picture.
-  Separate pieces are packed together around the biggest, and things tied to nothing but you pack
-  in beside them, grouped by kind, instead of floating off.
-- **Four arrangements.** Network (force layout), Clusters (communities found with Louvain, outlined
-  and named after their best-connected member), Kinds (grouped by type) and Rings (distance from the
-  focus). Switching glides items to their new places and refits the view.
-- **Size and emphasis follow structure.** Item size is PageRank; "Holding groups together" lists the
-  items with high betweenness whose removal would split groups apart. Separate pieces are counted.
+  A thing with a single tie hangs beside the item it belongs to, fanned out in the room its other
+  lines leave, and is named when that item is in play or the view is close. Separate pieces are
+  packed together around the biggest, and things tied to nothing but you pack in beside them, people
+  first, instead of floating off.
+- **Three arrangements.** Network, Groups (outlined, and named after a setting all their people
+  share, such as a team or a club, or else after their people) and Rings (distance from the focus).
+  Switching glides items to their new places and refits the view.
+- **Groups come from people.** Two people are tied by what is stated between them and by every
+  setting they share, a big setting loosely and a place barely; the groups are the communities of
+  those ties. A group needs two members of its own; an item with what hangs from it is not one.
+  Groups describe structure, not friendship.
+- **Size and emphasis.** People are sized by mentions, things by PageRank; "Holding groups together"
+  lists the items with high betweenness whose removal would split groups apart. Separate pieces are
+  counted.
 - **Trace a connection.** Shift-click a second item, or use "How is it connected to…", to highlight
   the shortest path. A hub (a link joining three or more) counts as one step.
 - **Grow it in place.** Direct, two or three steps, and "Show more around it" expand without
@@ -130,6 +143,20 @@ The graph is a tool for understanding structure, not a picture to admire.
 - **Filters.** Legends toggle categories and kinds of connection; "Find in this graph" jumps to an item.
 - **Readable by default.** Parallel connections arc apart; names avoid each other and are chosen when
   the layout settles or the zoom changes by a visible step, never per frame.
+- **How a connection is held.** A line in the owner's own words is drawn firm; one held on
+  someone's word, or a suggestion the owner confirmed, is fainter. Selecting a line says which, and
+  "Where this comes from" opens it with its sources.
+- **Possible connections** are a separate layer, off until asked for: dashed lines between drawn
+  items that Datum worked out. They never move the layout or count in the ranking. Selecting one
+  shows why, with Confirm, Not true and Later.
+- **On a phone** the first view frames about a dozen people around the one written about most (or
+  the focus) at a readable size; the rest is a pinch or "Fit" away. The side panel sits below the
+  drawing, so what is selected opens in a panel just above the tab bar, over the drawing, with a
+  close button, and the drawing slides up when the chosen item would be under it.
+- **In Rings** each ring's name sits in the widest empty stretch of the ring, and lines that do not
+  step from one ring to the next are faint, so the rings read as layers.
+- **Around one item,** the line between it and you is drawn, because there it is the point. Around
+  you, two steps is the default: one step around the owner is only a star.
 - **No arrowheads, on purpose.** Roles name what each party is, but a connection has no single
   subject, so a direction would claim more than the record says.
 
@@ -143,6 +170,13 @@ Merged items point to the survivor; edit conflicts never overwrite silently.
 
 Every fact has **Where this comes from**: its versions with status, source, certainty, validity and
 recording time, the exact text it came from and any disagreeing facts. It is read-only.
+
+Each fact in the sheet opens its own page. There **Revise claim** corrects the value (text, numbers
+and dates), the period it held ("2021", "2021-09" or "2021-09-14", or empty when unknown), whether
+it stands and how certain it is; the earlier version stays in the history. Status and source are
+in plain words: Recorded, Not checked, Disputed, Withdrawn; Seen, Said, Told, Worked out. Someone
+else's fact or connection is introduced by who said it ("Ines says"), and its page offers **I
+agree**; once agreed it links to the owner's own copy ("You agree").
 
 An entity's **Summary** tab collects context without a model: open promises where it is a party,
 payments owed, related tasks, notes that mention it, key connections and recent changes.
@@ -179,10 +213,24 @@ How the conversation reads and feels:
 The Inbox holds only what benefits from judgment:
 
 - **Findings** with a readable summary, evidence, what will be added and why;
-- **Conflicts** between accepted facts, with their sources;
-- **Who is this?** things without a type or needing disambiguation;
+- **Conflicts** between facts the owner holds, with their sources. Where the owner and someone
+  else, or two other people, see it differently, the tab shows it apart under **People disagree**;
+  that is not counted as something to fix;
+- **Who is this?** things without a type or needing disambiguation, and identities that could be
+  one ("Possibly the same"), each with its reasons: keep one, or say they are different;
 - **New types** the model suggests but cannot create;
-- **Questions** still open.
+- **Questions** still open;
+- **Worth a look**: connections no single note states, worked out from what the owner holds, a
+  few at a time. Each says why in words and opens the quotes it rests on; **Confirm** records it as
+  the owner's own (inferred) fact, **Not true** records that it is false so it is never offered
+  again, **Later** hides it for a month. **Reflect** looks across everything on request. These are
+  not counted as open items, because nothing waits on them.
+
+A fact someone else stated reads as theirs ("Ines says") and stays out of the default view. **I
+agree** on that fact records it as the owner's own, keeping who said it first.
+
+An object's sheet lists its **Possible connections** apart from its connections, with a dashed
+outline and the same three answers.
 
 The default view is concise. Editing the extraction, diagnostics and history are under **Adjust
 details**. A **Connections to check** panel shows missing, vague or duplicate relations without
@@ -190,8 +238,9 @@ blocking approval; **Adjust connections** opens the editor, which can add a rela
 type and roles. On a phone the finding fills the screen and the approve/discard buttons stay at the
 bottom; diagnostics are collapsed by code.
 
-Settings → Data → Connections can merge existing duplicate relations. It keeps one survivor, merges
-the evidence and retracts the extra links instead of deleting history.
+Settings → Data → Connections can merge existing duplicate relations. It keeps one survivor per
+stint, merges the evidence and retracts the extra links instead of deleting history. Two periods
+with a gap between them stay two connections.
 
 ## Visual language
 

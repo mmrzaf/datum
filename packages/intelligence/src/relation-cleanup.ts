@@ -60,6 +60,8 @@ interface RelationRow {
   validityKind: string
   validFrom: unknown
   validTo: unknown
+  /** Whose word it is; the owner's when no one else is named. */
+  assertedBy: string
   createdAt: Date
   roles: Array<{ role: string; objectId: string }>
   evidence: Array<{
@@ -79,7 +81,8 @@ function signature(relation: RelationRow): string {
   const normalized = SYMMETRIC.has(relation.typeKey)
     ? pairs.map(([, objectId]) => objectId).sort((a, b) => a.localeCompare(b))
     : pairs
-  return JSON.stringify([relation.typeKey, normalized])
+  // One person's claim and another's on the same connection stay apart: each is that person's word.
+  return JSON.stringify([relation.typeKey, normalized, relation.assertedBy])
 }
 
 const GENERIC_PROGRAMME_QUALIFIERS = new Set([
@@ -177,11 +180,123 @@ function mergedValidity(relations: RelationRow[]): import('@datum/contracts').Va
   } as import('@datum/contracts').Validity
 }
 
+/** The widest period, in UTC milliseconds, that a validity can cover. */
+export interface Span {
+  start: number
+  end: number
+}
+
+const DAY = 86_400_000
+
+/** The earliest day a partial date can mean: "2019" starts on 1 January 2019. */
+function earliestDay(value: unknown): number | null {
+  const date = dateValue(value)
+  if (!date) return null
+  const [year, month = '01', day = '01'] = date.split('-')
+  return Date.UTC(Number(year), Number(month) - 1, Number(day))
+}
+
+/** The latest day a partial date can mean: "2019-02" ends on 28 February 2019. */
+function latestDay(value: unknown): number | null {
+  const date = dateValue(value)
+  if (!date) return null
+  const [year, month, day] = date.split('-')
+  if (day) return Date.UTC(Number(year), Number(month) - 1, Number(day))
+  if (month) return Date.UTC(Number(year), Number(month), 1) - DAY
+  return Date.UTC(Number(year) + 1, 0, 1) - DAY
+}
+
+function dateValue(value: unknown): string | null {
+  const parsed = parseJsonish(value)
+  if (!parsed || typeof parsed !== 'object' || !('value' in parsed)) return null
+  const date = (parsed as { value: unknown }).value
+  return typeof date === 'string' && /^\d{4}(-\d{2}){0,2}/.test(date) ? date.slice(0, 10) : null
+}
+
+/** The widest period a validity can cover, or null when it states no dates at all. */
+export function validitySpan(validity: { kind: string; from: unknown; to: unknown }): Span | null {
+  if (validity.kind !== 'interval') return null
+  const start = earliestDay(validity.from)
+  const end = latestDay(validity.to)
+  if (start === null && end === null) return null
+  return { start: start ?? -Infinity, end: end ?? Infinity }
+}
+
+function spanOf(relation: RelationRow): Span | null {
+  return validitySpan({
+    kind: relation.validityKind,
+    from: relation.validFrom,
+    to: relation.validTo,
+  })
+}
+
+/** Overlapping or back-to-back periods can be one stint; a gap between them means two. */
+export function spansTouch(a: Span, b: Span): boolean {
+  return a.start <= b.end + DAY && b.start <= a.end + DAY
+}
+
 /**
- * Retract duplicate relation existence assertions while keeping one survivor per
- * type, participant set and validity. Evidence is merged into the survivor, and
- * no history is deleted. Relations with accepted property claims are left alone
- * because merging those properties needs an owner decision.
+ * Splits relations with the same type and participants into stints. Dated relations join a stint
+ * when their periods overlap or touch and their identifying properties agree; a gap means a
+ * separate stint (Martin left Siemens and returned five years later). An undated copy can only be
+ * attributed when exactly one dated stint could be meant; otherwise it is left alone and the group
+ * is reported as ambiguous.
+ */
+function partitionStints(group: RelationRow[]): {
+  partitions: RelationRow[][]
+  ambiguous: boolean
+} {
+  const dated = group
+    .map((relation) => ({ relation, span: spanOf(relation) }))
+    .filter((item): item is { relation: RelationRow; span: Span } => item.span !== null)
+    .sort((a, b) => a.span.start - b.span.start)
+  const undated = group.filter((relation) => spanOf(relation) === null)
+  const stints: Array<{ members: RelationRow[]; span: Span }> = []
+  for (const item of dated) {
+    const stint = stints.find(
+      (candidate) =>
+        spansTouch(candidate.span, item.span) &&
+        candidate.members.every((member) => compatibleProperties(member, item.relation)),
+    )
+    if (stint) {
+      stint.members.push(item.relation)
+      stint.span = {
+        start: Math.min(stint.span.start, item.span.start),
+        end: Math.max(stint.span.end, item.span.end),
+      }
+    } else {
+      stints.push({ members: [item.relation], span: item.span })
+    }
+  }
+  const partitions = stints.map((stint) => stint.members)
+  let ambiguous = false
+  const loose: RelationRow[][] = []
+  for (const relation of undated) {
+    const fits = partitions.filter((partition) =>
+      partition.every((member) => compatibleProperties(member, relation)),
+    )
+    if (fits.length === 1 && fits[0]) {
+      fits[0].push(relation)
+      continue
+    }
+    if (fits.length > 1) {
+      ambiguous = true
+      continue
+    }
+    const target = loose.find((partition) =>
+      partition.every((member) => compatibleProperties(member, relation)),
+    )
+    if (target) target.push(relation)
+    else loose.push([relation])
+  }
+  return { partitions: [...partitions, ...loose], ambiguous }
+}
+
+/**
+ * Retract duplicate relation existence assertions while keeping one survivor per type,
+ * participants and stint. Evidence and identifying properties are merged into the survivor, the
+ * survivor's validity widens to the stint it represents, and no history is deleted. Separate
+ * stints with the same participants stay separate relations.
  */
 export async function dedupeRelations(context: ServiceContext): Promise<RelationDedupeResult> {
   const rows = await sql<{
@@ -195,11 +310,13 @@ export async function dedupeRelations(context: ServiceContext): Promise<Relation
     validity_kind: string
     valid_from: unknown
     valid_to: unknown
+    asserted_by: string
     created_at: Date
   }>`
     SELECT r.id AS relation_id, d.key AS type_key, a.id AS assertion_id,
            a.current_revision AS assertion_revision, ar.id AS assertion_revision_id,
-           ar.status, ar.basis, ar.validity_kind, ar.valid_from, ar.valid_to, r.created_at
+           ar.status, ar.basis, ar.validity_kind, ar.valid_from, ar.valid_to,
+           COALESCE(ar.asserted_by_id, ${context.ownerEntityId}) AS asserted_by, r.created_at
       FROM relations r
       JOIN definitions d ON d.id = r.definition_id
       JOIN relation_revisions rr ON rr.relation_id = r.id AND rr.revision = r.current_revision
@@ -339,6 +456,7 @@ export async function dedupeRelations(context: ServiceContext): Promise<Relation
     validityKind: row.validity_kind,
     validFrom: row.valid_from,
     validTo: row.valid_to,
+    assertedBy: row.asserted_by,
     createdAt: row.created_at,
     roles: rolesByRelation.get(row.relation_id) ?? [],
     evidence: evidenceByAssertion.get(row.assertion_revision_id) ?? [],
@@ -356,18 +474,12 @@ export async function dedupeRelations(context: ServiceContext): Promise<Relation
   const commands: Parameters<typeof runCommands>[1]['commands'] = []
   let mergedRelations = 0
   let mergedGroups = 0
-  const skippedGroups = 0
+  let skippedGroups = 0
   const warnings: string[] = []
   for (const group of groups.values()) {
     if (group.length < 2) continue
-    const partitions: RelationRow[][] = []
-    for (const relation of group) {
-      const target = partitions.find((partition) =>
-        partition.every((item) => compatibleProperties(item, relation)),
-      )
-      if (target) target.push(relation)
-      else partitions.push([relation])
-    }
+    const { partitions, ambiguous } = partitionStints(group)
+    if (ambiguous) skippedGroups += 1
     for (const partition of partitions) {
       if (partition.length < 2) continue
       mergedGroups += 1

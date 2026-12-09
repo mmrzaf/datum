@@ -28,6 +28,7 @@ export const queryKeys = {
   status: ['status'] as const,
   brief: (window: string) => ['brief', window] as const,
   dossier: (id: string) => ['dossier', id] as const,
+  possibleConnections: (id: string) => ['possible-connections', id] as const,
   provenance: (id: string) => ['provenance', id] as const,
   jobs: ['jobs'] as const,
   settings: ['settings'] as const,
@@ -183,6 +184,14 @@ export function useBrief(window: 'day' | 'week') {
   })
 }
 
+export function usePossibleConnections(id: string, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.possibleConnections(id),
+    queryFn: () => api.possibleConnections(id),
+    enabled: enabled && !!id,
+  })
+}
+
 export function useDossier(id: string, enabled = true) {
   return useQuery({
     queryKey: queryKeys.dossier(id),
@@ -270,14 +279,18 @@ export function useInboxCount(options: { enabled?: boolean } = {}) {
   const counts = review.data?.counts
   const proposals = counts?.proposals ?? 0
   const conflicts = counts?.conflicts ?? 0
-  const unresolved = counts?.unresolved ?? 0
+  // "Who is this?" asks both what an unknown is and whether two identities are one.
+  const unresolved = (counts?.unresolved ?? 0) + (counts?.duplicates ?? 0)
   const suggestions = new Set(
     (review.data?.suggestedDefinitions ?? [])
       .filter((suggestion) => !known.has(suggestion.key))
       .map((suggestion) => suggestion.key),
   ).size
   const questions = clarifications.data?.length ?? 0
+  // Worth a look, never waiting on a decision, so not counted as open.
+  const connections = counts?.connections ?? 0
   return {
+    connections,
     proposals,
     conflicts,
     unresolved,

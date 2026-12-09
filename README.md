@@ -29,6 +29,19 @@ and a PostgreSQL-backed durable job queue. No cloud service is required.
   entity roster can be supplied with the narrative so identities are created before reading. A long
   ordinary capture is routed into the same reader automatically. Use Settings → Data → Foundation
   narrative, or the CLI with `--roster`.
+- **Read each note against what is already known.** Candidates for who or what a note means come
+  from whole-word name matches weighted by rarity and from meaning, and reach the model as short
+  profiles of their facts and connections. A note that says a job or a home has ended closes that
+  connection, dated by the note; a correction to a recorded date waits for you. Identities that
+  may be one are offered in the Inbox with their reasons, never merged on their own, and a merge
+  appends history instead of rewriting it.
+- **Notice what no single note says.** After each capture Datum works out connections across notes
+  (two people at one place at the same time, people who keep turning up together) and keeps them
+  apart from what you know, each with the claims it rests on. You confirm, reject or postpone
+  them; nothing worked out is ever a premise for more. Reflect, in the Inbox, runs the same pass
+  over everything.
+- **Your view, others attributed.** By default you see what you hold. What someone else told you
+  stays theirs ("Sam says…") until you agree with it.
 - **Model meaning, not just text.** Create entities and role-based relations directly, or let a model
   propose them. A runtime ontology of entity types, relation types and properties
   with stable keys and immutable revisions. Relations have named roles, so n-ary facts are real
@@ -39,8 +52,9 @@ and a PostgreSQL-backed durable job queue. No cloud service is required.
 - **Query exactly.** A versioned semantic query AST compiles to parameterized SQL with filters,
   projections, aggregation, cursors, valid-time and recorded-knowledge snapshots. Each row carries
   the assertions that produced it, and evidence is limited to those assertions.
-- **Explore the record.** Full-text and trigram search, optional semantic embeddings, role-aware graph
-  traversal, occurrence/validity/recorded/target timelines, saved views, finance and commitment
+- **Explore the record.** Full-text and trigram search, optional semantic embeddings, a graph drawn
+  people first (people are named discs, grouped by the settings they share, with how each stands to
+  you), role-aware traversal, occurrence/validity/recorded/target timelines, saved views, finance and commitment
   summaries.
 - **Start with the day.** A deterministic Brief reads due work, waiting decisions, recent captures
   and quiet items worth reopening. It can also be subscribed to as a read-only ICS calendar feed.
@@ -65,8 +79,8 @@ One application with no sidebar:
   graph and timeline.
 - **Any item** opens in a side sheet (`?o=<id>`) over the current page, with its facts, connections,
   sources and history. The full page (`/objects/:id`) adds editing, merge, split and delete.
-- **Inbox** (`/inbox`) holds only decisions: findings, conflicts, unidentified things, suggested
-  types and questions.
+- **Inbox** (`/inbox`) holds only decisions: findings, conflicts, unidentified things, identities
+  that may be one, possible connections, suggested types and questions.
 - Long texts are read in resumable sections (`/imports/:id`); saving one needs no special step.
 - **Saved views**, **Types** and **System status** live in the account menu; **Settings** holds
   owner defaults, model, writing, tokens, export/import and diagnostics.
@@ -119,7 +133,7 @@ app to loopback only. Tagged releases are published to `ghcr.io/<owner>/datum`.
 ```bash
 cp .env.example .env
 # Required changes in .env:
-#   DATUM_VERSION=1.3.6
+#   DATUM_VERSION=1.4.0
 #   POSTGRES_PASSWORD=<long, URL-safe password>
 #   APP_ORIGIN=https://datum.example.org   (or http://127.0.0.1:3000 for local use)
 #   COOKIE_SECURE=true                     (when served over TLS)
@@ -139,8 +153,8 @@ For an offline installation, download the image archive and checksum from the ma
 release, verify the archive, load it, then start compose:
 
 ```bash
-sha256sum -c datum-1.3.6-image.tar.gz.sha256
-docker load < datum-1.3.6-image.tar.gz
+sha256sum -c datum-1.4.0-image.tar.gz.sha256
+docker load < datum-1.4.0-image.tar.gz
 docker compose up -d
 ```
 
@@ -151,8 +165,8 @@ volumes `datum_pgdata` and `datum_artifacts`. PostgreSQL is not published to the
 For remote access, put an authenticated TLS reverse proxy in front of `127.0.0.1:3000` and set
 `APP_ORIGIN`/`COOKIE_SECURE` to match. Do not expose the database or the model endpoint.
 
-The complete schema is created by the single `001_initial` migration. Fresh installations need no
-baseline step; `pnpm migrate` applies the schema and seeds the core ontology.
+The schema is created by `001_initial` and the numbered migrations after it; `pnpm migrate` applies
+any that are pending and seeds the core ontology. Existing installations upgrade in place.
 
 ### Model endpoint
 
@@ -178,8 +192,10 @@ is explicit: a non-loopback URL means captured text is sent to that address. The
 the endpoint as loopback, network or unverified; it never assumes a remote endpoint is private.
 There is no automatic cloud fallback. Keep `.env` private; it is ignored by Git and Docker builds.
 
-`pnpm eval:model` runs a synthetic extraction evaluation against the configured endpoint and a
-disposable `DATABASE_URL_TEST`; it never reads your records. The release report records the result.
+`pnpm eval:life` lives through an invented 18-month life with the configured model and scores what
+Datum understood: identity, connections, dates, epistemic standing and answers. It uses its own
+`datum_eval` database and never reads your records. Model replies are recorded, so reruns after a
+deterministic change replay for free; `--live` asks the model for anything new.
 
 ## CLI
 
@@ -357,8 +373,8 @@ The repository was verified with:
 - Foundation reading is bounded by a configurable maximum section count. A narrative above it is
   preserved and must be split into related narratives. Completed sections survive cancellation, model
   failure and restart; the durable job resumes automatically, and re-reading is review-only.
-- Live extraction quality depends on the configured model. `pnpm eval:model` measures a synthetic
-  corpus; the release report records the result actually obtained. The original source, section
+- Live extraction quality depends on the configured model. `pnpm eval:life` measures a synthetic
+  life; the release report records the result actually obtained. The original source, section
   boundaries, evidence and safe-subset policy are verified independently.
 - Explicit background work is durable in PostgreSQL. Search indexing is refreshed immediately after a
   committed write; a failed refresh marks the derived index dirty and Settings can rebuild it.

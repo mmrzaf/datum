@@ -17,12 +17,12 @@ import { completeCommitment, createTask } from './commitments'
 import type { ServiceContext } from './context'
 import { createDefinition, reviseDefinition } from './definitions'
 import { cleanupDeletedArtifacts, deleteObject } from './deletion'
-import { createEntity } from './entities'
-import { mergeEntities, splitEntity, unmergeEntities } from './entity-merge'
+import { createEntity, removeAlias } from './entities'
+import { markDistinct, mergeEntities, splitEntity, unmergeEntities } from './entity-merge'
 import { recordPayment } from './finance'
 import { hashObject } from './ids'
 import { createRelation, reviseRelation } from './relations'
-import { retractAssertion, reviseAssertion } from './revisions'
+import { adoptAssertion, retractAssertion, reviseAssertion } from './revisions'
 
 export async function runCommands(
   context: ServiceContext,
@@ -167,6 +167,14 @@ export async function runCommands(
             })
             break
           }
+          case 'adoptAssertion': {
+            await adoptAssertion(tx, context.ownerEntityId, recorder, {
+              assertionId: command.assertionId,
+              expectedRevision: command.expectedRevision,
+              changesetId,
+            })
+            break
+          }
           case 'retractAssertion': {
             await retractAssertion(tx, recorder, {
               assertionId: command.assertionId,
@@ -182,7 +190,7 @@ export async function runCommands(
               Object.assign(error, { code: 'FORBIDDEN' })
               throw error
             }
-            await mergeEntities(tx, recorder, {
+            await mergeEntities(tx, txContext, catalog, recorder, {
               changesetId,
               fromId: command.fromId,
               intoId: command.intoId,
@@ -190,10 +198,27 @@ export async function runCommands(
             })
             break
           }
+          case 'removeAlias': {
+            await removeAlias(tx, recorder, {
+              entityId: command.entityId,
+              label: command.label,
+              ...(command.reason ? { reason: command.reason } : {}),
+            })
+            break
+          }
           case 'unmergeEntities': {
-            await unmergeEntities(tx, catalog, recorder, {
+            await unmergeEntities(tx, txContext, catalog, recorder, {
               changesetId,
               mappingId: command.mappingId,
+              ...(command.reason ? { reason: command.reason } : {}),
+            })
+            break
+          }
+          case 'markDistinct': {
+            await markDistinct(tx, recorder, {
+              changesetId,
+              firstId: command.firstId,
+              secondId: command.secondId,
               ...(command.reason ? { reason: command.reason } : {}),
             })
             break

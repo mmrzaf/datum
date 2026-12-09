@@ -36,6 +36,14 @@ export interface ProposalDetail extends ProposalSummary {
       roles: Array<{ role: string; label: string }>
     }>
     claims: Array<{ subjectLabel: string; propertyLabel: string; valueLabel: string }>
+    /** Changes to connections already on record, as the owner reads them. */
+    updates: Array<{
+      change: 'ended' | 'corrected'
+      connectionLabel: string
+      fromLabel?: string
+      toLabel?: string
+      quote?: string
+    }>
     suggestedDefinitions: SuggestedDefinition[]
     warnings: string[]
   }

@@ -472,8 +472,8 @@ export function ImportPage(): React.ReactElement {
                 Things found
               </h2>
               <p className="mt-2 text-xs leading-relaxed text-faint">
-                Open any identity to inspect evidence, correct a claim or remove it deliberately
-                with its dependencies shown first.
+                Open any identity to inspect evidence, correct a fact or remove it deliberately with
+                its dependencies shown first.
               </p>
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {detail.importedEntities.map((entity) => (

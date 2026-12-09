@@ -60,6 +60,34 @@ describe('capture and command integration', () => {
     expect(revision.content_text).toContain('embedded systems')
   })
 
+  it('keeps the time a capture was written and refuses one from the future', async () => {
+    const context = await worldContext()
+    const written = await captureSource(context, {
+      text: 'Wrote this on the train without signal.',
+      sourceKind: 'capture',
+      interpret: false,
+      recordedAt: '2025-03-04T08:15:00+01:00',
+      idempotencyKey: 'offline-capture',
+    })
+    const revision = await handle.db
+      .selectFrom('source_revisions')
+      .select('metadata')
+      .where('id', '=', written.sourceRevisionId)
+      .executeTakeFirstOrThrow()
+    expect((revision.metadata as { recordedAt: string }).recordedAt).toBe(
+      '2025-03-04T07:15:00.000Z',
+    )
+    await expect(
+      captureSource(context, {
+        text: 'A note from tomorrow.',
+        sourceKind: 'capture',
+        interpret: false,
+        recordedAt: new Date(Date.now() + 86_400_000).toISOString(),
+        idempotencyKey: 'future-capture',
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION' })
+  })
+
   it('coordinates concurrent idempotent captures and commands', async () => {
     const context = await worldContext()
     const [left, right] = await Promise.all([

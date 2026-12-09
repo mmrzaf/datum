@@ -150,6 +150,44 @@ export function modalityLabel(modality: string): string {
   }
 }
 
+/** Where a claim stands, in the owner's words. */
+export function statusLabel(status: string): string {
+  switch (status) {
+    case 'accepted':
+      return 'Recorded'
+    case 'unverified':
+      return 'Not checked'
+    case 'disputed':
+      return 'Disputed'
+    case 'retracted':
+      return 'Withdrawn'
+    default:
+      return status.replaceAll('_', ' ')
+  }
+}
+
+/** How the claim is known, in the owner's words. */
+export function basisLabel(basis: string): string {
+  switch (basis) {
+    case 'observed':
+      return 'Seen'
+    case 'stated':
+      return 'Said'
+    case 'reported':
+      return 'Told'
+    case 'inferred':
+      return 'Worked out'
+    case 'assumed':
+      return 'Assumed'
+    case 'imported':
+      return 'Imported'
+    case 'calculated':
+      return 'Calculated'
+    default:
+      return basis
+  }
+}
+
 export function formatMoney(amount: string, currency: string): string {
   const numeric = Number(amount)
   if (!Number.isFinite(numeric)) return `${amount} ${currency}`

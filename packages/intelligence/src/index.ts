@@ -12,9 +12,13 @@ export {
   extractionValueGuide,
   limitClarifications,
   PROMPT_VERSION,
-  parseExtractionResult,
+  parseExtraction,
 } from './extraction-prompt'
-export { previewFromExtraction, reviewExtraction } from './extraction-review'
+export {
+  previewFromExtraction,
+  type ReferenceGrounding,
+  reviewExtraction,
+} from './extraction-review'
 export * from './foundation'
 export { refreshFoundationRunStats } from './foundation-consolidate'
 export { mergeDuplicateIdentities, prepareFoundationProposal } from './foundation-identity'
@@ -39,11 +43,21 @@ export {
   synthesizeRun,
 } from './foundation-synthesis'
 export * from './integrate'
+export {
+  auditIntegrity,
+  type IntegrityItem,
+  type IntegrityKind,
+  type IntegrityRepairResult,
+  type IntegrityReport,
+  repairIntegrity,
+} from './integrity'
 export * from './mentions'
 export * from './proposals'
 export * from './provider'
 export { auditRelations, mergeAuditedRelations, relationAuditPrompt } from './relation-audit'
 export { dedupeRelations } from './relation-cleanup'
+export { findPossibleDuplicates } from './resolve/duplicates'
 export { pruneInvalidExtraction } from './review-prune'
 export * from './split'
+export * from './understand'
 export * from './writing'

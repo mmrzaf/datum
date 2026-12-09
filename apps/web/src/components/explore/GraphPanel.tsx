@@ -1,9 +1,20 @@
+import type { ConnectionHolding } from '@datum/contracts'
 import { Link } from '@tanstack/react-router'
 import { Search, X } from 'lucide-react'
 import * as React from 'react'
+import { useObject } from '../../lib/hooks'
 import { ObjectLink } from '../../lib/shell'
+import { ProvenanceDialog } from '../ProvenanceDialog'
 import { Button } from '../ui'
-import { CATEGORIES, type Category, type Model, type Path, type SimNode } from './graph-model'
+import { PossibleConnectionCard } from '../understanding/PossibleConnectionCard'
+import {
+  CATEGORIES,
+  type Category,
+  type Model,
+  type Path,
+  type SimNode,
+  shownName,
+} from './graph-model'
 import { Shape } from './graph-shape'
 
 /** A search box over the things in the picture. Picking one calls `onPick`. */
@@ -81,7 +92,7 @@ function Pick({
   node: SimNode
   onSelect: (id: string) => void
   hover: (id: string | null) => void
-  note?: string
+  note?: string | undefined
 }): React.ReactElement {
   return (
     <li>
@@ -99,6 +110,14 @@ function Pick({
   )
 }
 
+/** An item's name in the panel; the owner is "You" here as on the canvas. */
+function nameOf(model: Model, id: string): string {
+  const node = model.byId.get(id)
+  return node ? shownName(node) : ''
+}
+
+const notes = (count: number) => (count === 1 ? 'in 1 note' : `in ${count} notes`)
+
 function Overview({
   model,
   onSelect,
@@ -110,30 +129,48 @@ function Overview({
   onFitGroup: (ids: string[]) => void
   hover: (id: string | null) => void
 }): React.ReactElement {
-  const top = model.ranked.slice(0, 5)
+  const people = model.people.slice(0, 8)
+  // With people in the picture, what matters about things is which of them people share.
+  const shared = model.analysis.social.shared.flatMap(({ id, people: who }) => {
+    const node = model.byId.get(id)
+    return node ? [{ node, note: `${who.length} people` }] : []
+  })
+  const things = people.length
+    ? shared.slice(0, 4)
+    : model.ranked.slice(0, 5).map((node) => ({ node, note: node.node.typeLabels[0] }))
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted">
-        Select an item to see how it connects. Lines between things are connections; small diamonds
-        join three or more.
+        People are the round discs, sized by how often you write about them. Select anything to see
+        how it connects.
       </p>
       {model.islands > 1 ? (
         <p className="text-sm text-muted">
           This picture holds {model.islands} separate pieces that are not connected to each other.
         </p>
       ) : null}
-      {top.length > 1 ? (
+      {people.length ? (
         <div>
-          <Heading>Most connected</Heading>
+          <Heading>People</Heading>
           <ul className="mt-1 space-y-0.5">
-            {top.map((node) => (
+            {people.map((node) => (
               <Pick
                 key={node.id}
                 node={node}
                 onSelect={onSelect}
                 hover={hover}
-                note={`${node.links}`}
+                note={node.caption ?? notes(node.mentions)}
               />
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {things.length ? (
+        <div>
+          <Heading>{people.length ? 'What they share' : 'Most connected'}</Heading>
+          <ul className="mt-1 space-y-0.5">
+            {things.map(({ node, note }) => (
+              <Pick key={node.id} node={node} onSelect={onSelect} hover={hover} note={note} />
             ))}
           </ul>
         </div>
@@ -150,7 +187,7 @@ function Overview({
       ) : null}
       {model.clusters.length > 1 ? (
         <div>
-          <Heading>Groups found</Heading>
+          <Heading>Groups</Heading>
           <ul className="mt-1 space-y-0.5">
             {model.clusters.map((group) => (
               <li key={group.key}>
@@ -190,7 +227,7 @@ function PathPanel({
   path: Path | null
   onPick: (id: string | null) => void
 }): React.ReactElement {
-  const name = (id: string) => model.byId.get(id)?.node.label ?? ''
+  const name = (id: string) => nameOf(model, id)
   return (
     <div className="mt-4 border-t border-line pt-4">
       <Heading>How is it connected to…</Heading>
@@ -258,6 +295,22 @@ function PathPanel({
   )
 }
 
+/** Who a person is grouped with, by name: says more than the group's own name. */
+function groupFact(model: Model, node: SimNode, ids: string[]): string {
+  if (!node.person) return ''
+  const others = model.people.filter((other) => other.id !== node.id && ids.includes(other.id))
+  if (!others.length) return ''
+  const names = others.slice(0, 3).map((other) => other.node.label)
+  const rest = others.length - names.length
+  const listed =
+    rest > 0
+      ? `${names.join(', ')} and ${rest} more`
+      : names.length > 1
+        ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+        : (names[0] as string)
+  return `Grouped with ${listed}`
+}
+
 function Role({ model, node }: { model: Model; node: SimNode }): React.ReactElement | null {
   if (node.you) {
     return (
@@ -275,11 +328,25 @@ function Role({ model, node }: { model: Model; node: SimNode }): React.ReactElem
       link.source.id === node.id ? link.target : link.target.id === node.id ? link.source : null
     if (other && other.cluster !== node.cluster) reached.add(other.cluster)
   }
+  const hangsFrom = node.satelliteOf ? model.byId.get(node.satelliteOf) : undefined
+  const last = node.node.lastMentioned
+    ? new Date(node.node.lastMentioned).toLocaleDateString(undefined, {
+        month: 'long',
+        year: 'numeric',
+      })
+    : null
   const facts = [
-    rank && model.ranked.length > 2
+    node.caption ? `To you: ${node.caption}` : '',
+    node.mentions
+      ? `${notes(node.mentions).replace(/^in/, 'In')}${last ? `, last in ${last}` : ''}`
+      : '',
+    !node.person && rank && model.ranked.length > 2
       ? `Number ${rank} of ${model.ranked.length} by connections`
       : '',
-    group && group.key !== 'cluster:loose' ? group.label : '',
+    hangsFrom ? `Hangs from ${hangsFrom.node.label} in this picture` : '',
+    group && group.key !== 'cluster:loose'
+      ? groupFact(model, node, group.ids) || `In the group ${group.label}`
+      : '',
     reached.size ? `Reaches ${reached.size} other ${reached.size === 1 ? 'group' : 'groups'}` : '',
   ].filter(Boolean)
   if (!facts.length) return null
@@ -312,7 +379,7 @@ function Neighbours({
       label: 'Involves',
       items: direct.parts.map((part) => ({
         id: part.id,
-        text: `${model.byId.get(part.id)?.node.label ?? ''} · ${part.role}`,
+        text: `${nameOf(model, part.id)} · ${part.role}`,
       })),
     })
   } else {
@@ -327,7 +394,7 @@ function Neighbours({
           .filter((part) => part.id !== selectedId)
           .map((part) => ({
             id: part.id,
-            text: `${model.byId.get(part.id)?.node.label ?? ''} · ${part.role}`,
+            text: `${nameOf(model, part.id)} · ${part.role}`,
           })),
       })
     }
@@ -340,7 +407,7 @@ function Neighbours({
           : link.target.id === selectedId
             ? link.source
             : null
-      if (other) linked.push({ id: other.id, text: other.node.label })
+      if (other) linked.push({ id: other.id, text: shownName(other) })
     }
     if (linked.length) groups.push({ key: 'direct', label: 'Linked', items: linked })
   }
@@ -371,6 +438,138 @@ function Neighbours({
   )
 }
 
+export interface SelectionProps {
+  model: Model
+  selectedId: string | null
+  pinned: Set<string>
+  path: Path | null
+  pathTo: string | null
+  onSelect: (id: string) => void
+  onHover: (id: string | null) => void
+  onCenter: (id: string) => void
+  onExpand: (id: string) => void
+  onUnpin: (id: string) => void
+  onPathTo: (id: string | null) => void
+}
+
+export function hasSelection(model: Model, selectedId: string | null): boolean {
+  return (
+    !!selectedId &&
+    (model.byId.has(selectedId) ||
+      model.relations.has(selectedId) ||
+      model.possible.some((line) => line.id === selectedId))
+  )
+}
+
+/** What is chosen in the graph: an item, a connection, or a possible connection. */
+export function GraphSelection({
+  model,
+  selectedId,
+  pinned,
+  path,
+  pathTo,
+  onSelect,
+  onHover,
+  onCenter,
+  onExpand,
+  onUnpin,
+  onPathTo,
+}: SelectionProps): React.ReactElement | null {
+  const selectedNode = selectedId ? model.byId.get(selectedId) : undefined
+  const selectedRelation = selectedId ? model.relations.get(selectedId) : undefined
+  const selectedPossible = model.possible.find((line) => line.id === selectedId)
+  if (selectedPossible) {
+    return <PossibleConnectionCard connection={selectedPossible.connection} framed={false} />
+  }
+  if (!selectedNode && !selectedRelation) return null
+  return (
+    <>
+      <h3 className="text-lg font-semibold leading-tight text-ink">
+        {(selectedNode ?? selectedRelation)?.node.label}
+      </h3>
+      <p className="mt-1 text-sm text-muted">
+        {selectedRelation
+          ? HELD[selectedRelation.node.held ?? 'own']
+          : selectedNode?.node.typeLabels.slice(0, 2).join(', ')}
+      </p>
+      {selectedNode && !selectedNode.hub ? <Role model={model} node={selectedNode} /> : null}
+      <div className="mt-4 flex flex-col items-start gap-2">
+        {selectedNode && !selectedNode.hub ? (
+          <ObjectLink
+            id={selectedNode.id}
+            className="text-sm font-medium text-accent hover:underline"
+          >
+            Open details
+          </ObjectLink>
+        ) : selectedRelation ? (
+          <WhyConnected relationId={selectedRelation.node.id} />
+        ) : null}
+        {selectedNode && !selectedNode.hub ? (
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => onExpand(selectedNode.id)}>
+              Show more around it
+            </Button>
+            <Button size="sm" onClick={() => onCenter(selectedNode.id)}>
+              Center graph here
+            </Button>
+          </div>
+        ) : null}
+        {selectedNode && !selectedNode.hub ? (
+          <Link
+            to="/"
+            search={{ ask: `Tell me about ${selectedNode.node.label}.` }}
+            className="text-sm font-medium text-accent hover:underline"
+          >
+            Ask about it
+          </Link>
+        ) : null}
+        {selectedNode && pinned.has(selectedNode.id) ? (
+          <button
+            type="button"
+            onClick={() => onUnpin(selectedNode.id)}
+            className="text-sm text-muted hover:text-ink"
+          >
+            Pinned in place · release
+          </button>
+        ) : null}
+      </div>
+      {selectedNode && !selectedNode.hub ? (
+        <PathPanel model={model} from={selectedNode} to={pathTo} path={path} onPick={onPathTo} />
+      ) : null}
+      <Neighbours
+        model={model}
+        selectedId={selectedId as string}
+        onSelect={onSelect}
+        hover={onHover}
+      />
+    </>
+  )
+}
+
+/** A connection's evidence opens over the graph, so reading why keeps your place in it. */
+function WhyConnected({ relationId }: { relationId: string }): React.ReactElement {
+  const detail = useObject(relationId)
+  const [open, setOpen] = React.useState<string | null>(null)
+  const existence = detail.data?.relation?.existence?.id
+  return (
+    <>
+      {existence ? (
+        <button
+          type="button"
+          onClick={() => setOpen(existence)}
+          className="text-sm font-medium text-accent hover:underline"
+        >
+          Why we know this
+        </button>
+      ) : null}
+      <ObjectLink id={relationId} className="text-sm text-muted hover:text-ink hover:underline">
+        Open the connection
+      </ObjectLink>
+      <ProvenanceDialog assertionId={open} onClose={() => setOpen(null)} />
+    </>
+  )
+}
+
 export function GraphPanel({
   model,
   selectedId,
@@ -389,6 +588,7 @@ export function GraphPanel({
   onFitGroup,
   onToggleCategory,
   onToggleKind,
+  showPossible,
 }: {
   model: Model
   selectedId: string | null
@@ -407,9 +607,22 @@ export function GraphPanel({
   onFitGroup: (ids: string[]) => void
   onToggleCategory: (key: Category) => void
   onToggleKind: (key: string) => void
+  showPossible: boolean
 }): React.ReactElement {
-  const selectedNode = selectedId ? model.byId.get(selectedId) : undefined
-  const selectedRelation = selectedId ? model.relations.get(selectedId) : undefined
+  const selection = {
+    model,
+    selectedId,
+    pinned,
+    path,
+    pathTo,
+    onSelect,
+    onHover,
+    onCenter,
+    onExpand,
+    onUnpin,
+    onPathTo,
+  }
+  const selected = hasSelection(model, selectedId)
   const present = CATEGORIES.filter((entry) => counts.has(entry.key))
   return (
     <aside className="surface p-4 lg:h-0 lg:min-h-full lg:overflow-y-auto">
@@ -420,72 +633,14 @@ export function GraphPanel({
         label="Find in this graph"
         className="mb-4 hidden lg:block"
       />
-      {selectedNode || selectedRelation ? (
-        <>
-          <h3 className="text-lg font-semibold leading-tight text-ink">
-            {(selectedNode ?? selectedRelation)?.node.label}
-          </h3>
-          <p className="mt-1 text-sm text-muted">
-            {selectedRelation ? 'Connection' : selectedNode?.node.typeLabels.slice(0, 2).join(', ')}
-          </p>
-          {selectedNode && !selectedNode.hub ? <Role model={model} node={selectedNode} /> : null}
-          <div className="mt-4 flex flex-col items-start gap-2">
-            {selectedNode ? (
-              <ObjectLink
-                id={selectedNode.id}
-                className="text-sm font-medium text-accent hover:underline"
-              >
-                Open details
-              </ObjectLink>
-            ) : null}
-            {selectedNode && !selectedNode.hub ? (
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => onExpand(selectedNode.id)}>
-                  Show more around it
-                </Button>
-                <Button size="sm" onClick={() => onCenter(selectedNode.id)}>
-                  Center graph here
-                </Button>
-              </div>
-            ) : null}
-            {selectedNode && !selectedNode.hub ? (
-              <Link
-                to="/"
-                search={{ ask: `Tell me about ${selectedNode.node.label}.` }}
-                className="text-sm font-medium text-accent hover:underline"
-              >
-                Ask about it
-              </Link>
-            ) : null}
-            {selectedNode && pinned.has(selectedNode.id) ? (
-              <button
-                type="button"
-                onClick={() => onUnpin(selectedNode.id)}
-                className="text-sm text-muted hover:text-ink"
-              >
-                Pinned in place · release
-              </button>
-            ) : null}
-          </div>
-          {selectedNode && !selectedNode.hub ? (
-            <PathPanel
-              model={model}
-              from={selectedNode}
-              to={pathTo}
-              path={path}
-              onPick={onPathTo}
-            />
-          ) : null}
-          <Neighbours
-            model={model}
-            selectedId={selectedId as string}
-            onSelect={onSelect}
-            hover={onHover}
-          />
-        </>
-      ) : (
+      {selected ? (
+        <div className="hidden lg:block">
+          <GraphSelection {...selection} />
+        </div>
+      ) : null}
+      <div className={selected ? 'lg:hidden' : undefined}>
         <Overview model={model} onSelect={onSelect} onFitGroup={onFitGroup} hover={onHover} />
-      )}
+      </div>
       <div className="mt-5 border-t border-line pt-4">
         <ul className="space-y-0.5 text-sm">
           {present.map((entry) => {
@@ -543,10 +698,95 @@ export function GraphPanel({
             </ul>
           </>
         ) : null}
-        <p className="mt-3 text-xs leading-relaxed text-faint">
-          Click a kind to hide or show it. Bigger dots are better connected.
-        </p>
+        <LineKey model={model} showPossible={showPossible} />
+        <p className="mt-3 text-xs leading-relaxed text-faint">Click a kind to hide or show it.</p>
       </div>
     </aside>
+  )
+}
+
+/** How a selected connection is held, in the owner's terms. */
+const HELD: Record<ConnectionHolding, string> = {
+  own: 'Connection · in your words',
+  told: 'Connection · someone told you',
+  inferred: 'Connection · worked out, and you confirmed it',
+  theirs: 'Connection · only someone else says so',
+}
+
+/** What the kinds of line mean, for the ones in this picture. */
+function LineKey({
+  model,
+  showPossible,
+}: {
+  model: Model
+  showPossible: boolean
+}): React.ReactElement | null {
+  const rows: Array<{ key: string; label: string; line: React.ReactNode }> = []
+  const faint = [...model.holdings].some((held) => held !== 'own')
+  const social = model.links.some((link) => link.source.person && link.target.person)
+  if (!faint && !social && !(showPossible && model.possible.length)) return null
+  rows.push({
+    key: 'own',
+    label: 'In your words',
+    line: <line x1="1" y1="5" x2="23" y2="5" stroke="var(--graph-edge)" strokeWidth="1.6" />,
+  })
+  if (social) {
+    rows.push({
+      key: 'social',
+      label: 'Between two people',
+      line: <line x1="1" y1="5" x2="23" y2="5" stroke="var(--viz-1)" strokeWidth="2" />,
+    })
+  }
+  if (faint) {
+    rows.push({
+      key: 'faint',
+      label: 'Someone told you, or you confirmed a suggestion',
+      line: (
+        <line
+          x1="1"
+          y1="5"
+          x2="23"
+          y2="5"
+          stroke="var(--graph-edge)"
+          strokeWidth="1.2"
+          opacity="0.5"
+        />
+      ),
+    })
+  }
+  if (showPossible && model.possible.length) {
+    rows.push({
+      key: 'possible',
+      label: 'Possible, not yet known',
+      line: (
+        <line
+          x1="1"
+          y1="5"
+          x2="23"
+          y2="5"
+          stroke="var(--accent)"
+          strokeWidth="1.4"
+          strokeDasharray="4 5"
+          opacity="0.8"
+        />
+      ),
+    })
+  }
+  return (
+    <>
+      <div className="mt-4">
+        <Heading>Lines</Heading>
+      </div>
+      <ul className="mt-1 space-y-1 text-sm text-muted">
+        {rows.map((row) => (
+          <li key={row.key} className="flex items-center gap-2 px-1">
+            <svg viewBox="0 0 24 10" className="h-2.5 w-6 shrink-0" aria-hidden="true">
+              {row.line}
+            </svg>
+            {row.label}
+          </li>
+        ))}
+      </ul>
+    </>
   )
 }

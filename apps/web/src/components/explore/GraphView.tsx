@@ -21,10 +21,10 @@ export function GraphView({
   /** Sits first in the toolbar, so the page's own view switch shares its row. */
   leading?: React.ReactNode
 }): React.ReactElement {
-  // Around the owner a single step is only a star; the ties among their people need two.
-  const [depth, setDepth] = React.useState<'1' | '2' | '3'>(
-    compact || (ownerId && roots.includes(ownerId)) ? '2' : '1',
-  )
+  // Around the owner a single step is only a star; the ties among their people need two. The
+  // owner is known only once settings load, so the default follows the roots until a pick.
+  const [picked, setDepth] = React.useState<'1' | '2' | '3' | null>(null)
+  const depth = picked ?? (compact || (ownerId && roots.includes(ownerId)) ? '2' : '1')
   const rootsKey = roots.join()
   const [added, setAdded] = React.useState<{ key: string; ids: string[] }>({ key: '', ids: [] })
   const expanded = added.key === rootsKey ? added.ids : []

@@ -13,8 +13,7 @@ import {
   settingsUpdateSchema,
   setupRequestSchema,
 } from '@datum/contracts'
-import { createDatabase, getSetting, setSetting } from '@datum/database'
-import { createProvider } from '@datum/intelligence'
+import { getSetting, setSetting } from '@datum/database'
 import { normalizeLabel } from '@datum/kernel'
 import cookie from '@fastify/cookie'
 import multipart from '@fastify/multipart'
@@ -36,7 +35,6 @@ import {
 } from './auth'
 import type { AppConfig } from './config'
 import { errorDetails, parseBody, requireAuth, requireWrite } from './http'
-import { DurableJobQueue } from './jobs'
 import { registerArtifactRoutes } from './routes/artifacts'
 import { registerAskRoutes } from './routes/ask'
 import { registerCalendarRoutes } from './routes/calendar'
@@ -50,9 +48,15 @@ import { registerInsightRoutes } from './routes/insight'
 import { registerKnowledgeRoutes } from './routes/knowledge'
 import { registerOntologyRoutes } from './routes/ontology'
 import { registerReviewRoutes } from './routes/review'
+import { registerUnderstandingRoutes } from './routes/understanding'
 import { registerWritingRoutes } from './routes/writing'
 import { createOwnerAccount, createSession } from './service'
-import { afterWrite, loadServiceContext, type ServerServices } from './service-context'
+import {
+  afterWrite,
+  createServerServices,
+  loadServiceContext,
+  type ServerServices,
+} from './service-context'
 import { recoverInterruptedWork, registerJobHandlers } from './service-jobs'
 
 declare module 'fastify' {
@@ -68,31 +72,8 @@ export interface BuiltApp {
 
 export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   await mkdir(path.resolve(config.artifactRoot), { recursive: true, mode: 0o700 })
-  const database = createDatabase({
-    connectionString: config.databaseUrl,
-    applicationName: 'datum',
-    statementTimeoutMs: 30_000,
-  })
-  const provider = createProvider({
-    provider: config.ai.provider,
-    baseUrl: config.ai.baseUrl,
-    ...(config.ai.apiKey ? { apiKey: config.ai.apiKey } : {}),
-    ...(Object.keys(config.ai.headers).length > 0 ? { headers: config.ai.headers } : {}),
-    model: config.ai.model,
-    ...(config.ai.embeddingModel ? { embeddingModel: config.ai.embeddingModel } : {}),
-    timeoutMs: config.ai.timeoutMs,
-    temperature: config.ai.extractionTemperature,
-  })
-  const jobs = new DurableJobQueue(database.db, {
-    lanes: {
-      'interpret.source': { concurrency: 1, maxAttempts: 3 },
-      'foundation.run': { concurrency: 1, maxAttempts: 5 },
-      'embeddings.refresh': { concurrency: 1, maxAttempts: 3 },
-    },
-    leaseMs: 45_000,
-    stopGraceMs: 10_000,
-  })
-  const services: ServerServices = { config, database, provider, jobs }
+  const services = createServerServices(config, 'datum')
+  const { database, jobs } = services
   // Register handlers before recovery: a job that used its final attempt and
   // was orphaned by a killed worker must mark its attempt or run failed.
   registerJobHandlers(services)
@@ -517,6 +498,7 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   registerInsightRoutes(app, services)
   registerCalendarRoutes(app, services)
   registerWritingRoutes(app, services)
+  registerUnderstandingRoutes(app, services)
 
   await services.jobs.start()
   await services.jobs.cleanup()

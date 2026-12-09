@@ -20,10 +20,12 @@ function learned(entry: TrailEntry): string {
     entities: 0,
     relations: proposal.relationCount,
     claims: proposal.claimCount,
+    updates: proposal.updateCount,
   }
   const parts: string[] = []
   if (counts.claims) parts.push(count(counts.claims, 'fact', 'facts'))
   if (counts.relations) parts.push(count(counts.relations, 'connection', 'connections'))
+  if (counts.updates) parts.push(count(counts.updates, 'change', 'changes'))
   if (!parts.length && counts.entities) parts.push(count(counts.entities, 'item', 'items'))
   return parts.length ? `Added ${parts.join(' and ')}` : ''
 }

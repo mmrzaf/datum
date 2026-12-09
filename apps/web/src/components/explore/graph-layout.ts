@@ -18,12 +18,10 @@ import {
   type SimLink,
   type SimNode,
   shownName,
-  typeGroups,
 } from './graph-model'
 import { networkLayout } from './graph-stress'
 
-export type Arrange = 'network' | 'rings' | 'kinds' | 'clusters'
-export type LabelMode = 'auto' | 'all' | 'off'
+export type Arrange = 'network' | 'rings' | 'clusters'
 
 export const RING_NAMES = ['', 'Directly connected', 'Two steps away', 'Three steps away']
 
@@ -31,7 +29,7 @@ export interface Arrangement {
   simulation: Simulation<SimNode, SimLink>
   /** Radii of the guide rings drawn behind the "rings" arrangement. */
   rings: Array<{ step: number; radius: number }>
-  /** The outlines drawn behind the "kinds" and "clusters" arrangements. */
+  /** The outlines drawn behind the "clusters" arrangement. */
   groups: Group[]
 }
 
@@ -161,8 +159,8 @@ export function arrangement(model: Model, arrange: Arrange, wide: boolean): Arra
         ).strength(0.9),
       )
       .force('collide', collide)
-  } else if (arrange === 'kinds' || arrange === 'clusters') {
-    groups = arrange === 'kinds' ? typeGroups(model) : model.clusters
+  } else if (arrange === 'clusters') {
+    groups = model.clusters
     const keyOf = groupKeys(model, groups)
     const size = new Map(groups.map((group) => [group.key, group.ids.length]))
     const order = [...groups].sort((a, b) => b.ids.length - a.ids.length)
@@ -270,7 +268,7 @@ export function fit(nodes: SimNode[], width: number, height: number, pad = 56): 
   const k = Math.max(
     MIN_K,
     Math.min(
-      1.4,
+      2,
       (width - padX * 2) / Math.max(1, maxX - minX),
       (height - pad * 2) / Math.max(1, maxY - minY),
     ),
@@ -330,24 +328,108 @@ class Occupancy {
   }
 }
 
-export type Side = 'below' | 'right' | 'left' | 'above'
-const SIDES: Side[] = ['below', 'right', 'left', 'above']
+export type Side =
+  | 'below'
+  | 'right'
+  | 'left'
+  | 'above'
+  | 'below-right'
+  | 'below-left'
+  | 'above-right'
+  | 'above-left'
+const SIDES: Side[] = [
+  'below',
+  'right',
+  'left',
+  'above',
+  'below-right',
+  'below-left',
+  'above-right',
+  'above-left',
+]
 
-export function clip(label: string): string {
-  return label.length > 26 ? `${label.slice(0, 25)}…` : label
+/** How far along the radius a corner label starts, so it sits off the dot's shoulder. */
+export const DIAGONAL = 0.75
+
+export function clip(label: string, max = 26): string {
+  return label.length > max ? `${label.slice(0, max - 1)}…` : label
 }
 
-function labelBox(side: Side, cx: number, cy: number, radius: number, width: number): Box {
+/** Which ring a node sits on in the Rings arrangement: the ring nearest its distance out. */
+export function ringOf(node: SimNode, rings: Arrangement['rings']): number {
+  const distance = Math.hypot(node.x, node.y)
+  let best = 0
+  let gap = distance
+  for (const ring of rings) {
+    const off = Math.abs(distance - ring.radius)
+    if (off < gap) {
+      gap = off
+      best = ring.step
+    }
+  }
+  return best
+}
+
+/**
+ * Where a ring's name goes: the middle of the widest stretch of the ring with no item on it, so the
+ * name never sits on an item's own. Returns the angle, upward when the ring is empty.
+ */
+export function ringNameAngle(ring: Arrangement['rings'][number], nodes: SimNode[]): number {
+  const angles = nodes
+    .filter((node) => Math.abs(Math.hypot(node.x, node.y) - ring.radius) < ring.radius * 0.2)
+    .map((node) => Math.atan2(node.y, node.x))
+    .sort((a, b) => a - b)
+  if (!angles.length) return -Math.PI / 2
+  let best = { mid: -Math.PI / 2, gap: -1 }
+  for (let i = 0; i < angles.length; i += 1) {
+    const from = angles[i] as number
+    const to =
+      i + 1 < angles.length ? (angles[i + 1] as number) : (angles[0] as number) + 2 * Math.PI
+    // Prefer the upper half a little, where a reader looks for a heading.
+    const mid = (from + to) / 2
+    const gap = (to - from) * (Math.sin(mid) < 0 ? 1.15 : 1)
+    if (gap > best.gap) best = { mid, gap }
+  }
+  return best.mid
+}
+
+/** The line under a name: a second, smaller line takes this much more room. */
+export const CAPTION_LINE = 13
+
+function labelBox(
+  side: Side,
+  cx: number,
+  cy: number,
+  radius: number,
+  width: number,
+  extra: number,
+): Box {
   if (side === 'below') {
-    return { x0: cx - width / 2, x1: cx + width / 2, y0: cy + radius + 1, y1: cy + radius + 21 }
+    return {
+      x0: cx - width / 2,
+      x1: cx + width / 2,
+      y0: cy + radius + 1,
+      y1: cy + radius + 21 + extra,
+    }
   }
   if (side === 'above') {
-    return { x0: cx - width / 2, x1: cx + width / 2, y0: cy - radius - 21, y1: cy - radius - 1 }
+    return {
+      x0: cx - width / 2,
+      x1: cx + width / 2,
+      y0: cy - radius - 21 - extra,
+      y1: cy - radius - 1,
+    }
   }
   if (side === 'right') {
-    return { x0: cx + radius + 3, x1: cx + radius + 3 + width, y0: cy - 10, y1: cy + 10 }
+    return { x0: cx + radius + 3, x1: cx + radius + 3 + width, y0: cy - 10, y1: cy + 10 + extra }
   }
-  return { x0: cx - radius - 3 - width, x1: cx - radius - 3, y0: cy - 10, y1: cy + 10 }
+  if (side === 'left') {
+    return { x0: cx - radius - 3 - width, x1: cx - radius - 3, y0: cy - 10, y1: cy + 10 + extra }
+  }
+  const d = radius * DIAGONAL
+  const x0 = side.endsWith('right') ? cx + d + 3 : cx - d - 3 - width
+  const y0 = side.startsWith('below') ? cy + d : cy - d - 20 - extra
+  return { x0, x1: x0 + width, y0, y1: y0 + 20 + extra }
 }
 
 export interface Labels {
@@ -355,10 +437,14 @@ export interface Labels {
   edges: Set<string>
 }
 
+/** Close enough that the small things hanging from an item get their names too. */
+export const SATELLITE_NAMES_K = 1.5
+
 /**
- * Decide which names to print and where: the ones in play first, then the
- * most important that still fit. A name tries below, right, left, then above
- * before giving up.
+ * Decide which names to print and where. What is in play comes first, then people (the ones
+ * written about most first), then everything else by importance; a thing hanging from a single
+ * item is named only when that item is in play or the view is close. A name tries below, right,
+ * left, then above before giving up, so names never cover each other or a dot.
  */
 export function placeLabels(
   model: Model,
@@ -367,11 +453,10 @@ export function placeLabels(
     focus: Focus | null
     selectedId: string | null
     visible: Set<string>
-    mode: LabelMode
     edgeLines: SimLink[]
   },
 ): Labels {
-  const { focus, selectedId, visible, mode, edgeLines } = options
+  const { focus, selectedId, visible, edgeLines } = options
   const nodes = new Map<string, Side>()
   const edges = new Set<string>()
   const occupied = new Occupancy()
@@ -385,32 +470,37 @@ export function placeLabels(
     const { cx, cy, radius } = screen(node)
     occupied.add({ x0: cx - radius, y0: cy - radius, x1: cx + radius, y1: cy + radius }, node.id)
   }
+  const inPlay = (node: SimNode) => node.id === selectedId || !!focus?.nodes.has(node.id)
   const rank = (node: SimNode) =>
     (node.id === selectedId ? 4e6 : 0) +
     (focus?.nodes.has(node.id) ? 2e6 : 0) +
-    (node.node.isFocus ? 1e6 : 0) +
+    (node.node.isFocus || node.you ? 1e6 : 0) +
+    (node.person ? 5e5 + node.mentions : 0) +
     node.importance
   const candidates = model.nodes
     .filter((node) => !node.hub && visible.has(node.id))
+    .filter((node) => {
+      if (!node.satelliteOf || inPlay(node) || k >= SATELLITE_NAMES_K) return true
+      // Around an item the picture was drawn for, what hangs from it is the point.
+      return !!model.byId.get(node.satelliteOf)?.node.isFocus && model.focusCount <= 3
+    })
     .sort((a, b) => rank(b) - rank(a))
   for (const node of candidates) {
-    const forced =
-      !!focus?.nodes.has(node.id) ||
-      (node.node.isFocus && model.focusCount <= 3) ||
-      node.id === selectedId
-    if (mode === 'off' && !forced) continue
-    const width = Math.min(shownName(node).length, 26) * 6.8 + 10
+    const forced = inPlay(node) || (node.node.isFocus && model.focusCount <= 3) || node.you
+    const name = shownName(node)
+    const width = Math.max(Math.min(name.length, 26) * 6.8, (node.caption?.length ?? 0) * 6) + 10
+    const extra = node.caption ? CAPTION_LINE : 0
     const { cx, cy, radius } = screen(node)
     let chosen: { side: Side; box: Box } | null = null
     for (const side of SIDES) {
-      const box = labelBox(side, cx, cy, radius, width)
+      const box = labelBox(side, cx, cy, radius, width, extra)
       if (!occupied.hits(box, node.id)) {
         chosen = { side, box }
         break
       }
     }
-    if (!chosen && (forced || mode === 'all')) {
-      chosen = { side: 'below', box: labelBox('below', cx, cy, radius, width) }
+    if (!chosen && forced) {
+      chosen = { side: 'below', box: labelBox('below', cx, cy, radius, width, extra) }
     }
     if (chosen) {
       nodes.set(node.id, chosen.side)

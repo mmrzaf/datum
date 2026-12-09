@@ -42,12 +42,8 @@ function DatumMark({ className }: { className?: string }): React.ReactElement {
 }
 
 function useTheme(): [boolean, () => void] {
-  const [dark, setDark] = React.useState(() => {
-    const stored = localStorage.getItem('datum-theme')
-    if (stored === 'dark') return true
-    if (stored === 'light') return false
-    return window.matchMedia('(prefers-color-scheme: dark)').matches
-  })
+  // public/theme.js chose the theme before the first paint.
+  const [dark, setDark] = React.useState(() => document.documentElement.classList.contains('dark'))
   React.useEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
     localStorage.setItem('datum-theme', dark ? 'dark' : 'light')

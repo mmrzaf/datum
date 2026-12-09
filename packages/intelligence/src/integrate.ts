@@ -3,6 +3,8 @@ import {
   ChangeRecorder,
   createEntity,
   createRelation,
+  currentRelationParticipants,
+  type Executor,
   findChangeset,
   finishChangeset,
   loadCatalog,
@@ -13,16 +15,20 @@ import {
   startChangeset,
 } from '@datum/application'
 import type {
+  DateValue,
   EvidenceInput,
   ExtractedClaim,
   ExtractedEntity,
   ExtractedRelation,
+  ExtractedUpdate,
   ExtractionRef,
   ExtractionResult,
   Validity,
+  Value,
 } from '@datum/contracts'
+import { todayIsoDate } from '@datum/contracts'
 import type { CatalogSnapshot } from '@datum/database'
-import { locateQuote } from '@datum/kernel'
+import { foldLabel, labelGroundedIn, locateQuote, nameCorrespondence } from '@datum/kernel'
 import { sql } from 'kysely'
 
 export interface IntegrationResult {
@@ -133,11 +139,16 @@ async function existingEntity(context: ServiceContext, id: string): Promise<bool
  * A repeated capture often states the same relation again. Return the existing relation when
  * every role is bound to the same object and neither side carries a temporal distinction.
  */
+/**
+ * The same connection, held by the same person, with no period on either side. Someone else's
+ * word on it is never a duplicate: it stays theirs, as its own connection.
+ */
 async function findDuplicateRelation(
   context: ServiceContext,
   typeKey: string,
   objectRoles: Record<string, string>,
   validity: Validity | undefined,
+  assertedBy: string,
 ): Promise<string | null> {
   const roles = Object.entries(objectRoles)
   if (!roles.length) return null
@@ -155,6 +166,7 @@ async function findDuplicateRelation(
        AND ar.validity_kind = 'unknown'
        AND ar.status <> 'retracted'
        AND ar.polarity = 'positive'
+       AND COALESCE(ar.asserted_by_id, ${context.ownerEntityId}) = ${assertedBy}
        AND (SELECT count(*) FROM relation_participants rp WHERE rp.relation_revision_id = rr.id) = ${roles.length}
        AND NOT EXISTS (
          SELECT 1
@@ -190,15 +202,27 @@ async function relationExistence(
   revision: number
   status: string
   basis: string
+  from: DateValue | null
+  to: DateValue | null
+  typeKey: string
+  /** Whose word it is; the owner's when no one else is named. */
+  assertedBy: string
 } | null> {
   const row = await sql<{
     assertion_id: string
     revision: number
     status: string
     basis: string
+    valid_from: DateValue | null
+    valid_to: DateValue | null
+    type_key: string
+    asserted_by: string
   }>`
-    SELECT a.id AS assertion_id, a.current_revision AS revision, ar.status, ar.basis
+    SELECT a.id AS assertion_id, a.current_revision AS revision, ar.status, ar.basis,
+           ar.valid_from, ar.valid_to, d.key AS type_key,
+           COALESCE(ar.asserted_by_id, ${context.ownerEntityId}) AS asserted_by
       FROM relations r
+      JOIN definitions d ON d.id = r.definition_id
       JOIN relation_revisions rr ON rr.relation_id = r.id AND rr.revision = r.current_revision
       JOIN propositions p ON p.relation_revision_id = rr.id AND p.kind = 'relation'
       JOIN assertions a ON a.current_proposition_id = p.id
@@ -213,8 +237,98 @@ async function relationExistence(
         revision: found.revision,
         status: found.status,
         basis: found.basis,
+        from: found.valid_from,
+        to: found.valid_to,
+        typeKey: found.type_key,
+        assertedBy: found.asserted_by,
       }
     : null
+}
+
+/**
+ * The validity a connection has after a change read from a later note. An end the note gives no
+ * date for ("Tomas left the ferry yard") is taken as the month the note was written, marked
+ * approximate: the note says it has ended by then, not on which day.
+ */
+function changedValidity(
+  update: ExtractedUpdate,
+  current: { from: DateValue | null; to: DateValue | null },
+  writtenMonth: string,
+): Validity {
+  const from = update.change === 'corrected' ? (update.from ?? current.from) : current.from
+  // An end already on record stands unless the note dates it; the note only confirms it.
+  const to =
+    update.to ??
+    current.to ??
+    (update.change === 'ended'
+      ? {
+          kind: 'date' as const,
+          value: writtenMonth,
+          precision: 'month' as const,
+          approximate: true,
+        }
+      : null)
+  return { kind: 'interval', ...(from ? { from } : {}), ...(to ? { to } : {}) }
+}
+
+/**
+ * A label without a trailing qualifier: "Daniel (neighbour)" is named Daniel. The qualifier is a
+ * way to tell namesakes apart, which belongs to what is known about him, not to his name.
+ */
+function withoutQualifier(label: string): { name: string; qualified: boolean } {
+  const name = label.replace(/\s*\([^)]*\)\s*$/, '').trim()
+  return name && name !== label.trim()
+    ? { name, qualified: true }
+    : { name: label.trim(), qualified: false }
+}
+
+/**
+ * Names a note gives for an identity it is linked to. Only a name the note itself uses is
+ * learned, so the reader cannot rename anything on its own say-so, and a description of the
+ * identity ("my neighbour") is never taken for a name. A real name replaces a descriptive label,
+ * and a fuller name replaces the part of it the owner used before (Daniel becomes Daniel Weber).
+ */
+async function learnNames(
+  tx: Executor,
+  recorder: ChangeRecorder,
+  options: { entityId: string; entity: ExtractedEntity; sourceText: string; changesetId: string },
+): Promise<void> {
+  if (options.entity.labelKind === 'description') return
+  const known = await tx
+    .selectFrom('identity_aliases')
+    .select(['label', 'kind', 'is_preferred'])
+    .where('entity_id', '=', options.entityId)
+    .orderBy('is_preferred', 'desc')
+    .orderBy('created_at')
+    .execute()
+  const preferred = known[0]
+  const foldedSource = foldLabel(options.sourceText)
+  for (const offered of [options.entity.label, ...(options.entity.aliases ?? [])]) {
+    const { name } = withoutQualifier(offered)
+    if (!labelGroundedIn(foldedSource, name)) continue
+    if (known.some((alias) => nameCorrespondence(name, alias.label) !== null)) continue
+    const promote =
+      !preferred ||
+      preferred.kind === 'description' ||
+      nameCorrespondence(withoutQualifier(preferred.label).name, name) === 'part'
+    await addAlias(tx, recorder, {
+      entityId: options.entityId,
+      label: name,
+      kind: 'name',
+      changesetId: options.changesetId,
+      preferred: promote,
+    })
+    known.push({ label: name, kind: 'name', is_preferred: promote })
+  }
+}
+
+/** The owner's local date on which a note was written. */
+function writtenDate(context: ServiceContext, metadata: Record<string, unknown>): string {
+  const recorded =
+    typeof metadata.recordedAt === 'string' ? new Date(metadata.recordedAt) : new Date(Number.NaN)
+  const instant = Number.isNaN(recorded.getTime()) ? new Date() : recorded
+  const timezone = typeof metadata.timezone === 'string' ? metadata.timezone : context.timezone
+  return todayIsoDate(timezone, instant)
 }
 
 function strongerBasis(next: string, current: string): boolean {
@@ -241,12 +355,13 @@ export async function integrateExtraction(
       throw error
     }
     const finalize = options.finalize ?? true
-    const sourceText =
-      (
-        await sql<{ content_text: string | null }>`
-          SELECT content_text FROM source_revisions WHERE id = ${options.sourceRevisionId}
-        `.execute(tx)
-      ).rows[0]?.content_text ?? ''
+    const source = (
+      await sql<{ content_text: string | null; metadata: Record<string, unknown> | null }>`
+        SELECT content_text, metadata FROM source_revisions WHERE id = ${options.sourceRevisionId}
+      `.execute(tx)
+    ).rows[0]
+    const sourceText = source?.content_text ?? ''
+    const writtenMonth = writtenDate(context, source?.metadata ?? {}).slice(0, 7)
     const idempotencyKey = finalize
       ? `proposal:${options.proposalId}`
       : `proposal:${options.proposalId}:auto`
@@ -308,20 +423,12 @@ export async function integrateExtraction(
           continue
         }
         temp.set(entity.tempId, entity.existingId)
-        if (entity.label) {
-          const current = await sql<{ label: string | null }>`
-            SELECT label FROM v_object_label WHERE id = ${entity.existingId}
-          `.execute(tx)
-          const label = current.rows[0]?.label
-          if (label && label !== entity.label) {
-            await addAlias(tx, recorder, {
-              entityId: entity.existingId,
-              label: entity.label,
-              kind: 'alias',
-              changesetId: started.changesetId,
-            })
-          }
-        }
+        await learnNames(tx, recorder, {
+          entityId: entity.existingId,
+          entity,
+          sourceText,
+          changesetId: started.changesetId,
+        })
         for (const typeKey of entity.types) {
           if (!(await hasClassification(txContext, entity.existingId, typeKey))) {
             await recordClassificationClaim(tx, txContext, catalog, recorder, {
@@ -368,8 +475,10 @@ export async function integrateExtraction(
           }
         }
       } else {
+        const { name, qualified } = withoutQualifier(entity.label)
         const entityId = await createEntity(tx, txContext, catalog, recorder, {
-          label: entity.label,
+          label: name,
+          ...(entity.labelKind ? { labelKind: entity.labelKind } : {}),
           typeKeys: entity.types,
           aliases: entity.aliases ?? [],
           ...(entity.description ? { description: entity.description } : {}),
@@ -383,6 +492,15 @@ export async function integrateExtraction(
           changesetId: started.changesetId,
           defaultSourceRevisionId: options.sourceRevisionId,
         })
+        if (qualified) {
+          // The qualifier tells two namesakes apart; it stays findable without being the name.
+          await addAlias(tx, recorder, {
+            entityId,
+            label: entity.label,
+            kind: 'description',
+            changesetId: started.changesetId,
+          })
+        }
         temp.set(entity.tempId, entityId)
       }
     }
@@ -429,6 +547,7 @@ export async function integrateExtraction(
           relation.type,
           objectRoles,
           relation.validity,
+          assertedBy ?? context.ownerEntityId,
         )
         if (duplicate) {
           const existing = await relationExistence(txContext, duplicate)
@@ -530,6 +649,59 @@ export async function integrateExtraction(
           evidence: evidenceFor(claim, options.sourceRevisionId, sourceText),
         },
         defaultSourceRevisionId: options.sourceRevisionId,
+      })
+    }
+
+    for (const update of options.extraction.updates) {
+      const current = await relationExistence(txContext, update.relation)
+      if (!current || current.status === 'retracted') {
+        recorder.warn(
+          'UNKNOWN_CONNECTION',
+          `Skipped a change to connection ${update.relation}, which no longer exists`,
+        )
+        continue
+      }
+      const updater =
+        resolveRef(update.assertedBy, temp, context.ownerEntityId) ?? context.ownerEntityId
+      if (updater !== current.assertedBy) {
+        // Someone else's word on a connection is theirs, not a revision of whoever said it first:
+        // Ines saying she stays does not change what Sam said; it stands beside it.
+        const { participants } = await currentRelationParticipants(tx, update.relation)
+        const roles: Record<string, { entityId: string } | { value: Value }> = {}
+        for (const participant of participants) {
+          if (participant.objectId) roles[participant.roleKey] = { entityId: participant.objectId }
+          else if (participant.value) roles[participant.roleKey] = { value: participant.value }
+        }
+        await createRelation(tx, txContext, catalog, recorder, {
+          typeKey: current.typeKey,
+          roles,
+          properties: [],
+          qualifiers: {
+            basis: update.basis,
+            status: statusFor(update.basis, updater, context.ownerEntityId),
+            // An update dates a connection that held; whether the first person was sure of it is
+            // theirs too.
+            modality: 'actual',
+            polarity: 'positive',
+            // Only the dates this person gives: the first claim's other dates are not theirs.
+            validity: changedValidity(update, { from: null, to: null }, writtenMonth),
+            ...(updater !== context.ownerEntityId ? { assertedById: updater } : {}),
+            evidence: evidenceFor(update, options.sourceRevisionId, sourceText),
+          },
+          changesetId: started.changesetId,
+          defaultSourceRevisionId: options.sourceRevisionId,
+        })
+        continue
+      }
+      await reviseAssertion(tx, catalog, recorder, {
+        assertionId: current.assertionId,
+        expectedRevision: current.revision,
+        validity: changedValidity(update, current, writtenMonth),
+        evidence: evidenceFor(update, options.sourceRevisionId, sourceText),
+        appendEvidence: true,
+        note:
+          update.change === 'ended' ? 'Ended, as a later note says' : 'Corrected by a later note',
+        changesetId: started.changesetId,
       })
     }
 

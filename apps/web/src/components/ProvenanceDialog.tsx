@@ -27,7 +27,7 @@ export function ProvenanceDialog({
           </div>
         ) : provenance.isError || !provenance.data ? (
           <div className="space-y-2 py-6 text-sm text-danger">
-            <p>{provenance.error?.message ?? 'The claim could not be read.'}</p>
+            <p>{provenance.error?.message ?? 'This fact could not be read.'}</p>
             <button
               type="button"
               onClick={() => void provenance.refetch()}

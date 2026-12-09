@@ -156,13 +156,13 @@ export async function provenanceForAssertion(
     resolveReference: (id: string) => labels.get(id),
   }
   const display = value ? formatValue(value, formatOptions) : ''
-  const subjectLabel = base.subject_id ? (labels.get(base.subject_id) ?? 'Object') : 'Relation'
+  const subjectLabel = base.subject_id ? (labels.get(base.subject_id) ?? 'Object') : 'Connection'
   const statement =
     base.kind === 'classification'
       ? `${subjectLabel} is a ${base.property_label}`
       : base.kind === 'property'
         ? `${subjectLabel} · ${base.property_label}: ${display}`
-        : `${base.property_label} relation`
+        : `${base.property_label} connection`
 
   const evidenceByRevision = new Map<number, EvidenceView[]>()
   for (const row of evidenceRows.rows) {

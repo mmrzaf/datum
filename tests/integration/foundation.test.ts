@@ -35,6 +35,7 @@ const empty = (): ExtractionResult => ({
   entities: [],
   relations: [],
   claims: [],
+  updates: [],
   unresolved: [],
   suggestedDefinitions: [],
   clarifications: [],

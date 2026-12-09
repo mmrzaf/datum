@@ -168,7 +168,8 @@ ${input.contextObjects.length ? input.contextObjects.map((object) => `- ${object
 ONTOLOGY CATALOG
 ${context.catalogText}
 
-OTHER EXISTING IDENTITIES MENTIONED
+WHAT DATUM ALREADY KNOWS
+Other identities this segment may be about, with what is known and their current connections:
 ${context.candidateText}
 
 CURRENT OPERATIONAL CONTEXT
@@ -192,6 +193,8 @@ HISTORICAL AND EPISTEMIC RULES
 - Do not invent exact dates, current states, names, employers, contact details, amounts, currencies
   or relationships. Preserve precision: a year stays a year, a month stays a month, "around 1998"
   is approximate. If a date cannot be resolved from the segment or prior context, omit it.
+- When the segment says a connection listed under WHAT DATUM ALREADY KNOWS ended, or was recorded
+  with the wrong dates, put that in "updates" ("ended" or "corrected") instead of a second copy.
 - Historical employment, education, residence, family and friendship use the catalog relation types
   when they fit. A shared surname or a similar description is not identity.
 - Co-occurrence is not friendship, collaboration or causation. Record only what the segment states

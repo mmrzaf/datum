@@ -1,9 +1,19 @@
 import type { ServiceContext } from '@datum/application'
 import { getSetting } from '@datum/database'
-import { interpretSource, refreshEmbeddings, runFoundation } from '@datum/intelligence'
+import {
+  interpretSource,
+  reflect,
+  refreshEmbeddings,
+  runFoundation,
+  understandChanges,
+  understandingBehind,
+} from '@datum/intelligence'
 import { sql } from 'kysely'
 import { JobCancelledError, JobInterruptedError } from './jobs'
 import { afterWrite, loadServiceContext, type ServerServices } from './service-context'
+
+/** Passes one understanding run makes before leaving later writes to the next run. */
+const UNDERSTAND_ROUNDS = 5
 
 export async function recoverInterruptedWork(services: ServerServices): Promise<void> {
   const db = services.database.db
@@ -297,6 +307,22 @@ export function registerJobHandlers(services: ServerServices): void {
       }
       throw error
     }
+  })
+
+  services.jobs.register('understand', async ({ job, signal }) => {
+    const payload = jobPayload<{ reach?: 'changes' | 'everything' }>(job)
+    const context = await ownerContext(services)
+    if (payload.reach === 'everything') return reflect(context, services.provider, { signal })
+    // A write during a run cannot requeue it, so keep reading until nothing new is left.
+    let report = await understandChanges(context, services.provider, { signal })
+    for (
+      let round = 1;
+      round < UNDERSTAND_ROUNDS && (await understandingBehind(context));
+      round++
+    ) {
+      report = await understandChanges(context, services.provider, { signal })
+    }
+    return report
   })
 
   services.jobs.register('embeddings.refresh', async () => {

@@ -1,6 +1,6 @@
 import { buildOwnerDossier, captureSource, type ServiceContext } from '@datum/application'
 import type { WritingArticle, WritingRequest } from '@datum/contracts'
-import { type AiProvider, AiProviderError } from './provider'
+import { type AiProvider, AiProviderError, REPLY_TOKEN_LIMIT } from './provider'
 
 function stripMarkdownFence(content: string): string {
   const trimmed = content.trim()
@@ -52,7 +52,7 @@ ${dossier.markdown}
   const response = await provider.chat({
     messages,
     temperature: 0.25,
-    maxOutputTokens: 8_192,
+    maxOutputTokens: REPLY_TOKEN_LIMIT,
     ...(signal ? { signal } : {}),
   })
   const markdown = stripMarkdownFence(response.content)

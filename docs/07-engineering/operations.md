@@ -45,7 +45,7 @@ Optional: `ARTIFACT_ROOT`, `BACKUP_ROOT`, `DATUM_AI_*`, `DATUM_EMBEDDING_MODEL`,
 budgets, `LOG_LEVEL`, `AUTO_MIGRATE`, `TRUST_PROXY`. Set `TRUST_PROXY` to the reverse proxy address or
 CIDR when a proxy is the only route to the app; otherwise rate limiting sees the proxy as one client.
 
-The complete schema is created by the single `001_initial` migration. Startup runs `ensureSchema`: it
+The schema is created by `001_initial` and later numbered migrations (ADR-051). Startup runs `ensureSchema`: it
 checks migrations, refuses to start with pending migrations unless `AUTO_MIGRATE=true`, and then
 seeds the idempotent core ontology. Compose runs `node dist/migrate.js` inside the deployed server
 package explicitly before the server, so production migration failure prevents the new process from
@@ -105,7 +105,9 @@ published for convenience but is never a deployment version; `DATUM_VERSION` is 
 3. Set `DATUM_VERSION` in `.env` to the new release and run `docker compose pull`.
 4. `docker compose up -d`.
 5. `docker compose ps`, `/healthz`, log in, open a representative object, run a query and search.
-6. Keep the previous image tag until verification passes.
+6. When the release notes ask for it, run the integrity audit (below) and read the report. It
+   changes nothing; repair only the items you choose.
+7. Keep the previous image tag until verification passes.
 
 Rollback sets `DATUM_VERSION` back to the previous release and uses a matching database backup.
 Migrations are forward-only; there is no down-migration path. Restore a pre-upgrade dump if a schema
@@ -204,6 +206,16 @@ physical backup.
   of request bodies in production.
 - **Health**: `/healthz` reports process liveness; `/api/status` reports database latency and AI
   reachability to an authenticated owner.
+- **Integrity audit**: `node dist/integrity.js` (Compose: `docker compose exec datum node
+  dist/integrity.js`; source checkout: `pnpm integrity`) reports knowledge that earlier versions
+  could have written wrongly: separate stints merged by a duplicate cleanup, one person's claim a
+  cleanup folded into someone else's same connection, names attached by an unconfirmed identity
+  link, links to identities a note never names, merges whose history was rewritten, possible
+  duplicate people, and claims someone else made, which the default view now shows as theirs (marked
+  when a later note of yours said the same and was folded into theirs, so agreeing with it keeps it
+  in your view). It changes nothing, and it reads the current schema, so it asks for the upgrade
+  first when migrations are pending. `--repair <id>,<id>` applies only the named repairable items,
+  each as an ordinary attributable changeset. `--json` prints the report as JSON.
 
 ## Failure behavior
 

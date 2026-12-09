@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { Banknote, CalendarClock, ListTodo, Plus } from 'lucide-react'
 import * as React from 'react'
 import { toast } from 'sonner'
-import { useBrief, useCreateTask, useReview } from '../../lib/hooks'
+import { useBrief, useCreateTask, useInboxCount } from '../../lib/hooks'
 import { ObjectLink } from '../../lib/shell'
 import { cn, formatDate, today } from '../../lib/utils'
 import { Button, Dialog, DialogContent, DialogTrigger, Input, Label, Spinner } from '../ui'
@@ -121,12 +121,9 @@ function Row({ item }: { item: BriefItem }): React.ReactElement {
 
 export function Today(): React.ReactElement {
   const brief = useBrief('week')
-  const review = useReview()
-  // Readings waiting for a decision live in the inbox, which the link below points to.
+  // Decisions waiting live in the inbox, which the link below points to.
+  const waiting = useInboxCount().total
   const items = (brief.data?.due ?? []).slice(0, 8)
-  const waiting = review.data
-    ? review.data.counts.proposals + review.data.counts.conflicts + review.data.counts.unresolved
-    : 0
   return (
     <section aria-labelledby="coming-up-heading">
       <div className="flex items-center justify-between gap-2">

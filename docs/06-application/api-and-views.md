@@ -6,23 +6,24 @@ Fastify HTTP routes are thin adapters around application services. The React SPA
 
 ## Application capabilities
 
-| Capability        | Examples                                                                                                         |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Capture           | save source, continue a thread, link context objects, get attempt status, retry; long input routes to Foundation |
-| Foundation        | start a preserved long narrative, inspect progress, cancel, resume, re-read                                      |
-| Clarification     | list open questions, answer as a new observation, dismiss                                                        |
-| Trail             | recent captures with attempt, proposal, safe-application and question state                                      |
-| Brief             | deterministic due work, waiting decisions, recent captures and resurfacing                                       |
-| Change proposals  | validate, preview, approve, reject, edit, integrate changeset                                                    |
-| Object inspection | get object summary/detail, dossier, provenance, relevant revisions and evidence                                  |
-| Calendar          | read-only ICS feed of open tasks, promises and obligations                                                       |
-| Query             | execute AST with cursor snapshots; no arbitrary SQL or AI plan                                                   |
-| Retrieval         | lexical/semantic search, resolve identity, fetch source spans                                                    |
-| Graph             | bounded role-aware traversal with scope, limits and truncation                                                   |
-| Ontology          | discover, describe, propose, approve, map and revise definitions                                                 |
-| Saved views       | create/edit/delete saved query/config, run through the shared query service                                      |
-| Writing           | build one bounded owner dossier, generate a Markdown article from a prompt, optionally save it as a source       |
-| Data management   | export, import dry-run, deletion preview/commit, operational status, job list/retry/cancel                       |
+| Capability        | Examples                                                                                                                                    |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Capture           | save source, continue a thread, link context objects, get attempt status, retry; long input routes to Foundation                            |
+| Foundation        | start a preserved long narrative, inspect progress, cancel, resume, re-read                                                                 |
+| Clarification     | list open questions, answer as a new observation, dismiss                                                                                   |
+| Trail             | recent captures with attempt, proposal, safe-application and question state                                                                 |
+| Brief             | deterministic due work, waiting decisions, recent captures and resurfacing                                                                  |
+| Change proposals  | validate, preview, approve, reject, edit, integrate changeset                                                                               |
+| Object inspection | get object summary/detail, dossier, provenance, relevant revisions and evidence                                                             |
+| Understanding     | possible connections for an object or the Inbox, confirm / not true / later, start Reflect                                                  |
+| Calendar          | read-only ICS feed of open tasks, promises and obligations                                                                                  |
+| Query             | execute AST with cursor snapshots; no arbitrary SQL or AI plan                                                                              |
+| Retrieval         | lexical/semantic search, resolve identity, fetch source spans                                                                               |
+| Graph             | bounded role-aware traversal with scope, limits, truncation, how each connection is held and the possible connections among the drawn items |
+| Ontology          | discover, describe, propose, approve, map and revise definitions                                                                            |
+| Saved views       | create/edit/delete saved query/config, run through the shared query service                                                                 |
+| Writing           | build one bounded owner dossier, generate a Markdown article from a prompt, optionally save it as a source                                  |
+| Data management   | export, import dry-run, deletion preview/commit, operational status, job list/retry/cancel                                                  |
 
 Define runtime request/response schemas in `contracts`, not route-specific duplicate DTOs. Use discriminated outcomes for expected errors. Server sets actor/owner, time, permissions and correlation IDs. Mutations include idempotency key and expected revisions where needed. Queries carry budgets and stable scope. Streaming AI output uses an explicit event contract (text delta, tool progress, structured result, review required, completion, safe error) with cancellation. No model-specific protocol in public core contracts.
 
@@ -67,6 +68,10 @@ duplicating them. The API never streams model text for Foundation. Progress and 
 durable state, so closing the browser does not stop the requested reading. The SDK exposes the same
 operations as `startFoundation`, `foundations`, `foundation`, `cancelFoundation`, `resumeFoundation`
 and `reprocessFoundation`.
+
+`POST /api/captures` accepts an optional `recordedAt` (ISO 8601 with offset) for a note written
+earlier than it reaches the server, such as an offline capture or a dated import. Interpretation
+resolves relative dates ("today", "next Monday") against that time; a time in the future is refused.
 
 A normal `POST /api/captures` with roughly 30,000 characters or more returns `interpretation:
 "foundation"` and a `foundationRunId`; the source is already stored and the run is queued. This is the

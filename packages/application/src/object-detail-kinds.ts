@@ -10,6 +10,7 @@ import { formatValue } from '@datum/kernel'
 import { sql } from 'kysely'
 import type { ServiceContext } from './context'
 import { evidenceViews, iso, parseValidity, parseValue } from './object-detail-parts'
+import { ownerClaimOf } from './revisions'
 
 export async function definitionDetail(
   db: ServiceContext['db'],
@@ -187,6 +188,7 @@ export async function sourceDetail(
             entityCount: proposalExtraction.entities.length,
             relationCount: proposalExtraction.relations.length,
             claimCount: proposalExtraction.claims.length,
+            updateCount: proposalExtraction.updates?.length ?? 0,
             unresolvedCount: proposalExtraction.unresolved.length,
             requiresReview: proposalReview?.requiresReview ?? proposalRow.status === 'pending',
             reviewReasons: proposalReview?.reasons ?? [],
@@ -219,8 +221,13 @@ export async function assertionDetail(
     definition_label: string
     subject_id: string | null
     value_payload: unknown
+    asserted_by_id: string | null
+    asserted_by_label: string | null
+    proposition_id: string
   }>`
     SELECT a.id AS assertion_id, ar.revision, ar.status, ar.basis, ar.modality, ar.polarity,
+           ar.proposition_id,
+           ar.asserted_by_id, ol.label AS asserted_by_label,
            ar.validity_kind, ar.valid_from, ar.valid_to, ar.approximate, ar.created_at,
            p.kind AS proposition_kind, dr.label AS definition_label, p.subject_id, v.payload AS value_payload
       FROM assertions a
@@ -229,6 +236,7 @@ export async function assertionDetail(
       JOIN definitions d ON d.id = p.definition_id
       JOIN definition_revisions dr ON dr.definition_id = d.id AND dr.revision = d.current_revision
       LEFT JOIN values v ON v.id = p.value_id
+      LEFT JOIN v_object_label ol ON ol.id = ar.asserted_by_id
      WHERE a.id = ${objectId}
      ORDER BY ar.revision DESC
   `.execute(context.db)
@@ -240,15 +248,33 @@ export async function assertionDetail(
     ? (labels.get(current.subject_id) ?? 'Object')
     : 'Relation'
   const value = current.value_payload !== null ? parseValue(current.value_payload) : null
+  const theirs = !!current.asserted_by_id && current.asserted_by_id !== context.ownerEntityId
+  const agreed = theirs
+    ? await ownerClaimOf(context.db, context.ownerEntityId, {
+        propositionId: current.proposition_id,
+        polarity: current.polarity,
+        modality: current.modality,
+      })
+    : null
   return {
     summary:
       current.proposition_kind === 'classification'
         ? `${subjectLabel} is a ${current.definition_label}`
         : current.proposition_kind === 'property'
           ? `${subjectLabel} · ${current.definition_label}: ${value ? formatValue(value, { locale: context.locale }) : ''}`
-          : `${current.definition_label} relation`,
+          : `${current.definition_label} connection`,
     propositionKind: current.proposition_kind,
     revision: current.revision,
+    ...(theirs && current.asserted_by_id
+      ? {
+          assertedBy: {
+            id: current.asserted_by_id,
+            label: current.asserted_by_label ?? 'Someone',
+          },
+        }
+      : {}),
+    ...(agreed ? { agreedAs: agreed } : {}),
+    ...(value && current.proposition_kind === 'property' ? { value } : {}),
     revisions: rows.rows.map((row) => ({
       id: `${objectId}:${row.revision}`,
       revision: row.revision,

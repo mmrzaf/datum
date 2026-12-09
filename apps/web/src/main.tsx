@@ -8,6 +8,9 @@ import { router } from './router'
 
 import './styles.css'
 
+/** On a phone a toast belongs near the thumb, above the bottom bar, not over the page title. */
+const PHONE = window.matchMedia('(max-width: 639px)')
+
 const root = document.getElementById('root')
 if (!root) throw new Error('Root element not found')
 
@@ -16,7 +19,9 @@ createRoot(root).render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
       <Toaster
-        position="top-right"
+        position={PHONE.matches ? 'bottom-center' : 'top-right'}
+        // Above the 3.5rem bottom bar and the home indicator.
+        mobileOffset={{ bottom: 'calc(4.25rem + env(safe-area-inset-bottom))' }}
         theme="system"
         toastOptions={{
           style: {

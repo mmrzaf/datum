@@ -13,6 +13,7 @@ import { sql } from 'kysely'
 import {
   loadCurrentAssertions,
   prepareEvidence,
+  recordAssertion,
   recordProposition,
   validityFromCurrent,
 } from './assertions'
@@ -233,4 +234,99 @@ export async function retractAssertion(
     payload: { revision, reason: options.reason ?? null },
   })
   recorder.affect({ id: options.assertionId, kind: 'assertion', label: 'Retracted claim' })
+}
+
+/**
+ * The owner takes someone else's claim as their own. A new claim of the same proposition is
+ * recorded, asserted by the owner and reported by whoever said it, with the same period, contexts
+ * and evidence; the original stays theirs. Adopting what the owner already holds changes nothing.
+ */
+/**
+ * The owner's own current claim of the same proposition, polarity and modality, if they hold one.
+ * A claim with no asserter is the owner's.
+ */
+export async function ownerClaimOf(
+  db: Executor,
+  ownerId: string,
+  claim: { propositionId: string; polarity: string; modality: string },
+): Promise<string | null> {
+  const held = await sql<{ id: string }>`
+    SELECT a.id FROM assertions a
+      JOIN assertion_revisions ar ON ar.assertion_id = a.id AND ar.revision = a.current_revision
+     WHERE ar.proposition_id = ${claim.propositionId}
+       AND (ar.asserted_by_id IS NULL OR ar.asserted_by_id = ${ownerId})
+       AND ar.status <> 'retracted'
+       AND ar.polarity = ${claim.polarity} AND ar.modality = ${claim.modality}
+     ORDER BY a.created_at, a.id
+     LIMIT 1
+  `.execute(db)
+  return held.rows[0]?.id ?? null
+}
+
+export async function adoptAssertion(
+  db: Executor,
+  ownerId: string,
+  recorder: ChangeRecorder,
+  options: { assertionId: string; expectedRevision: number; changesetId: string },
+): Promise<{ assertionId: string }> {
+  const current = (await loadCurrentAssertions(db, [options.assertionId])).get(options.assertionId)
+  if (!current) {
+    const error = new Error('Assertion not found')
+    Object.assign(error, { code: 'NOT_FOUND' })
+    throw error
+  }
+  if (current.revision !== options.expectedRevision) {
+    const error = new Error(
+      `Claim changed since it was opened (expected revision ${options.expectedRevision}, found ${current.revision})`,
+    )
+    Object.assign(error, { code: 'REVISION_CONFLICT' })
+    throw error
+  }
+  if (current.status === 'retracted') {
+    const error = new Error('A removed claim cannot be adopted')
+    Object.assign(error, { code: 'INVALID_VALUE' })
+    throw error
+  }
+  if (current.assertedById === null || current.assertedById === ownerId) {
+    return { assertionId: current.assertionId }
+  }
+  const held = await ownerClaimOf(db, ownerId, current)
+  if (held) return { assertionId: held }
+  const contexts = await db
+    .selectFrom('assertion_contexts')
+    .select('object_id')
+    .where('assertion_revision_id', '=', current.revisionId)
+    .orderBy('object_id')
+    .execute()
+  const evidence = await db
+    .selectFrom('evidence')
+    .select(['source_revision_id', 'start_offset', 'end_offset', 'excerpt', 'relation'])
+    .where('assertion_revision_id', '=', current.revisionId)
+    .orderBy('created_at')
+    .orderBy('id')
+    .execute()
+  const adopted = await recordAssertion(db, {
+    propositionId: current.propositionId,
+    qualifiers: {
+      basis: 'reported',
+      status: 'accepted',
+      modality: current.modality,
+      polarity: current.polarity,
+      validity: validityFromCurrent(current),
+      assertedById: ownerId,
+      reportedById: current.assertedById,
+      contextIds: contexts.map((row) => row.object_id),
+    },
+    evidence: evidence.map((row) => ({
+      sourceRevisionId: row.source_revision_id,
+      start: row.start_offset,
+      end: row.end_offset,
+      excerpt: row.excerpt,
+      relation: row.relation,
+    })),
+    changesetId: options.changesetId,
+    recorder,
+    payload: { adoptedFrom: current.assertionId },
+  })
+  return { assertionId: adopted.assertionId }
 }

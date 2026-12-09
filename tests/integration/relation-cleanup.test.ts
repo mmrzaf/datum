@@ -158,25 +158,22 @@ describe('relation cleanup', () => {
     expect(descriptions.rows[0]?.count).toBe('2')
   })
 
-  it('unions validity when merging the same relation across periods', async () => {
+  async function educationAt(
+    labels: [string, string],
+    periods: ReadonlyArray<readonly [string, string, string] | readonly [string]>,
+  ): Promise<void> {
     await runCommands(world.context, {
-      idempotencyKey: 'dedupe-validity-entities',
+      idempotencyKey: `${labels[0]}-entities`,
       commands: [
-        { kind: 'createEntity', label: 'Validity Person', typeKeys: ['core.person'] },
-        { kind: 'createEntity', label: 'Validity School', typeKeys: ['core.organization'] },
+        { kind: 'createEntity', label: labels[0], typeKeys: ['core.person'] },
+        { kind: 'createEntity', label: labels[1], typeKeys: ['core.organization'] },
       ],
     })
-    const ids = await idsByLabel(['Validity Person', 'Validity School'])
-    const student = ids.get('Validity Person')
-    const school = ids.get('Validity School')
-    expect(student).toBeTruthy()
-    expect(school).toBeTruthy()
-    if (!student || !school) return
-
-    for (const [key, from, to] of [
-      ['dedupe-validity-a', '2022-09', '2023-09'],
-      ['dedupe-validity-b', '2024-09', '2026-12'],
-    ] as const) {
+    const ids = await idsByLabel(labels)
+    const student = ids.get(labels[0])
+    const school = ids.get(labels[1])
+    if (!student || !school) throw new Error('fixture entities missing')
+    for (const [key, from, to] of periods) {
       await runCommands(world.context, {
         idempotencyKey: key,
         commands: [
@@ -191,28 +188,26 @@ describe('relation cleanup', () => {
             status: 'accepted',
             modality: 'actual',
             polarity: 'positive',
-            validity: {
-              kind: 'interval',
-              from: { kind: 'date', value: from, precision: 'month' },
-              to: { kind: 'date', value: to, precision: 'month' },
-            },
+            ...(from && to
+              ? {
+                  validity: {
+                    kind: 'interval' as const,
+                    from: { kind: 'date' as const, value: from, precision: 'month' as const },
+                    to: { kind: 'date' as const, value: to, precision: 'month' as const },
+                  },
+                }
+              : {}),
           },
         ],
       })
     }
+  }
 
-    await dedupeRelations(world.context)
-
-    const validity = await sql<{
-      count: string
-      kind: string
-      from: string | null
-      to: string | null
-    }>`
-      SELECT count(*)::text AS count,
-             min(ar.validity_kind) AS kind,
-             min(ar.valid_from::text) AS from,
-             max(ar.valid_to::text) AS to
+  async function currentEducation(): Promise<
+    Array<{ kind: string; from: string | null; to: string | null }>
+  > {
+    const rows = await sql<{ kind: string; from: string | null; to: string | null }>`
+      SELECT ar.validity_kind AS kind, ar.valid_from::text AS from, ar.valid_to::text AS to
         FROM relations r
         JOIN definitions d ON d.id = r.definition_id
         JOIN relation_revisions rr ON rr.relation_id = r.id AND rr.revision = r.current_revision
@@ -220,11 +215,96 @@ describe('relation cleanup', () => {
         JOIN assertions a ON a.current_proposition_id = p.id
         JOIN assertion_revisions ar ON ar.assertion_id = a.id AND ar.revision = a.current_revision
        WHERE d.key = 'core.education' AND ar.status <> 'retracted'
+       ORDER BY ar.valid_from::text NULLS LAST
     `.execute(handle.db)
-    expect(validity.rows[0]?.count).toBe('1')
-    expect(validity.rows[0]?.kind).toBe('interval')
-    expect(validity.rows[0]?.from).toContain('2022-09')
-    expect(validity.rows[0]?.to).toContain('2026-12')
+    return rows.rows
+  }
+
+  it('unions overlapping periods of the same stint', async () => {
+    await educationAt(
+      ['Validity Person', 'Validity School'],
+      [
+        ['dedupe-validity-a', '2022-09', '2024-06'],
+        ['dedupe-validity-b', '2023-01', '2026-12'],
+      ],
+    )
+    await dedupeRelations(world.context)
+    const rows = await currentEducation()
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.kind).toBe('interval')
+    expect(rows[0]?.from).toContain('2022-09')
+    expect(rows[0]?.to).toContain('2026-12')
+  })
+
+  it('keeps separate stints with a gap between them as separate relations', async () => {
+    await educationAt(
+      ['Stint Person', 'Stint School'],
+      [
+        ['dedupe-stint-a', '2015-09', '2017-06'],
+        ['dedupe-stint-b', '2021-09', '2023-06'],
+      ],
+    )
+    const report = await dedupeRelations(world.context)
+    expect(report.mergedRelations).toBe(0)
+    const rows = await currentEducation()
+    expect(rows).toHaveLength(2)
+    expect(rows[0]?.to).toContain('2017-06')
+    expect(rows[1]?.from).toContain('2021-09')
+  })
+
+  it("keeps someone else's claim apart from the owner's same connection", async () => {
+    await educationAt(['Told Person', 'Told School'], [['dedupe-told-owner']])
+    await runCommands(world.context, {
+      idempotencyKey: 'dedupe-told-teller',
+      commands: [{ kind: 'createEntity', label: 'Told Teller', typeKeys: ['core.person'] }],
+    })
+    const ids = await idsByLabel(['Told Person', 'Told School', 'Told Teller'])
+    await runCommands(world.context, {
+      idempotencyKey: 'dedupe-told-claim',
+      commands: [
+        {
+          kind: 'recordRelation',
+          typeKey: 'core.education',
+          roles: {
+            student: { entityId: ids.get('Told Person') as string },
+            institution: { entityId: ids.get('Told School') as string },
+          },
+          basis: 'reported',
+          status: 'unverified',
+          assertedById: ids.get('Told Teller') as string,
+        },
+      ],
+    })
+    const report = await dedupeRelations(world.context)
+    expect(report.mergedRelations).toBe(0)
+    expect(await currentEducation()).toHaveLength(2)
+  })
+
+  it('leaves an undated copy alone when it could belong to either stint', async () => {
+    await educationAt(
+      ['Undated Person', 'Undated School'],
+      [
+        ['dedupe-undated-a', '2015-09', '2017-06'],
+        ['dedupe-undated-b', '2021-09', '2023-06'],
+        ['dedupe-undated-c'],
+      ],
+    )
+    const report = await dedupeRelations(world.context)
+    expect(report.mergedRelations).toBe(0)
+    expect(report.skippedGroups).toBe(1)
+    expect(await currentEducation()).toHaveLength(3)
+  })
+
+  it('folds an undated copy into the only stint it can mean', async () => {
+    await educationAt(
+      ['Single Person', 'Single School'],
+      [['dedupe-single-a', '2015-09', '2017-06'], ['dedupe-single-b']],
+    )
+    const report = await dedupeRelations(world.context)
+    expect(report.mergedRelations).toBe(1)
+    const rows = await currentEducation()
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.from).toContain('2015-09')
   })
 
   it('keeps different role titles separate', async () => {

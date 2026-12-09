@@ -392,7 +392,7 @@ export function AddClaimDialog({
               disabled={busy || !propertyKey || !valueKinds.length}
             >
               {busy ? <Spinner /> : null}
-              Record claim
+              Record fact
             </Button>
           </div>
         </form>

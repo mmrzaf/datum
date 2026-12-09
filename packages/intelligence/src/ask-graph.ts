@@ -1,4 +1,5 @@
 import type { ServiceContext } from '@datum/application'
+import { todayIsoDate } from '@datum/contracts'
 import { analyse, buildStructure, describe, findPath } from '@datum/graph'
 import { type GraphContext, traverseGraph } from '@datum/query'
 import { z } from 'zod'
@@ -23,6 +24,9 @@ const graphContextOf = (context: ServiceContext): GraphContext => ({
   locale: context.locale,
   baseCurrency: context.baseCurrency,
 })
+
+/** Earlier than anything a person's notes date. */
+const EARLIEST = '1900-01-01'
 
 const depthOf = (value: unknown, fallback: number, max: number) => {
   const parsed = Number(value)
@@ -52,6 +56,11 @@ export async function traverseTool(
         }
       : {}),
     limits: { nodes: 100, relations: 180 },
+    // What holds today by default; asked about the past, every period up to today, so a job
+    // that ended is still there to answer "where did I work before".
+    ...(args.past === true
+      ? { scope: { validFrom: EARLIEST, validTo: todayIsoDate(context.timezone) } }
+      : {}),
   })
   const structure = buildStructure(result, { ownerId: context.ownerEntityId })
   return {
