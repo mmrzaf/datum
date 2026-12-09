@@ -199,7 +199,7 @@ export const TOOLS: ToolDefinition[] = [
     function: {
       name: 'knowledge_traverse',
       description:
-        'Bounded role-aware graph traversal from an object. Returns an overview (the most important items, the groups that hang together, what bridges them, what is tied to nothing but the owner) followed by the entities, relation hubs, edges, limits, incomplete roles and truncation. Groups and importance are structural, computed without the owner: do not read them as friendship, collaboration or causality.',
+        'Bounded role-aware graph traversal from an object. Returns an overview (the people, how often the owner writes about each and how each stands to the owner when a relation between them is stated; the most important items; the groups that hang together, named after a setting all their people share or else after the people; the settings two or more people share; what bridges them; what is tied to nothing but the owner) followed by the entities, relation hubs, edges, limits, incomplete roles and truncation. Groups and importance are structural, computed without the owner: a group sharing a setting is not evidence of friendship, collaboration or causality.',
       parameters: {
         type: 'object',
         properties: {

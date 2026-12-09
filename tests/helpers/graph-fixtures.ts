@@ -6,6 +6,7 @@ export const entity = (id: string, focus = false, label = id.toUpperCase()): Gra
   label,
   typeKeys: ['core.person'],
   typeLabels: ['Person'],
+  nature: 'person',
   isFocus: focus,
   degree: 1,
 })
