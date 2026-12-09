@@ -60,6 +60,8 @@ interface RelationRow {
   validityKind: string
   validFrom: unknown
   validTo: unknown
+  /** Whose word it is; the owner's when no one else is named. */
+  assertedBy: string
   createdAt: Date
   roles: Array<{ role: string; objectId: string }>
   evidence: Array<{
@@ -79,7 +81,8 @@ function signature(relation: RelationRow): string {
   const normalized = SYMMETRIC.has(relation.typeKey)
     ? pairs.map(([, objectId]) => objectId).sort((a, b) => a.localeCompare(b))
     : pairs
-  return JSON.stringify([relation.typeKey, normalized])
+  // One person's claim and another's on the same connection stay apart: each is that person's word.
+  return JSON.stringify([relation.typeKey, normalized, relation.assertedBy])
 }
 
 const GENERIC_PROGRAMME_QUALIFIERS = new Set([
@@ -307,11 +310,13 @@ export async function dedupeRelations(context: ServiceContext): Promise<Relation
     validity_kind: string
     valid_from: unknown
     valid_to: unknown
+    asserted_by: string
     created_at: Date
   }>`
     SELECT r.id AS relation_id, d.key AS type_key, a.id AS assertion_id,
            a.current_revision AS assertion_revision, ar.id AS assertion_revision_id,
-           ar.status, ar.basis, ar.validity_kind, ar.valid_from, ar.valid_to, r.created_at
+           ar.status, ar.basis, ar.validity_kind, ar.valid_from, ar.valid_to,
+           COALESCE(ar.asserted_by_id, ${context.ownerEntityId}) AS asserted_by, r.created_at
       FROM relations r
       JOIN definitions d ON d.id = r.definition_id
       JOIN relation_revisions rr ON rr.relation_id = r.id AND rr.revision = r.current_revision
@@ -451,6 +456,7 @@ export async function dedupeRelations(context: ServiceContext): Promise<Relation
     validityKind: row.validity_kind,
     validFrom: row.valid_from,
     validTo: row.valid_to,
+    assertedBy: row.asserted_by,
     createdAt: row.created_at,
     roles: rolesByRelation.get(row.relation_id) ?? [],
     evidence: evidenceByAssertion.get(row.assertion_revision_id) ?? [],

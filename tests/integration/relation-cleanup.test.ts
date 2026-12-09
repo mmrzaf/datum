@@ -252,6 +252,34 @@ describe('relation cleanup', () => {
     expect(rows[1]?.from).toContain('2021-09')
   })
 
+  it("keeps someone else's claim apart from the owner's same connection", async () => {
+    await educationAt(['Told Person', 'Told School'], [['dedupe-told-owner']])
+    await runCommands(world.context, {
+      idempotencyKey: 'dedupe-told-teller',
+      commands: [{ kind: 'createEntity', label: 'Told Teller', typeKeys: ['core.person'] }],
+    })
+    const ids = await idsByLabel(['Told Person', 'Told School', 'Told Teller'])
+    await runCommands(world.context, {
+      idempotencyKey: 'dedupe-told-claim',
+      commands: [
+        {
+          kind: 'recordRelation',
+          typeKey: 'core.education',
+          roles: {
+            student: { entityId: ids.get('Told Person') as string },
+            institution: { entityId: ids.get('Told School') as string },
+          },
+          basis: 'reported',
+          status: 'unverified',
+          assertedById: ids.get('Told Teller') as string,
+        },
+      ],
+    })
+    const report = await dedupeRelations(world.context)
+    expect(report.mergedRelations).toBe(0)
+    expect(await currentEducation()).toHaveLength(2)
+  })
+
   it('leaves an undated copy alone when it could belong to either stint', async () => {
     await educationAt(
       ['Undated Person', 'Undated School'],

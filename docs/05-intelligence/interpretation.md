@@ -192,7 +192,8 @@ applies to repeated property claims. `Settings → Data → Connections → Clea
 same merge for existing duplicates and retracts the extra assertions instead of deleting history.
 It merges per stint: copies whose periods overlap or touch are one relation, but a gap between
 periods means separate stints (left and returned five years later) and they stay separate. An
-undated copy is folded in only when exactly one stint could be meant (ADR-048).
+undated copy is folded in only when exactly one stint could be meant (ADR-048). Copies held by
+different people are never merged: each is that person's word.
 
 ### Historical and epistemic discipline
 
