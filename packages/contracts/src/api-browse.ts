@@ -100,11 +100,40 @@ export interface GraphNode {
    * Datum and confirmed, or only someone else's claim (shown when the scope includes everyone).
    */
   held?: ConnectionHolding
+  /** For a relation: its roles can be read in either order, so neither party's role is special. */
+  symmetric?: boolean
+  /**
+   * For a relation: between people as people (family, a manager, someone known), because at least
+   * two of its roles accept only people. Says how someone stands to the owner; a payment does not.
+   */
+  interpersonal?: boolean
+  /** For an entity: what it is at root, from the type hierarchy (a meeting is an event). */
+  nature?: EntityNature
+  /** For an entity: how many of the owner's notes say something about it, within the scope. */
+  mentions?: number
+  /** For an entity: when the latest of those notes was recorded. */
+  lastMentioned?: string
   isFocus: boolean
   degree: number
 }
 
 export type ConnectionHolding = 'own' | 'told' | 'inferred' | 'theirs'
+
+/**
+ * The root kinds the graph tells apart. People are the actors; organizations, events, projects
+ * and places are the settings that bring them together; ideas, tasks and things are subject matter.
+ */
+export const ENTITY_NATURES = [
+  'person',
+  'organization',
+  'event',
+  'project',
+  'place',
+  'idea',
+  'task',
+  'thing',
+] as const
+export type EntityNature = (typeof ENTITY_NATURES)[number]
 
 export interface GraphEdge {
   id: string

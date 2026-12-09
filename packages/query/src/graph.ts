@@ -1,12 +1,13 @@
 import type {
   ConnectionHolding,
+  EntityNature,
   GraphEdge,
   GraphNode,
   GraphRequest,
   GraphResponse,
 } from '@datum/contracts'
-import { relationTypeBodySchema } from '@datum/contracts'
-import type { Database } from '@datum/database'
+import { type RelationTypeBody, relationTypeBodySchema } from '@datum/contracts'
+import { type CatalogSnapshot, type Database, loadCatalog } from '@datum/database'
 import type { Kysely } from 'kysely'
 import { sql } from 'kysely'
 import { type ResolvedScope, resolveScope } from './scope'
@@ -16,6 +17,43 @@ import { queryScopeCtes } from './visibility'
 
 /** Firmest first; the graph query numbers them from 1 in this order. */
 const HOLDINGS: readonly ConnectionHolding[] = ['own', 'told', 'inferred', 'theirs']
+
+/** The core type each nature descends from, most telling first: a person who is also a project is a person. */
+const NATURE_ROOTS: ReadonlyArray<[EntityNature, readonly string[]]> = [
+  ['person', ['core.person']],
+  ['organization', ['core.organization', 'core.group']],
+  ['event', ['core.event']],
+  ['project', ['core.project']],
+  ['place', ['core.place']],
+  ['idea', ['core.concept', 'core.idea']],
+  ['task', ['core.task', 'core.goal']],
+]
+
+/**
+ * A relation between people as people (family, a manager, someone known): at least two of its
+ * roles accept nothing but people. A payment or a membership, whose roles accept any agent, is not.
+ */
+function interpersonal(roles: RelationTypeBody['roles'], catalog: CatalogSnapshot): boolean {
+  const personal = Object.values(roles).filter(
+    (role) =>
+      !!role.accepts?.length &&
+      role.accepts.every(
+        (key) => catalog.byKey.has(key) && catalog.typeKeysIncluding(key).includes('core.person'),
+      ),
+  )
+  return personal.length >= 2
+}
+
+/** What an item is at root, through the type hierarchy, so a custom subtype of person is a person. */
+export function natureOf(typeKeys: readonly string[], catalog: CatalogSnapshot): EntityNature {
+  const ancestry = new Set(
+    typeKeys.flatMap((key) => (catalog.byKey.has(key) ? catalog.typeKeysIncluding(key) : [key])),
+  )
+  for (const [nature, roots] of NATURE_ROOTS) {
+    if (roots.some((root) => ancestry.has(root))) return nature
+  }
+  return 'thing'
+}
 
 export interface GraphContext {
   db: Kysely<Database>
@@ -75,6 +113,7 @@ async function traverseGraphInSnapshot(
   }
   let truncated = false
   let truncationReason: string | undefined
+  const catalog = await loadCatalog(db, scope.current ? {} : { knownAtSeq: scope.knownAtSeq })
 
   const markTruncated = (reason: string) => {
     truncated = true
@@ -235,6 +274,8 @@ async function traverseGraphInSnapshot(
         typeLabels: [item.typeLabel],
         relationTypeKey: item.typeKey,
         held: item.held,
+        ...(body.success && body.data.symmetric ? { symmetric: true } : {}),
+        ...(body.success && interpersonal(body.data.roles, catalog) ? { interpersonal: true } : {}),
         isFocus: false,
         degree: 0,
       })
@@ -331,6 +372,39 @@ async function traverseGraphInSnapshot(
           node.typeKeys.push(row.key)
           node.typeLabels.push(row.label)
         }
+      }
+      for (const id of entityIds) {
+        const node = nodes.get(id)
+        if (node) node.nature = natureOf(node.typeKeys, catalog)
+      }
+      // How often the owner's notes speak of each item: the sources behind the visible
+      // assertions about it, or about a relation it takes part in.
+      const mentions = await sql<{ object_id: string; mentions: number; last_at: Date | null }>`
+        ${queryScopeCtes(scope)},
+        touched AS (
+          SELECT p.subject_id AS object_id, va.revision_id
+            FROM visible_assertions va
+            JOIN propositions p ON p.id = va.proposition_id
+           WHERE p.subject_id IN (${idList(entityIds)})
+          UNION ALL
+          SELECT rp.object_id, va.revision_id
+            FROM visible_assertions va
+            JOIN propositions p ON p.id = va.proposition_id
+            JOIN relation_participants rp ON rp.relation_revision_id = p.relation_revision_id
+           WHERE p.kind = 'relation' AND rp.object_id IN (${idList(entityIds)})
+        )
+        SELECT t.object_id, count(DISTINCT sr.source_id)::int AS mentions,
+               max(COALESCE((sr.metadata->>'recordedAt')::timestamptz, sr.created_at)) AS last_at
+          FROM touched t
+          JOIN evidence e ON e.assertion_revision_id = t.revision_id
+          JOIN source_revisions sr ON sr.id = e.source_revision_id
+         GROUP BY t.object_id
+      `.execute(db)
+      for (const row of mentions.rows) {
+        const node = nodes.get(row.object_id)
+        if (!node) continue
+        node.mentions = Number(row.mentions)
+        if (row.last_at) node.lastMentioned = new Date(row.last_at).toISOString()
       }
     }
   }
