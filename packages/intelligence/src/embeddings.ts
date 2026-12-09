@@ -175,7 +175,14 @@ export async function semanticSearch(
              )})`
            : sql``
        }
-     ORDER BY score DESC, owner_kind ASC, owner_id ASC
+     -- Identical texts score the same; the one known first comes first, so the same knowledge
+     -- gives the same order everywhere (ids differ between installations).
+     ORDER BY score DESC, owner_kind ASC,
+              COALESCE(
+                (SELECT o.created_at FROM objects o WHERE o.id = embeddings.owner_id),
+                (SELECT sr.created_at FROM source_revisions sr WHERE sr.id = embeddings.owner_id)
+              ) ASC,
+              owner_id ASC
      LIMIT ${(options.limit ?? 30) * 2}
   `.execute(context.db)
   const dimensionWarning =
