@@ -50,9 +50,25 @@ only through the owner is flagged, since it explains little. These are structura
 claims about friendship or causality. The assistant reaches them through `knowledge_traverse`
 (overview) and `knowledge_path`.
 
+Groups are found among people first (ADR-056). Each item plays a part: a person, a setting
+(organization, event, project, place) or a subject (idea, task, thing). Two people are tied by every
+relation the owner holds between them and by every setting they share, a setting with n people
+counting 1/(n-1) and a place a quarter of that; groups are the Louvain communities of those ties,
+joined by the settings and subjects next to their people, and named after a setting every one of
+their people shares, or else after the people. What no group of people reaches keeps the
+communities of the whole structure. A thing with a single tie is a satellite of the item it hangs
+from and goes with it; a group needs two members that are not satellites. A relation among two
+people counts as a direct tie even when it also names where (a manager at an organization). A
+person's relation to the owner ("Family", "Manager") is read only from an interpersonal relation
+stated between them, the owner's own word first and then the closest kind; a payment says nothing
+about how someone stands to the owner.
+
 ## Graph result
 
-The result contains stable node IDs, kind, label, type keys/labels, focus and degree; edge IDs,
+The result contains stable node IDs, kind, label, type keys/labels, focus and degree; for an
+entity, its root nature through the type hierarchy and how many of the owner's notes speak of it
+within the scope (`mentions`, `lastMentioned`); for a relation, whether it is symmetric and whether
+it is interpersonal (two or more roles accept only people); edge IDs,
 relation IDs and role keys/labels; focus IDs; limits and depth; the resolved scope; incomplete
 relation roles; truncation reason and warnings. Coordinates are owned by the renderer and never
 stored as semantics.

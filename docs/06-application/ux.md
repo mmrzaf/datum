@@ -107,17 +107,30 @@ The graph is a tool for understanding structure, not a picture to admire.
 - **You are not one more dot.** The owner is drawn as "You". Everything is connected to the owner,
   so those lines carry no information and used to turn every graph into a star. They are left out
   of the layout, the ranking, the groups and the bridges (a "Lines to you" button and selecting an
-  item bring them back; Rings keeps them because distance from you is its point). What remains is
+  item bring them back; in Rings the first ring already says what is tied to you). What remains is
   how everything else hangs together; "You" sits in the middle of what it touches.
+- **People first** (ADR-056). People are tinted discs with their initials (none for someone known
+  only by a description), sized by how many of your notes speak of them, and named before anything
+  else; under a name, a stated relation to you says how they stand to you ("Family", "Manager").
+  Organizations, events, projects and places are the settings that bring people together, drawn as
+  smaller shapes; ideas, tasks and things are smaller still. A line between two people is drawn in
+  the people colour.
 - **Placement.** Network uses stress majorization: each pair is placed as far apart as the route
   between them is long, from a deterministic start, so the same graph always gives the same picture.
-  Separate pieces are packed together around the biggest, and things tied to nothing but you pack
-  in beside them, grouped by kind, instead of floating off.
-- **Four arrangements.** Network (force layout), Clusters (communities found with Louvain, outlined
-  and named after their best-connected member), Kinds (grouped by type) and Rings (distance from the
-  focus). Switching glides items to their new places and refits the view.
-- **Size and emphasis follow structure.** Item size is PageRank; "Holding groups together" lists the
-  items with high betweenness whose removal would split groups apart. Separate pieces are counted.
+  A thing with a single tie hangs beside the item it belongs to, fanned out in the room its other
+  lines leave, and is named when that item is in play or the view is close. Separate pieces are
+  packed together around the biggest, and things tied to nothing but you pack in beside them, people
+  first, instead of floating off.
+- **Three arrangements.** Network, Groups (outlined, and named after a setting all their people
+  share, such as a team or a club, or else after their people) and Rings (distance from the focus).
+  Switching glides items to their new places and refits the view.
+- **Groups come from people.** Two people are tied by what is stated between them and by every
+  setting they share, a big setting loosely and a place barely; the groups are the communities of
+  those ties. A group needs two members of its own; an item with what hangs from it is not one.
+  Groups describe structure, not friendship.
+- **Size and emphasis.** People are sized by mentions, things by PageRank; "Holding groups together"
+  lists the items with high betweenness whose removal would split groups apart. Separate pieces are
+  counted.
 - **Trace a connection.** Shift-click a second item, or use "How is it connected to…", to highlight
   the shortest path. A hub (a link joining three or more) counts as one step.
 - **Grow it in place.** Direct, two or three steps, and "Show more around it" expand without
@@ -136,8 +149,11 @@ The graph is a tool for understanding structure, not a picture to admire.
 - **Possible connections** are a separate layer, off until asked for: dashed lines between drawn
   items that Datum worked out. They never move the layout or count in the ranking. Selecting one
   shows why, with Confirm, Not true and Later.
-- **On a phone** the side panel sits below the drawing, so what is selected opens in a panel just
-  above the tab bar, over the drawing, with a close button.
+- **On a phone** the first view frames the people of the main piece and you at a readable size; the
+  rest is a pan or "Fit" away. The side panel sits below the drawing, so what is selected opens in a
+  panel just above the tab bar, over the drawing, with a close button.
+- **Around one item,** the line between it and you is drawn, because there it is the point. Around
+  you, two steps is the default: one step around the owner is only a star.
 - **No arrowheads, on purpose.** Roles name what each party is, but a connection has no single
   subject, so a direction would claim more than the record says.
 
