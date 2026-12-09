@@ -80,7 +80,7 @@ application does not probe or send data anywhere else. Provider types stay insid
 The provider is not assumed capable: malformed JSON, truncated output, tool-call arguments returned as
 objects, context errors, timeouts, network failure and dimension changes are handled or reported.
 Mocked providers exercise deterministic validation; real model quality depends on the configured
-model and is measured separately with `pnpm eval:model`, not by the deterministic test suite.
+model and is measured separately with `pnpm eval:life`, not by the deterministic test suite.
 
 ## MCP
 

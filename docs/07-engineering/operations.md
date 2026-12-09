@@ -45,7 +45,7 @@ Optional: `ARTIFACT_ROOT`, `BACKUP_ROOT`, `DATUM_AI_*`, `DATUM_EMBEDDING_MODEL`,
 budgets, `LOG_LEVEL`, `AUTO_MIGRATE`, `TRUST_PROXY`. Set `TRUST_PROXY` to the reverse proxy address or
 CIDR when a proxy is the only route to the app; otherwise rate limiting sees the proxy as one client.
 
-The complete schema is created by the single `001_initial` migration. Startup runs `ensureSchema`: it
+The schema is created by `001_initial` and later numbered migrations (ADR-051). Startup runs `ensureSchema`: it
 checks migrations, refuses to start with pending migrations unless `AUTO_MIGRATE=true`, and then
 seeds the idempotent core ontology. Compose runs `node dist/migrate.js` inside the deployed server
 package explicitly before the server, so production migration failure prevents the new process from
@@ -204,6 +204,13 @@ physical backup.
   of request bodies in production.
 - **Health**: `/healthz` reports process liveness; `/api/status` reports database latency and AI
   reachability to an authenticated owner.
+- **Integrity audit**: `node dist/integrity.js` (Compose: `docker compose exec datum node
+  dist/integrity.js`; source checkout: `pnpm integrity`) reports knowledge that earlier versions
+  could have written wrongly: separate stints merged by a duplicate cleanup, names attached by an
+  unconfirmed identity link, links to identities a note never names, merges whose history was
+  rewritten, and possible duplicate people. It changes nothing. `--repair <id>,<id>` applies only
+  the named repairable items, each as an ordinary attributable changeset. `--json` prints the
+  report as JSON.
 
 ## Failure behavior
 

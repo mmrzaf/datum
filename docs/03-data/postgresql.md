@@ -18,16 +18,18 @@ schema.
 | `assertion_contexts`                                             | Perspective/context links                                                  | FK revision and object                                                                                                                                         |
 | `capture_threads`, `sources`, `source_revisions`, `artifacts`    | Original input, continuations, context objects and content-addressed files | Thread ownership; source current-revision FK; indexed context-object array; local `last_opened_at` for resurfacing; artifact bytes deduplicated by storage key |
 | `evidence`                                                       | Source revision and span supporting an assertion revision                  | FK both; offsets either both null or both present with `end > start`                                                                                           |
-| `identity_aliases`, `identity_mappings`                          | Names and reversible merges                                                | No unique-name assumption; one active mapping per source entity                                                                                                |
+| `identity_aliases`, `identity_mappings`, `identity_distinctions` | Names, reversible merges, pairs the owner called different                 | No unique-name assumption; one active mapping per source entity                                                                                                |
 | `changesets`, `change_items`                                     | Commit ledger, idempotency, sequence and history                           | Unique `(actor, idempotency_key)`; serialized sequence                                                                                                         |
 | `interpretation_attempts`, `proposals`, `clarifications`         | Extraction lifecycle, review and optional questions                        | Source revision, status, proposal lineage, `original_extraction`, `auto_integrated`; clarification status/answer source                                        |
 | `ingestion_runs`, `ingestion_segments`, `ingestion_run_entities` | Long-narrative reading, checkpoints and per-run identity registry          | One source revision per generation; unique run/segment ordinal; segment attempt/proposal lineage; run/entity uniqueness                                        |
 | `jobs`                                                           | Durable execution of explicitly requested work                             | Unique dedupe key; status/lease check; claim index; bounded attempts                                                                                           |
 | `saved_queries`                                                  | Query AST and presentation                                                 | Versioned JSON AST                                                                                                                                             |
 | `search_documents`, `embeddings`, `index_state`                  | Rebuildable retrieval                                                      | Object/source ownership, content hash, model/dimension metadata                                                                                                |
+| `derivations`, `derivation_premises`, `understanding_state`      | What Datum worked out, the claim revisions it rests on, progress           | Premises are assertion revisions only; one row per conclusion; rebuilt, never archived                                                                         |
 | `users`, `sessions`, `api_tokens`, `app_settings`                | Single-owner authentication and settings                                   | Password/session/token hashes; token scopes and revocation                                                                                                     |
 
-There is no `proposition_participants` or `assertion_dependencies` table. Relation role bindings live
+There is no `proposition_participants` or `assertion_dependencies` table: a claim never depends on
+another claim. Only derivations, which are not claims, record what they rest on. Relation role bindings live
 in `relation_participants`; a property proposition points at a typed `values` row. The object registry
 is universal but each specialized table is constrained to its registered kind.
 
@@ -73,10 +75,10 @@ add a second authoritative database for graph or search.
 
 ## Transactions and migrations
 
-Kysely runs one explicit migration, `001_initial`, containing the complete schema, constraints,
-indexes, the `v_object_label` view and the `datum_cosine` function. Fresh installations create the
-final schema directly. There is no incremental migration history, baseline procedure or compatibility
-path.
+Kysely runs numbered, forward-only migrations. `001_initial` is the schema as first released:
+tables, constraints, indexes, the `v_object_label` view and the `datum_cosine` function. Every later
+change is a new migration that runs on existing data (`002_identity_distinctions` onwards), because
+installations hold knowledge that must carry forward (ADR-051).
 
 Commands, capture, integration, deletion and import run in one PostgreSQL transaction. Each
 foundation section is its own bounded checkpoint: extract outside a transaction, then persist the
@@ -84,8 +86,11 @@ proposal and integrate its safe subset atomically. Cancellation or model failure
 earlier completed section. Artifact bytes are written before import commit and removed on failure; deletion removes rows first and filesystem
 bytes after commit. Filesystem and database guarantees are not assumed to be shared.
 
-Seed definitions have deterministic UUIDs and changeset sequence 0. Upgrades add missing seed keys and
-never overwrite owner-edited definitions.
+Seed definitions have deterministic UUIDs and changeset sequence 0. Upgrades add missing seed keys,
+and a core definition the software has changed gains a new revision in a `seed` changeset of its own,
+so what was recorded under the earlier revision keeps its meaning. A definition whose latest revision
+is the owner's is never revised by an upgrade. Core definitions change only compatibly: a role made
+optional, a type accepted, better wording.
 
 See [commands](commands.md), [lifecycle](lifecycle.md), [query engine](../04-query/engine.md) and
 [operations](../07-engineering/operations.md).

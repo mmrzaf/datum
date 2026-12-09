@@ -16,7 +16,7 @@ pnpm test:e2e           # Playwright browser workflows
 pnpm build              # production server bundles, web SPA and CLI
 pnpm verify             # typecheck + lint + tests + build
 pnpm verify:full        # verify + Playwright
-pnpm eval:model         # real-model evaluation on synthetic captures (needs a model and DATABASE_URL_TEST)
+pnpm eval:life          # replay the synthetic-life evaluation (add --live to ask the model, --ask for questions)
 ```
 
 `pnpm test` uses the development PostgreSQL at `DATABASE_URL_TEST` (default
@@ -82,9 +82,11 @@ The exact count is not a quality claim; it is a map of what is exercised.
 ## Deliberate gaps
 
 - Deterministic fixtures exercise ambiguous identity, reported compensation, hypothetical intent,
-  negation, absent labels, unknown dates and new-concept suggestions. `pnpm eval:model` separately
-  scores a synthetic corpus against the configured real model; the release report records the actual
-  result. This is one model and one corpus, not a general accuracy certification.
+  negation, absent labels, unknown dates and new-concept suggestions. `pnpm eval:life` separately
+  replays an invented life through the real capture and interpretation path and scores identity
+  (B-cubed), connections, dates, epistemic standing, forbidden inferences, hidden connections and
+  answers; see `tests/eval/life/`. This is one model and one corpus, not a general accuracy
+  certification.
 - Automated axe checks cover the main surfaces for serious/critical WCAG A/AA issues; the mobile
   navigation traps focus and restores it. A full screen-reader certification and cross-browser matrix
   are not included.

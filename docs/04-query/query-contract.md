@@ -17,9 +17,13 @@ A query knows:
 - **assertion visibility** (`accepted`, `unverified`, or `all`, plus `includeRetracted`);
 - **modality** (`actual`, one named modality, an array, or `any`);
 - **polarity** (`includeNegative`);
-- **unknown validity** (`includeUnknownValidity`).
+- **unknown validity** (`includeUnknownValidity`);
+- **perspective** (`owner` or `everyone`): whose claims count.
 
-The default is accepted, positive, actual claims that overlap today, with unknown validity included.
+The default is the owner's accepted, positive, actual claims that overlap today, with unknown
+validity included. A claim with no asserter is the owner's. What someone else said stays theirs,
+visible with `perspective: 'everyone'`, until the owner adopts it, which records the owner's own
+claim with the other person as the one who reported it (ADR-055).
 
 A historical query loads definitions as they were at the cutoff. It does not reinterpret historical
 data with later ontology revisions. Object labels are current names (there is no historical alias

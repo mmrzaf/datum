@@ -151,8 +151,8 @@ volumes `datum_pgdata` and `datum_artifacts`. PostgreSQL is not published to the
 For remote access, put an authenticated TLS reverse proxy in front of `127.0.0.1:3000` and set
 `APP_ORIGIN`/`COOKIE_SECURE` to match. Do not expose the database or the model endpoint.
 
-The complete schema is created by the single `001_initial` migration. Fresh installations need no
-baseline step; `pnpm migrate` applies the schema and seeds the core ontology.
+The schema is created by `001_initial` and the numbered migrations after it; `pnpm migrate` applies
+any that are pending and seeds the core ontology. Existing installations upgrade in place.
 
 ### Model endpoint
 
@@ -178,8 +178,10 @@ is explicit: a non-loopback URL means captured text is sent to that address. The
 the endpoint as loopback, network or unverified; it never assumes a remote endpoint is private.
 There is no automatic cloud fallback. Keep `.env` private; it is ignored by Git and Docker builds.
 
-`pnpm eval:model` runs a synthetic extraction evaluation against the configured endpoint and a
-disposable `DATABASE_URL_TEST`; it never reads your records. The release report records the result.
+`pnpm eval:life` lives through an invented 18-month life with the configured model and scores what
+Datum understood: identity, connections, dates, epistemic standing and answers. It uses its own
+`datum_eval` database and never reads your records. Model replies are recorded, so reruns after a
+deterministic change replay for free; `--live` asks the model for anything new.
 
 ## CLI
 
@@ -357,8 +359,8 @@ The repository was verified with:
 - Foundation reading is bounded by a configurable maximum section count. A narrative above it is
   preserved and must be split into related narratives. Completed sections survive cancellation, model
   failure and restart; the durable job resumes automatically, and re-reading is review-only.
-- Live extraction quality depends on the configured model. `pnpm eval:model` measures a synthetic
-  corpus; the release report records the result actually obtained. The original source, section
+- Live extraction quality depends on the configured model. `pnpm eval:life` measures a synthetic
+  life; the release report records the result actually obtained. The original source, section
   boundaries, evidence and safe-subset policy are verified independently.
 - Explicit background work is durable in PostgreSQL. Search indexing is refreshed immediately after a
   committed write; a failed refresh marks the derived index dirty and Settings can rebuild it.

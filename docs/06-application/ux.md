@@ -130,6 +130,14 @@ The graph is a tool for understanding structure, not a picture to admire.
 - **Filters.** Legends toggle categories and kinds of connection; "Find in this graph" jumps to an item.
 - **Readable by default.** Parallel connections arc apart; names avoid each other and are chosen when
   the layout settles or the zoom changes by a visible step, never per frame.
+- **How a connection is held.** A line in the owner's own words is drawn firm; one held on
+  someone's word, or a suggestion the owner confirmed, is fainter. Selecting a line says which, and
+  "Where this comes from" opens it with its sources.
+- **Possible connections** are a separate layer, off until asked for: dashed lines between drawn
+  items that Datum worked out. They never move the layout or count in the ranking. Selecting one
+  shows why, with Confirm, Not true and Later.
+- **On a phone** the side panel sits below the drawing, so what is selected opens in a panel just
+  above the tab bar, over the drawing, with a close button.
 - **No arrowheads, on purpose.** Roles name what each party is, but a connection has no single
   subject, so a direction would claim more than the record says.
 
@@ -143,6 +151,13 @@ Merged items point to the survivor; edit conflicts never overwrite silently.
 
 Every fact has **Where this comes from**: its versions with status, source, certainty, validity and
 recording time, the exact text it came from and any disagreeing facts. It is read-only.
+
+Each fact in the sheet opens its own page. There **Revise claim** corrects the value (text, numbers
+and dates), the period it held ("2021", "2021-09" or "2021-09-14", or empty when unknown), whether
+it stands and how certain it is; the earlier version stays in the history. Status and source are
+in plain words: Recorded, Not checked, Disputed, Withdrawn; Seen, Said, Told, Worked out. Someone
+else's fact or connection is introduced by who said it ("Ines says"), and its page offers **I
+agree**; once agreed it links to the owner's own copy ("You agree").
 
 An entity's **Summary** tab collects context without a model: open promises where it is a party,
 payments owed, related tasks, notes that mention it, key connections and recent changes.
@@ -179,10 +194,24 @@ How the conversation reads and feels:
 The Inbox holds only what benefits from judgment:
 
 - **Findings** with a readable summary, evidence, what will be added and why;
-- **Conflicts** between accepted facts, with their sources;
-- **Who is this?** things without a type or needing disambiguation;
+- **Conflicts** between facts the owner holds, with their sources. Where the owner and someone
+  else, or two other people, see it differently, the tab shows it apart under **People disagree**;
+  that is not counted as something to fix;
+- **Who is this?** things without a type or needing disambiguation, and identities that could be
+  one ("Possibly the same"), each with its reasons: keep one, or say they are different;
 - **New types** the model suggests but cannot create;
-- **Questions** still open.
+- **Questions** still open;
+- **Worth a look**: connections no single note states, worked out from what the owner holds, a
+  few at a time. Each says why in words and opens the quotes it rests on; **Confirm** records it as
+  the owner's own (inferred) fact, **Not true** records that it is false so it is never offered
+  again, **Later** hides it for a month. **Reflect** looks across everything on request. These are
+  not counted as open items, because nothing waits on them.
+
+A fact someone else stated reads as theirs ("Ines says") and stays out of the default view. **I
+agree** on that fact records it as the owner's own, keeping who said it first.
+
+An object's sheet lists its **Possible connections** apart from its connections, with a dashed
+outline and the same three answers.
 
 The default view is concise. Editing the extraction, diagnostics and history are under **Adjust
 details**. A **Connections to check** panel shows missing, vague or duplicate relations without
@@ -190,8 +219,9 @@ blocking approval; **Adjust connections** opens the editor, which can add a rela
 type and roles. On a phone the finding fills the screen and the approve/discard buttons stay at the
 bottom; diagnostics are collapsed by code.
 
-Settings → Data → Connections can merge existing duplicate relations. It keeps one survivor, merges
-the evidence and retracts the extra links instead of deleting history.
+Settings → Data → Connections can merge existing duplicate relations. It keeps one survivor per
+stint, merges the evidence and retracts the extra links instead of deleting history. Two periods
+with a gap between them stay two connections.
 
 ## Visual language
 

@@ -13,8 +13,11 @@ The write interface expresses semantic intent, not arbitrary CRUD. It is shared 
 | `ReviseAssertion`                                              | Correct content/status/validity with explicit reason and prior revision                   |
 | `RecordWorldChange`                                            | Record a world change using appropriate new/ended assertions                              |
 | `RetractAssertion`                                             | Withdraw acceptance/claim without erasing earlier record                                  |
+| `AdoptAssertion`                                               | Agree with someone else's claim: record the owner's own claim of it, reported by them     |
 | `ResolveReference`                                             | Bind an unresolved mention with evidence                                                  |
 | `MergeIdentities` / `SplitIdentity`                            | Explicit, reversible where practical, identity operations                                 |
+| `MarkDistinct`                                                 | Record that two identities are different, so they are never offered as one again          |
+| `RemoveAlias`                                                  | Detach a name that does not belong to an identity; it always keeps one name               |
 | `ProposeDefinition` / `ApproveDefinition` / `ReviseDefinition` | Controlled ontology lifecycle                                                             |
 | `ApplyMapping`                                                 | Explicit compatible mapping or migration                                                  |
 | `DeleteObject`                                                 | Owner-authorized deletion with dependency plan                                            |
@@ -73,4 +76,4 @@ A command returns a discriminated outcome: committed (change set ID, revision, a
 
 ### Undo and corrections
 
-Undo is a compensating change set that creates new history. Check that later dependent changes do not make a naive undo invalid. Show impact and require resolution where necessary. A merge undo restores identity mapping and original ownership of earlier references; post-merge ambiguous records may need reassignment. Permanent deletion is not undo, and not recoverable by ordinary revision browsing.
+Undo is a compensating change set that creates new history. Check that later dependent changes do not make a naive undo invalid. Show impact and require resolution where necessary. A merge appends revisions naming the survivor and records which slots it changed; undoing it appends revisions that restore exactly those slots, and earlier revisions are never rewritten (ADR-052). Records added after the merge stay with the survivor and may need reassignment. Permanent deletion is not undo, and not recoverable by ordinary revision browsing.

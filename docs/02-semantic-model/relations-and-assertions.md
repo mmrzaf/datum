@@ -97,6 +97,8 @@ The exact vocabulary is extensible where meaningful. Do not flatten these dimens
 
 ## Read policies
 
+The default view is the owner's perspective: what the owner asserts, or claims with no asserter, which are the owner's. Another person's accepted claim stays attributed to them until the owner adopts it, which records the owner's own claim of the same proposition with that person as the reporter (ADR-055). Two claims the owner holds that cannot both be true are a conflict; a difference between the owner and someone else, or between two other people, is a disagreement.
+
 Offer explicit epistemic scopes: accepted actual-world view, reported claims, all claims including conflicting ones, intentions/plans, and hypothetical scenario scopes. A default “current” world read excludes unresolved/disputed assertions and hypothetical facts from definitive results, but shows conflicts/omissions. Operational views define domain-specific acceptance rules and do not infer completion from an absent claim. If multiple incompatible accepted claims remain, report conflict rather than selecting latest by default.
 
 Use three-valued/unknown-aware semantics for incomplete data; `not found` is not a proof of absence. A query may explicitly ask for recorded evidence of negation or for records with no matching known assertion. See [query contract](../04-query/query-contract.md).
