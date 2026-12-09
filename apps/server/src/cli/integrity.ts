@@ -7,6 +7,7 @@
  *
  * Nothing changes without --repair, and a repair applies exactly the items named.
  */
+import { migrationStatus } from '@datum/database'
 import { auditIntegrity, type IntegrityKind, repairIntegrity } from '@datum/intelligence'
 import { loadEnvFile } from '../bootstrap'
 import { loadConfig } from '../config'
@@ -35,6 +36,14 @@ const repairIds =
 
 const services = createServerServices(loadConfig(), 'datum-integrity')
 try {
+  // The audit reads the current schema; on an older one it would fail half-way with a SQL error.
+  const pending = (await migrationStatus(services.database.db)).filter((m) => !m.executed)
+  if (pending.length) {
+    throw new Error(
+      `The database is not upgraded yet (${pending.map((m) => m.name).join(', ')} pending). ` +
+        'Start this version once, or run its migrate command, then audit again.',
+    )
+  }
   const context = await ownerContext(services)
   if (repairIds) {
     if (!repairIds.length) throw new Error('--repair needs a comma-separated list of item ids')
