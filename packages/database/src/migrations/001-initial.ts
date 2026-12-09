@@ -4,8 +4,8 @@
  * Derived search documents and embeddings are rebuildable and do not define
  * canonical meaning.
  *
- * This is the only migration. Schema changes are folded into it rather than
- * kept as incremental history.
+ * The schema as first released. Later changes are incremental migrations, since
+ * released installations hold knowledge that must carry forward.
  */
 export const MIGRATION_001_STATEMENTS: readonly string[] = [
   `CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;`,
