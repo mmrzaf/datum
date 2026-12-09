@@ -35,16 +35,26 @@ export type Memory = Map<string, { x: number; y: number }>
  * the people in the piece where most of them are tied together, and you; the rest is a pan or
  * "fit" away.
  */
+/**
+ * What a phone opens on: a dozen people around the one written about most, in the piece that
+ * holds the most people, so names are readable at once. The rest is a pinch away.
+ */
 function framing(model: Model, width: number): SimNode[] {
   if (width >= 640) return model.nodes
   const pieces = model.analysis.pieces.map((ids) => new Set(ids))
   const peopleIn = (piece: Set<string>) => model.people.filter((node) => piece.has(node.id)).length
   const core = [...pieces].sort((a, b) => peopleIn(b) - peopleIn(a))[0]
   if (!core || peopleIn(core) < 2) return model.nodes
-  return model.nodes.filter(
-    (node) => node.you || node.node.isFocus || (node.person && core.has(node.id)),
-  )
+  const people = model.people.filter((node) => core.has(node.id))
+  const lead = model.nodes.find((node) => node.node.isFocus && !node.you) ?? people[0]
+  if (!lead) return model.nodes
+  const near = [...people]
+    .sort((a, b) => Math.hypot(a.x - lead.x, a.y - lead.y) - Math.hypot(b.x - lead.x, b.y - lead.y))
+    .slice(0, PHONE_PEOPLE)
+  return [lead, ...near, ...model.nodes.filter((node) => node.node.isFocus)]
 }
+
+const PHONE_PEOPLE = 12
 
 export function addTo<T>(set: Set<T>, value: T): Set<T> {
   const next = new Set(set)
@@ -396,6 +406,26 @@ export function Canvas({
     })
   }
 
+  // On a phone the chosen item's card covers the lower part of the drawing; if the item itself is
+  // under it, the drawing slides up so the item stays in sight above the card.
+  const sheet = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    if (!selectedId || !sheet.current || !frame.current) return
+    // An item, or the middle of a line between two.
+    const line = model.links.find((link) => link.relation?.id === selectedId)
+    const node =
+      model.byId.get(selectedId) ?? (line ? { y: (line.source.y + line.target.y) / 2 } : null)
+    if (!node || !Number.isFinite(node.y)) return
+    const box = frame.current.getBoundingClientRect()
+    const cover = sheet.current.getBoundingClientRect().top
+    const { x, y, k } = viewRef.current
+    const top = Math.max(box.top, 0)
+    const screenY = box.top + y + node.y * k
+    if (screenY < cover - 32 && screenY > top + 16) return
+    const target = (top + Math.min(cover, box.bottom)) / 2
+    setView({ k, x, y: y + target - screenY })
+  }, [selectedId, model])
+
   const connectionCount = model.relations.size + model.links.filter((link) => !link.relation).length
   const zoomBy = (factor: number) => zoomAt(size.width / 2, size.height / 2, factor)
 
@@ -504,7 +534,10 @@ export function Canvas({
           {compact || !hasSelection(model, selectedId) ? null : (
             // On a phone the side panel sits below the canvas, out of sight; what is chosen
             // opens just above the tab bar instead, and the drawing stays usable above it.
-            <div className="fixed inset-x-2 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-30 max-h-[45dvh] overflow-y-auto rounded-xl border border-line bg-panel p-4 pr-11 shadow-lg sm:bottom-4 lg:hidden">
+            <div
+              ref={sheet}
+              className="fixed inset-x-2 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-30 max-h-[45dvh] overflow-y-auto rounded-xl border border-line bg-panel p-4 pr-11 shadow-lg sm:bottom-4 lg:hidden"
+            >
               <button
                 type="button"
                 onClick={() => select(null)}

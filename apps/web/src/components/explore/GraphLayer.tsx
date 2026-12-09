@@ -7,6 +7,8 @@ import {
   hull,
   placeLabels,
   RING_NAMES,
+  ringNameAngle,
+  ringOf,
   type Side,
 } from './graph-layout'
 import {
@@ -109,6 +111,9 @@ export function Outline({
   )
   const top = Math.min(...nodes.map((node) => node.y - node.radius))
   const cx = nodes.reduce((sum, node) => sum + node.x, 0) / nodes.length
+  // The name may be as wide as the outline, at about 6.5 screen pixels a character.
+  const xs = nodes.map((node) => node.x)
+  const room = Math.floor(((Math.max(...xs) - Math.min(...xs) + HALO_PAD * 2) * k) / 6.5) - 4
   return (
     <g pointerEvents="none">
       <g opacity={0.1}>
@@ -131,9 +136,40 @@ export function Outline({
         strokeWidth={4 / k}
         paintOrder="stroke"
       >
-        {clip(group.label)} · {nodes.length}
+        {clip(group.label, Math.max(34, room))} · {nodes.length}
       </text>
     </g>
+  )
+}
+
+/** A ring's name, set just outside the ring where nothing else sits. */
+function RingName({
+  ring,
+  k,
+  angle,
+  children,
+}: {
+  ring: Arrangement['rings'][number]
+  k: number
+  angle: number
+  children: React.ReactNode
+}): React.ReactElement {
+  const out = ring.radius + 10 / k
+  const cos = Math.cos(angle)
+  const sin = Math.sin(angle)
+  return (
+    <text
+      x={cos * out}
+      y={sin * out + (sin > 0.3 ? 9 / k : sin < -0.3 ? 0 : 4 / k)}
+      textAnchor={cos > 0.3 ? 'start' : cos < -0.3 ? 'end' : 'middle'}
+      fontSize={11 / k}
+      fill="var(--muted)"
+      stroke="var(--panel)"
+      strokeWidth={4 / k}
+      paintOrder="stroke"
+    >
+      {children}
+    </text>
   )
 }
 
@@ -212,17 +248,9 @@ export const Layer = React.memo(function Layer({
             vectorEffect="non-scaling-stroke"
           />
           {120 * k >= 40 || ring.step % 3 === 0 ? (
-            <text
-              y={-ring.radius - 8 / k}
-              textAnchor="middle"
-              fontSize={11 / k}
-              fill="var(--muted)"
-              stroke="var(--panel)"
-              strokeWidth={4 / k}
-              paintOrder="stroke"
-            >
+            <RingName ring={ring} k={k} angle={ringNameAngle(ring, model.nodes)}>
               {RING_NAMES[ring.step] ?? `${ring.step} steps away`}
-            </text>
+            </RingName>
           ) : null}
         </g>
       ))}
@@ -249,7 +277,21 @@ export const Layer = React.memo(function Layer({
         const hanging = !!(link.source.satelliteOf || link.target.satelliteOf)
         // A relation between two people is the social fabric, drawn in the people colour.
         const social = link.source.person && link.target.person
-        const strength = dim ? 0.12 : lit ? 0.95 : link.ego ? 0.22 : crowded || hanging ? 0.35 : 0.8
+        // In Rings a line that does not step from one ring to the next cuts across the picture.
+        const across =
+          rings.length > 0 &&
+          Math.abs(ringOf(link.source, rings) - ringOf(link.target, rings)) !== 1
+        const strength = dim
+          ? 0.12
+          : lit
+            ? 0.95
+            : link.ego
+              ? 0.22
+              : across
+                ? 0.2
+                : crowded || hanging
+                  ? 0.35
+                  : 0.8
         return (
           <g key={link.id}>
             <path

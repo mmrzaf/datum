@@ -149,9 +149,12 @@ The graph is a tool for understanding structure, not a picture to admire.
 - **Possible connections** are a separate layer, off until asked for: dashed lines between drawn
   items that Datum worked out. They never move the layout or count in the ranking. Selecting one
   shows why, with Confirm, Not true and Later.
-- **On a phone** the first view frames the people of the main piece and you at a readable size; the
-  rest is a pan or "Fit" away. The side panel sits below the drawing, so what is selected opens in a
-  panel just above the tab bar, over the drawing, with a close button.
+- **On a phone** the first view frames about a dozen people around the one written about most (or
+  the focus) at a readable size; the rest is a pinch or "Fit" away. The side panel sits below the
+  drawing, so what is selected opens in a panel just above the tab bar, over the drawing, with a
+  close button, and the drawing slides up when the chosen item would be under it.
+- **In Rings** each ring's name sits in the widest empty stretch of the ring, and lines that do not
+  step from one ring to the next are faint, so the rings read as layers.
 - **Around one item,** the line between it and you is drawn, because there it is the point. Around
   you, two steps is the default: one step around the owner is only a star.
 - **No arrowheads, on purpose.** Roles name what each party is, but a connection has no single

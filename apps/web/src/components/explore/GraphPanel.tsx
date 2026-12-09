@@ -344,7 +344,9 @@ function Role({ model, node }: { model: Model; node: SimNode }): React.ReactElem
       ? `Number ${rank} of ${model.ranked.length} by connections`
       : '',
     hangsFrom ? `Hangs from ${hangsFrom.node.label} in this picture` : '',
-    group && group.key !== 'cluster:loose' ? groupFact(model, node, group.ids) || group.label : '',
+    group && group.key !== 'cluster:loose'
+      ? groupFact(model, node, group.ids) || `In the group ${group.label}`
+      : '',
     reached.size ? `Reaches ${reached.size} other ${reached.size === 1 ? 'group' : 'groups'}` : '',
   ].filter(Boolean)
   if (!facts.length) return null

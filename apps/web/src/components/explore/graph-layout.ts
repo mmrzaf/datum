@@ -351,8 +351,46 @@ const SIDES: Side[] = [
 /** How far along the radius a corner label starts, so it sits off the dot's shoulder. */
 export const DIAGONAL = 0.75
 
-export function clip(label: string): string {
-  return label.length > 26 ? `${label.slice(0, 25)}…` : label
+export function clip(label: string, max = 26): string {
+  return label.length > max ? `${label.slice(0, max - 1)}…` : label
+}
+
+/** Which ring a node sits on in the Rings arrangement: the ring nearest its distance out. */
+export function ringOf(node: SimNode, rings: Arrangement['rings']): number {
+  const distance = Math.hypot(node.x, node.y)
+  let best = 0
+  let gap = distance
+  for (const ring of rings) {
+    const off = Math.abs(distance - ring.radius)
+    if (off < gap) {
+      gap = off
+      best = ring.step
+    }
+  }
+  return best
+}
+
+/**
+ * Where a ring's name goes: the middle of the widest stretch of the ring with no item on it, so the
+ * name never sits on an item's own. Returns the angle, upward when the ring is empty.
+ */
+export function ringNameAngle(ring: Arrangement['rings'][number], nodes: SimNode[]): number {
+  const angles = nodes
+    .filter((node) => Math.abs(Math.hypot(node.x, node.y) - ring.radius) < ring.radius * 0.2)
+    .map((node) => Math.atan2(node.y, node.x))
+    .sort((a, b) => a - b)
+  if (!angles.length) return -Math.PI / 2
+  let best = { mid: -Math.PI / 2, gap: -1 }
+  for (let i = 0; i < angles.length; i += 1) {
+    const from = angles[i] as number
+    const to =
+      i + 1 < angles.length ? (angles[i + 1] as number) : (angles[0] as number) + 2 * Math.PI
+    // Prefer the upper half a little, where a reader looks for a heading.
+    const mid = (from + to) / 2
+    const gap = (to - from) * (Math.sin(mid) < 0 ? 1.15 : 1)
+    if (gap > best.gap) best = { mid, gap }
+  }
+  return best.mid
 }
 
 /** The line under a name: a second, smaller line takes this much more room. */
