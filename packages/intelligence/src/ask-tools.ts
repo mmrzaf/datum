@@ -154,7 +154,7 @@ export const TOOLS: ToolDefinition[] = [
     function: {
       name: 'knowledge_query',
       description:
-        'Execute a versioned semantic query AST. Use for exact filters, joins, typed comparisons, temporal scope, counts and aggregates. A search requirement is resolved into real candidates and the result states its completeness.',
+        'Execute a versioned semantic query AST. Use for exact filters, joins, typed comparisons, temporal scope, counts and aggregates. A search requirement is resolved into real candidates and the result states its completeness. By default it reads what the owner holds and what is valid today: set scope.perspective to "everyone" for what other people told the owner, and a validity range for the past.',
       parameters: {
         type: 'object',
         properties: {
@@ -505,14 +505,19 @@ export async function executeTool(
           status: claim.status,
           basis: claim.basis,
           validity: claim.validity,
+          ...(claim.assertedBy ? { saidBy: claim.assertedBy.label } : {}),
           evidenceCount: claim.evidenceCount,
         })),
+        // Each connection with its period and, when it is not the owner's, whose word it is: two
+        // stints at one place are two entries, and one that has ended carries its end.
         relations: detail.relations.slice(0, 30).map((relation) => ({
           id: relation.relationId,
           type: relation.typeLabel,
           roles: relation.roles.map((role) => ({ role: role.roleLabel, display: role.display })),
+          validity: relation.validity,
           status: relation.status,
           modality: relation.modality,
+          ...(relation.assertedBy ? { saidBy: relation.assertedBy } : {}),
         })),
         assertions: detail.assertions.slice(0, 30).map((assertion) => ({
           id: assertion.id,
