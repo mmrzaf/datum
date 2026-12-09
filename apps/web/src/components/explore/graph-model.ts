@@ -1,5 +1,6 @@
 import type {
   ConnectionHolding,
+  EntityNature,
   GraphNode,
   GraphViewResponse,
   PossibleConnection,
@@ -10,34 +11,57 @@ import {
   buildStructure,
   findPath,
   type Participant,
+  partOf,
   reachFrom,
   type Structure,
 } from '@datum/graph'
 
-export type Category = 'people' | 'places' | 'projects' | 'tasks' | 'other'
+export type Category = 'people' | 'places' | 'events' | 'projects' | 'other'
 
 export const CATEGORIES: Array<{ key: Category; label: string; color: string }> = [
   { key: 'people', label: 'People', color: 'var(--viz-1)' },
   { key: 'places', label: 'Organizations and places', color: 'var(--viz-2)' },
+  { key: 'events', label: 'Events and meetings', color: 'var(--viz-4)' },
   { key: 'projects', label: 'Projects and ideas', color: 'var(--viz-3)' },
-  { key: 'tasks', label: 'Tasks and goals', color: 'var(--viz-4)' },
-  { key: 'other', label: 'Other', color: 'var(--faint)' },
+  { key: 'other', label: 'Tasks and other things', color: 'var(--faint)' },
 ]
 
 const CLUSTER_COLORS = ['var(--viz-1)', 'var(--viz-2)', 'var(--viz-3)', 'var(--viz-4)']
 
+const CATEGORY_OF: Record<EntityNature, Category> = {
+  person: 'people',
+  organization: 'places',
+  place: 'places',
+  event: 'events',
+  project: 'projects',
+  idea: 'projects',
+  task: 'other',
+  thing: 'other',
+}
+
 export function categoryOf(node: GraphNode): Category {
-  const key = node.typeKeys[0] ?? ''
-  if (key.includes('person')) return 'people'
-  if (key.includes('organization') || key.includes('place')) return 'places'
-  if (key.includes('project') || key.includes('idea')) return 'projects'
-  if (key.includes('task') || key.includes('goal') || key.includes('commitment')) return 'tasks'
-  return 'other'
+  return node.nature ? CATEGORY_OF[node.nature] : 'other'
 }
 
 /** What a dot is called on the canvas: the owner is simply "You". */
 export function shownName(node: SimNode): string {
   return node.you ? 'You' : node.node.label
+}
+
+/**
+ * The letters on a person's disc: the first and last word that start with a capital ("Ines
+ * Duarte" gives ID, "Lotte" gives L). Someone known only by a description ("the robotics guy
+ * from the meetup") gets none, so the disc does not pretend to know a name.
+ */
+export function initialsOf(label: string): string {
+  const words = label.trim().split(/\s+/).filter(Boolean)
+  const [head] = words
+  if (!head || words.length > 4 || /^\p{Ll}/u.test(head)) return ''
+  // Scripts without capitals (\p{Lo}) count as named; particles such as "van" do not.
+  const named = words.filter((word) => /^[\p{Lu}\p{Lt}\p{Lo}]/u.test(word))
+  const letter = (word: string | undefined) => (word ? ([...word][0] ?? '') : '')
+  if (named.length < 2) return letter(named[0] ?? head).toLocaleUpperCase()
+  return (letter(named[0]) + letter(named[named.length - 1])).toLocaleUpperCase()
 }
 
 export function kindOf(relation: GraphNode): string {
@@ -57,6 +81,16 @@ export interface SimNode {
   ties: number
   /** The owner of the notes, drawn as "you". */
   you: boolean
+  /** A person: drawn as a disc with initials and always named first. */
+  person: boolean
+  /** Letters on a person's disc; empty when they are known only by a description. */
+  initials: string
+  /** How this person stands to you, from a relation stated between you ("Family"). */
+  caption: string | null
+  /** How many of the owner's notes speak of it. */
+  mentions: number
+  /** The item this hangs from when it has no other tie; it is drawn beside that item. */
+  satelliteOf: string | null
   /** 0..1, PageRank over what is drawn. */
   importance: number
   /** 0..1, how often shortest routes between other things pass through this. */
@@ -79,7 +113,10 @@ export interface SimLink {
   relation: GraphNode | null
   /** Sideways offset in graph units, so parallel lines between one pair stay apart. */
   bend: number
-  /** A line to the owner. Everything is connected to you, so these say little about structure. */
+  /**
+   * A line to the owner. Everything is connected to you, so these say little about structure;
+   * a line between you and an item the picture was drawn for is not one of them.
+   */
   ego: boolean
 }
 
@@ -116,6 +153,8 @@ export interface Model {
   kinds: Array<{ key: string; label: string; count: number }>
   /** Most important first, hubs and the owner excluded. */
   ranked: SimNode[]
+  /** The people in the picture, most written about first. */
+  people: SimNode[]
   /** Things that hold otherwise separate clusters together. */
   connectors: SimNode[]
   /** What the drawing means as a graph, shared with the assistant. */
@@ -137,21 +176,45 @@ export function buildModel(data: GraphViewResponse, ownerId?: string): Model {
 
   const nodes: SimNode[] = []
   const byId = new Map<string, SimNode>()
+  const topMentions = Math.max(
+    1,
+    ...[...structure.items.values()]
+      .filter((item) => item.id !== structure.ownerId && partOf(item) === 'person')
+      .map((item) => item.mentions ?? 0),
+  )
   structure.full.forEachNode((id, attributes) => {
     const joint = attributes.hub !== null
     const graphNode = attributes.item ?? structure.relations.get(id)?.node
     if (!graphNode) return
     const you = id === structure.ownerId
+    const person = !joint && !you && partOf(graphNode) === 'person'
     const importance = analysis.rank.get(id) ?? 0
+    const mentions = graphNode.mentions ?? 0
+    const satelliteOf = analysis.satellites.get(id) ?? null
     const node: SimNode = {
       id,
       node: graphNode,
       hub: joint,
-      radius: joint ? 4.5 : you ? 12 : 6 + 10 * Math.sqrt(importance),
-      category: joint ? 'other' : categoryOf(graphNode),
+      // People are sized by how much the owner writes about them; things by how they tie the
+      // picture together, and smaller, so the people read first.
+      radius: joint
+        ? 4.5
+        : you
+          ? 15
+          : person
+            ? 10 + 8 * Math.sqrt(mentions / topMentions)
+            : satelliteOf
+              ? 4
+              : 5 + 6 * Math.sqrt(importance),
+      category: joint ? 'other' : you ? 'people' : categoryOf(graphNode),
       links: 0,
       ties: analysis.ties.get(id) ?? 0,
       you,
+      person,
+      initials: person || you ? initialsOf(graphNode.label) : '',
+      caption: person ? (analysis.social.toYou.get(id) ?? null) : null,
+      mentions,
+      satelliteOf,
       importance,
       bridge: analysis.bridge.get(id) ?? 0,
       cluster: analysis.groupOf.get(id) ?? -1,
@@ -162,12 +225,15 @@ export function buildModel(data: GraphViewResponse, ownerId?: string): Model {
     byId.set(id, node)
   })
 
+  // Drawn for a few items, the lines between you and them are the point, not background.
+  const fewRoots = nodes.filter((node) => node.node.isFocus).length <= 3
   const links: SimLink[] = []
   structure.full.forEachEdge((_key, edge, from, to) => {
     const a = byId.get(from)
     const b = byId.get(to)
     if (!a || !b) return
-    const ego = a.you || b.you
+    const other = a.you ? b : a
+    const ego = (a.you || b.you) && !(fewRoots && other.node.isFocus && !other.you)
     const joint = a.hub ? a : b.hub ? b : null
     if (joint) {
       const other = joint === a ? b : a
@@ -243,6 +309,9 @@ export function buildModel(data: GraphViewResponse, ownerId?: string): Model {
       .map(([key, entry]) => ({ key, ...entry }))
       .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
     ranked: present(analysis.ranked),
+    people: nodes
+      .filter((node) => node.person)
+      .sort((a, b) => b.mentions - a.mentions || a.node.label.localeCompare(b.node.label)),
     connectors: present(analysis.connectors),
     structure,
     analysis,
@@ -276,23 +345,16 @@ function separateParallel(links: SimLink[]): void {
   }
 }
 
-export function typeGroups(model: Model): Group[] {
-  return CATEGORIES.map((entry) => ({
-    key: `kind:${entry.key}`,
-    label: entry.label,
-    color: entry.color,
-    ids: model.ranked.filter((node) => node.category === entry.key).map((node) => node.id),
-  })).filter((group) => group.ids.length)
-}
-
-/** The group each drawn thing belongs to; a hub sits with the first thing it joins. */
+/** The group each drawn thing belongs to; a hub sits with the first thing it joins that has one. */
 export function groupKeys(model: Model, groups: Group[]): Map<string, string> {
   const keys = new Map<string, string>()
   for (const group of groups) for (const id of group.ids) keys.set(id, group.key)
   for (const node of model.nodes) {
     if (!node.hub || keys.has(node.id)) continue
-    const first = model.relations.get(node.id)?.parts[0]
-    const key = first ? keys.get(first.id) : undefined
+    const key = model.relations
+      .get(node.id)
+      ?.parts.map((part) => keys.get(part.id))
+      .find(Boolean)
     if (key) keys.set(node.id, key)
   }
   return keys

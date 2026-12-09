@@ -10,7 +10,6 @@ import {
   type Arrangement,
   arrangement,
   fit,
-  type LabelMode,
   MAX_K,
   MIN_K,
   neighbourToward,
@@ -30,6 +29,22 @@ import {
 } from './graph-model'
 
 export type Memory = Map<string, { x: number; y: number }>
+
+/**
+ * What the first view frames. On a phone the whole picture is too small to read, so it opens on
+ * the people in the piece where most of them are tied together, and you; the rest is a pan or
+ * "fit" away.
+ */
+function framing(model: Model, width: number): SimNode[] {
+  if (width >= 640) return model.nodes
+  const pieces = model.analysis.pieces.map((ids) => new Set(ids))
+  const peopleIn = (piece: Set<string>) => model.people.filter((node) => piece.has(node.id)).length
+  const core = [...pieces].sort((a, b) => peopleIn(b) - peopleIn(a))[0]
+  if (!core || peopleIn(core) < 2) return model.nodes
+  return model.nodes.filter(
+    (node) => node.you || node.node.isFocus || (node.person && core.has(node.id)),
+  )
+}
 
 export function addTo<T>(set: Set<T>, value: T): Set<T> {
   const next = new Set(set)
@@ -73,7 +88,6 @@ export function Canvas({
   const [panning, setPanning] = React.useState(false)
   const [hidden, setHidden] = React.useState<Set<Category>>(new Set())
   const [hiddenKinds, setHiddenKinds] = React.useState<Set<string>>(new Set())
-  const [labelMode, setLabelMode] = React.useState<LabelMode>('auto')
   const [showYou, setShowYou] = React.useState(false)
   // Possible connections are a question, not part of the picture, so they are shown on request.
   const [showPossible, setShowPossible] = React.useState(false)
@@ -107,7 +121,7 @@ export function Canvas({
     const kept = seedPositions(model, memory)
     const next = arrangement(model, arrange, compact)
     const sim = next.simulation
-    const pad = compact ? 28 : arrange === 'kinds' || arrange === 'clusters' ? 84 : 56
+    const pad = compact ? 28 : arrange === 'clusters' ? 84 : 56
     const remember = () => {
       for (const node of model.nodes) {
         if (Number.isFinite(node.x) && Number.isFinite(node.y)) {
@@ -136,7 +150,7 @@ export function Canvas({
     settle(sim, kept === 0 ? 1 : calm ? 0.35 : 0.8)
     remember()
     const { width, height } = sizeRef.current
-    const target = width && height ? fit(model.nodes, width, height, pad) : null
+    const target = width && height ? fit(framing(model, width), width, height, pad) : null
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     let frame = 0
     if (kept === 0 || reduced) {
@@ -195,7 +209,7 @@ export function Canvas({
   React.useEffect(() => {
     if (fitted.current || !size.width || !size.height) return
     fitted.current = true
-    setView(fit(model.nodes, size.width, size.height, compact ? 28 : 56))
+    setView(fit(framing(model, size.width), size.width, size.height, compact ? 28 : 56))
   }, [model, size, compact])
 
   const zoomAt = React.useCallback((px: number, py: number, factor: number) => {
@@ -353,7 +367,7 @@ export function Canvas({
     })
   }
 
-  const padFor = compact ? 28 : arrange === 'kinds' || arrange === 'clusters' ? 84 : 56
+  const padFor = compact ? 28 : arrange === 'clusters' ? 84 : 56
   const fitIds = (ids: string[]) => {
     const wanted = new Set(ids)
     setView(
@@ -426,12 +440,11 @@ export function Canvas({
               onChange={setArrange}
               options={[
                 { value: 'network', label: 'Network' },
-                { value: 'clusters', label: 'Clusters' },
-                { value: 'kinds', label: 'Kinds' },
+                { value: 'clusters', label: 'Groups' },
                 { value: 'rings', label: 'Rings' },
               ]}
             />
-            {model.you && arrange !== 'rings' ? (
+            {model.you ? (
               <Button
                 size="sm"
                 aria-pressed={showYou}
@@ -457,7 +470,7 @@ export function Canvas({
           </div>
         </div>
       )}
-      <div className={compact ? '' : 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]'}>
+      <div className={compact ? '' : 'grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_280px]'}>
         <div
           ref={frame}
           className={`surface relative overflow-hidden ${compact ? 'h-[380px]' : 'h-[clamp(420px,66dvh,720px)] lg:h-[clamp(520px,calc(100dvh-11rem),900px)]'}`}
@@ -516,32 +529,20 @@ export function Canvas({
             </div>
           )}
           {compact ? null : (
-            <>
-              <Segmented
-                value={labelMode}
-                onChange={setLabelMode}
-                className="absolute left-3 top-3 z-10 shadow-sm"
-                options={[
-                  { value: 'auto', label: 'Names' },
-                  { value: 'all', label: 'All names' },
-                  { value: 'off', label: 'No names' },
-                ]}
-              />
-              <p className="pointer-events-none absolute bottom-3 left-4 right-16 z-10 truncate text-xs text-faint">
-                {model.entityCount} {model.entityCount === 1 ? 'item' : 'items'} · {connectionCount}{' '}
-                {connectionCount === 1 ? 'connection' : 'connections'}
-                {partial ? (
-                  <span title={partial}>
-                    {' '}
-                    · part of the whole, ask for more steps or expand an item
-                  </span>
-                ) : null}
-                <span className="hidden sm:inline">
+            <p className="pointer-events-none absolute bottom-3 left-4 right-16 z-10 truncate text-xs text-faint">
+              {model.entityCount} {model.entityCount === 1 ? 'item' : 'items'} · {connectionCount}{' '}
+              {connectionCount === 1 ? 'connection' : 'connections'}
+              {partial ? (
+                <span title={partial}>
                   {' '}
-                  · Drag to move · drag a dot to pin it · Shift-click two dots to trace a path
+                  · part of the whole, ask for more steps or expand an item
                 </span>
-              </p>
-            </>
+              ) : null}
+              <span className="hidden sm:inline">
+                {' '}
+                · Drag to move · drag a dot to pin it · Shift-click two dots to trace a path
+              </span>
+            </p>
           )}
           <svg
             ref={svgRef}
@@ -610,10 +611,9 @@ export function Canvas({
                 focus={focus}
                 hidden={hidden}
                 hiddenKinds={hiddenKinds}
-                labelMode={labelMode}
                 rings={arrange === 'rings' ? rings : []}
                 groups={groups}
-                showEgo={showYou || arrange === 'rings'}
+                showEgo={showYou}
                 showPossible={showPossible}
               />
             </g>

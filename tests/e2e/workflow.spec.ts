@@ -467,6 +467,13 @@ test('renders a focused semantic graph and a recorded timeline', async ({ page }
     .click()
   await expect(page.getByRole('heading', { name: 'Graph Skill' })).toBeVisible()
 
+  // Around the owner, one step is only a star, so the graph opens at two once settings load.
+  await page.goto('/explore?view=graph')
+  await expect(page.getByRole('tab', { name: 'Two steps' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+
   await page.goto('/explore?view=timeline')
   await page.getByRole('tab', { name: 'Saved' }).click()
   await expect(page.getByText(/Met Daniel today/).first()).toBeVisible()

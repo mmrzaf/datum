@@ -196,7 +196,6 @@ describe('graph layout', () => {
       focus: null,
       selectedId: null,
       visible: new Set(model.nodes.map((node) => node.id)),
-      mode: 'auto',
       edgeLines: [],
     })
     expect(labels.nodes.has('a')).toBe(true)

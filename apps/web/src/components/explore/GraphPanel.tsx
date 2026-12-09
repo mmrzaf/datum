@@ -5,7 +5,14 @@ import * as React from 'react'
 import { ObjectLink } from '../../lib/shell'
 import { Button } from '../ui'
 import { PossibleConnectionCard } from '../understanding/PossibleConnectionCard'
-import { CATEGORIES, type Category, type Model, type Path, type SimNode } from './graph-model'
+import {
+  CATEGORIES,
+  type Category,
+  type Model,
+  type Path,
+  type SimNode,
+  shownName,
+} from './graph-model'
 import { Shape } from './graph-shape'
 
 /** A search box over the things in the picture. Picking one calls `onPick`. */
@@ -83,7 +90,7 @@ function Pick({
   node: SimNode
   onSelect: (id: string) => void
   hover: (id: string | null) => void
-  note?: string
+  note?: string | undefined
 }): React.ReactElement {
   return (
     <li>
@@ -101,6 +108,14 @@ function Pick({
   )
 }
 
+/** An item's name in the panel; the owner is "You" here as on the canvas. */
+function nameOf(model: Model, id: string): string {
+  const node = model.byId.get(id)
+  return node ? shownName(node) : ''
+}
+
+const notes = (count: number) => (count === 1 ? 'in 1 note' : `in ${count} notes`)
+
 function Overview({
   model,
   onSelect,
@@ -112,30 +127,48 @@ function Overview({
   onFitGroup: (ids: string[]) => void
   hover: (id: string | null) => void
 }): React.ReactElement {
-  const top = model.ranked.slice(0, 5)
+  const people = model.people.slice(0, 8)
+  // With people in the picture, what matters about things is which of them people share.
+  const shared = model.analysis.social.shared.flatMap(({ id, people: who }) => {
+    const node = model.byId.get(id)
+    return node ? [{ node, note: `${who.length} people` }] : []
+  })
+  const things = people.length
+    ? shared.slice(0, 4)
+    : model.ranked.slice(0, 5).map((node) => ({ node, note: node.node.typeLabels[0] }))
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted">
-        Select an item to see how it connects. Lines between things are connections; small diamonds
-        join three or more.
+        People are the round discs, sized by how often you write about them. Select anything to see
+        how it connects.
       </p>
       {model.islands > 1 ? (
         <p className="text-sm text-muted">
           This picture holds {model.islands} separate pieces that are not connected to each other.
         </p>
       ) : null}
-      {top.length > 1 ? (
+      {people.length ? (
         <div>
-          <Heading>Most connected</Heading>
+          <Heading>People</Heading>
           <ul className="mt-1 space-y-0.5">
-            {top.map((node) => (
+            {people.map((node) => (
               <Pick
                 key={node.id}
                 node={node}
                 onSelect={onSelect}
                 hover={hover}
-                note={`${node.links}`}
+                note={node.caption ?? notes(node.mentions)}
               />
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {things.length ? (
+        <div>
+          <Heading>{people.length ? 'What they share' : 'Most connected'}</Heading>
+          <ul className="mt-1 space-y-0.5">
+            {things.map(({ node, note }) => (
+              <Pick key={node.id} node={node} onSelect={onSelect} hover={hover} note={note} />
             ))}
           </ul>
         </div>
@@ -152,7 +185,7 @@ function Overview({
       ) : null}
       {model.clusters.length > 1 ? (
         <div>
-          <Heading>Groups found</Heading>
+          <Heading>Groups</Heading>
           <ul className="mt-1 space-y-0.5">
             {model.clusters.map((group) => (
               <li key={group.key}>
@@ -192,7 +225,7 @@ function PathPanel({
   path: Path | null
   onPick: (id: string | null) => void
 }): React.ReactElement {
-  const name = (id: string) => model.byId.get(id)?.node.label ?? ''
+  const name = (id: string) => nameOf(model, id)
   return (
     <div className="mt-4 border-t border-line pt-4">
       <Heading>How is it connected to…</Heading>
@@ -260,6 +293,22 @@ function PathPanel({
   )
 }
 
+/** Who a person is grouped with, by name: says more than the group's own name. */
+function groupFact(model: Model, node: SimNode, ids: string[]): string {
+  if (!node.person) return ''
+  const others = model.people.filter((other) => other.id !== node.id && ids.includes(other.id))
+  if (!others.length) return ''
+  const names = others.slice(0, 3).map((other) => other.node.label)
+  const rest = others.length - names.length
+  const listed =
+    rest > 0
+      ? `${names.join(', ')} and ${rest} more`
+      : names.length > 1
+        ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+        : (names[0] as string)
+  return `Grouped with ${listed}`
+}
+
 function Role({ model, node }: { model: Model; node: SimNode }): React.ReactElement | null {
   if (node.you) {
     return (
@@ -277,11 +326,23 @@ function Role({ model, node }: { model: Model; node: SimNode }): React.ReactElem
       link.source.id === node.id ? link.target : link.target.id === node.id ? link.source : null
     if (other && other.cluster !== node.cluster) reached.add(other.cluster)
   }
+  const hangsFrom = node.satelliteOf ? model.byId.get(node.satelliteOf) : undefined
+  const last = node.node.lastMentioned
+    ? new Date(node.node.lastMentioned).toLocaleDateString(undefined, {
+        month: 'long',
+        year: 'numeric',
+      })
+    : null
   const facts = [
-    rank && model.ranked.length > 2
+    node.caption ? `To you: ${node.caption}` : '',
+    node.mentions
+      ? `${notes(node.mentions).replace(/^in/, 'In')}${last ? `, last in ${last}` : ''}`
+      : '',
+    !node.person && rank && model.ranked.length > 2
       ? `Number ${rank} of ${model.ranked.length} by connections`
       : '',
-    group && group.key !== 'cluster:loose' ? group.label : '',
+    hangsFrom ? `Hangs from ${hangsFrom.node.label} in this picture` : '',
+    group && group.key !== 'cluster:loose' ? groupFact(model, node, group.ids) || group.label : '',
     reached.size ? `Reaches ${reached.size} other ${reached.size === 1 ? 'group' : 'groups'}` : '',
   ].filter(Boolean)
   if (!facts.length) return null
@@ -314,7 +375,7 @@ function Neighbours({
       label: 'Involves',
       items: direct.parts.map((part) => ({
         id: part.id,
-        text: `${model.byId.get(part.id)?.node.label ?? ''} · ${part.role}`,
+        text: `${nameOf(model, part.id)} · ${part.role}`,
       })),
     })
   } else {
@@ -329,7 +390,7 @@ function Neighbours({
           .filter((part) => part.id !== selectedId)
           .map((part) => ({
             id: part.id,
-            text: `${model.byId.get(part.id)?.node.label ?? ''} · ${part.role}`,
+            text: `${nameOf(model, part.id)} · ${part.role}`,
           })),
       })
     }
@@ -342,7 +403,7 @@ function Neighbours({
           : link.target.id === selectedId
             ? link.source
             : null
-      if (other) linked.push({ id: other.id, text: other.node.label })
+      if (other) linked.push({ id: other.id, text: shownName(other) })
     }
     if (linked.length) groups.push({ key: 'direct', label: 'Linked', items: linked })
   }
@@ -615,9 +676,7 @@ export function GraphPanel({
           </>
         ) : null}
         <LineKey model={model} showPossible={showPossible} />
-        <p className="mt-3 text-xs leading-relaxed text-faint">
-          Click a kind to hide or show it. Bigger dots are better connected.
-        </p>
+        <p className="mt-3 text-xs leading-relaxed text-faint">Click a kind to hide or show it.</p>
       </div>
     </aside>
   )
@@ -641,12 +700,20 @@ function LineKey({
 }): React.ReactElement | null {
   const rows: Array<{ key: string; label: string; line: React.ReactNode }> = []
   const faint = [...model.holdings].some((held) => held !== 'own')
-  if (!faint && !(showPossible && model.possible.length)) return null
+  const social = model.links.some((link) => link.source.person && link.target.person)
+  if (!faint && !social && !(showPossible && model.possible.length)) return null
   rows.push({
     key: 'own',
     label: 'In your words',
     line: <line x1="1" y1="5" x2="23" y2="5" stroke="var(--graph-edge)" strokeWidth="1.6" />,
   })
+  if (social) {
+    rows.push({
+      key: 'social',
+      label: 'Between two people',
+      line: <line x1="1" y1="5" x2="23" y2="5" stroke="var(--viz-1)" strokeWidth="2" />,
+    })
+  }
   if (faint) {
     rows.push({
       key: 'faint',
