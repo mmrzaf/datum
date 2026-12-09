@@ -202,19 +202,26 @@ async function loadEntities(
 }
 
 /**
- * A system name fits a gold entity when it is one of the gold names or a whole-word part of one
- * ("Sam" for Sam Okafor). Only that direction: "Tomas's sister" contains Tomas but is not him.
- * A trailing qualifier is not part of the name: "Daniel (neighbour)" is a Daniel.
+ * A system name fits a gold entity when it is one of the gold names or, for a proper name, a
+ * whole-word part of one ("Sam" for Sam Okafor). Only that direction: "Tomas's sister" contains
+ * Tomas but is not him. A concept or a rule is named by a description, and a part of a
+ * description is another topic: "harbour monitoring data" is what the EU rule is about, not the
+ * rule. A trailing qualifier is not part of the name: "Daniel (neighbour)" is a Daniel.
  */
 function namesCompatible(entity: SystemEntity, gold: GoldEntity): boolean {
   if (!kindCompatible(entity, gold)) return false
+  const partsCount = !DESCRIBED.has(gold.kind)
   return entity.names.some((label) => {
     const name = label.replace(/\s*\([^)]*\)$/, '')
     return gold.aliases.some(
-      (alias) => sameNormalizedLabel(name, alias) || nameCorrespondence(name, alias) !== null,
+      (alias) =>
+        sameNormalizedLabel(name, alias) ||
+        (partsCount && nameCorrespondence(name, alias) !== null),
     )
   })
 }
+
+const DESCRIBED: ReadonlySet<GoldEntity['kind']> = new Set(['concept', 'regulation'])
 
 function kindCompatible(entity: SystemEntity, gold: GoldEntity): boolean {
   const accepted = KIND_TYPES[gold.kind]
