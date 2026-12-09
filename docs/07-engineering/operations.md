@@ -208,14 +208,14 @@ physical backup.
   reachability to an authenticated owner.
 - **Integrity audit**: `node dist/integrity.js` (Compose: `docker compose exec datum node
   dist/integrity.js`; source checkout: `pnpm integrity`) reports knowledge that earlier versions
-  could have written wrongly: separate stints merged by a duplicate cleanup, names attached by an
-  unconfirmed identity link, links to identities a note never names, merges whose history was
-  rewritten, possible duplicate people, and claims someone else made, which the default view now
-  shows as theirs (marked when a later note of yours said the same and was folded into theirs, so
-  agreeing with it keeps it in your view). It changes nothing, and it reads the current schema, so it asks for the upgrade
-  first when migrations are pending. `--repair <id>,<id>` applies only
-  the named repairable items, each as an ordinary attributable changeset. `--json` prints the
-  report as JSON.
+  could have written wrongly: separate stints merged by a duplicate cleanup, one person's claim a
+  cleanup folded into someone else's same connection, names attached by an unconfirmed identity
+  link, links to identities a note never names, merges whose history was rewritten, possible
+  duplicate people, and claims someone else made, which the default view now shows as theirs (marked
+  when a later note of yours said the same and was folded into theirs, so agreeing with it keeps it
+  in your view). It changes nothing, and it reads the current schema, so it asks for the upgrade
+  first when migrations are pending. `--repair <id>,<id>` applies only the named repairable items,
+  each as an ordinary attributable changeset. `--json` prints the report as JSON.
 
 ## Failure behavior
 

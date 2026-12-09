@@ -24,8 +24,17 @@ import { findPossibleDuplicates } from './resolve/duplicates'
  *   holds, so it now reads as theirs until the owner agrees with it. Before 1.4 a later note of
  *   the owner's saying the same was folded into the other person's claim; such a claim is marked,
  *   because the owner said it too. Reported only.
+ * - `voices:*` One person's claim that a duplicate cleanup retracted into the same connection
+ *   held by someone else, so only the other's word remained. Reported only.
  */
-export type IntegrityKind = 'stints' | 'alias' | 'link' | 'merge' | 'names' | 'attributed'
+export type IntegrityKind =
+  | 'stints'
+  | 'voices'
+  | 'alias'
+  | 'link'
+  | 'merge'
+  | 'names'
+  | 'attributed'
 
 export interface IntegrityItem {
   id: string
@@ -43,6 +52,7 @@ export interface IntegrityReport {
 export async function auditIntegrity(context: ServiceContext): Promise<IntegrityReport> {
   const items = [
     ...(await collapsedStints(context)).map((group) => group.item),
+    ...(await foldedVoices(context)),
     ...(await suspectAliases(context)),
     ...(await ungroundedLinks(context)),
     ...(await historicMerges(context)),
@@ -51,6 +61,7 @@ export async function auditIntegrity(context: ServiceContext): Promise<Integrity
   ]
   const counts: Record<IntegrityKind, number> = {
     stints: 0,
+    voices: 0,
     alias: 0,
     link: 0,
     merge: 0,
@@ -616,6 +627,60 @@ async function possibleDuplicates(context: ServiceContext): Promise<IntegrityIte
 }
 
 /** Accepted claims someone other than the owner made, which the default view no longer shows. */
+async function foldedVoices(context: ServiceContext): Promise<IntegrityItem[]> {
+  const rows = await sql<{
+    assertion_id: string
+    relation: string | null
+    retracted: string | null
+    kept: string | null
+    excerpt: string | null
+  }>`
+    WITH folded AS (
+      SELECT ci.object_id AS assertion_id, (ci.payload->>'revision')::int AS revision,
+             substring(ci.payload->>'reason' from 'Duplicate of relation ([0-9a-f-]{36})')::uuid
+               AS survivor_id
+        FROM change_items ci
+       WHERE ci.kind = 'retract' AND ci.payload->>'reason' LIKE 'Duplicate of relation %'
+    )
+    SELECT f.assertion_id, label.label AS relation,
+           COALESCE(gone_by.label, 'You') AS retracted, COALESCE(kept_by.label, 'You') AS kept,
+           ev.excerpt
+      FROM folded f
+      JOIN assertions a ON a.id = f.assertion_id
+      JOIN assertion_revisions now ON now.assertion_id = a.id AND now.revision = a.current_revision
+      JOIN assertion_revisions before
+        ON before.assertion_id = a.id AND before.revision = f.revision - 1
+      JOIN relations sr ON sr.id = f.survivor_id
+      JOIN relation_revisions srr ON srr.relation_id = sr.id AND srr.revision = sr.current_revision
+      JOIN propositions sp ON sp.relation_revision_id = srr.id AND sp.kind = 'relation'
+      JOIN assertions sa ON sa.current_proposition_id = sp.id
+      JOIN assertion_revisions sar ON sar.assertion_id = sa.id AND sar.revision = sa.current_revision
+      LEFT JOIN v_object_label label ON label.id = sr.id
+      LEFT JOIN v_object_label gone_by
+        ON gone_by.id = before.asserted_by_id AND before.asserted_by_id <> ${context.ownerEntityId}
+      LEFT JOIN v_object_label kept_by
+        ON kept_by.id = sar.asserted_by_id AND sar.asserted_by_id <> ${context.ownerEntityId}
+      LEFT JOIN LATERAL (
+        SELECT e.excerpt FROM evidence e
+         WHERE e.assertion_revision_id = before.id
+         ORDER BY e.created_at LIMIT 1
+      ) ev ON true
+     WHERE now.status = 'retracted'
+       AND COALESCE(before.asserted_by_id, ${context.ownerEntityId})
+           <> COALESCE(sar.asserted_by_id, ${context.ownerEntityId})
+     ORDER BY a.created_at
+  `.execute(context.db)
+  return rows.rows.map((row) => ({
+    id: `voices:${row.assertion_id}`,
+    kind: 'voices' as const,
+    repairable: false,
+    summary: `${row.retracted}'s word on ${row.relation ?? 'a connection'} was folded into ${row.kept}'s: ${
+      row.excerpt ? `“${row.excerpt.slice(0, 160)}”` : 'no quote'
+    }`,
+    details: { assertionId: row.assertion_id },
+  }))
+}
+
 async function attributedClaims(context: ServiceContext): Promise<IntegrityItem[]> {
   const rows = await sql<{
     assertion_id: string

@@ -322,6 +322,57 @@ describe('integrity audit and repair', () => {
     expect(attributed[0]?.repairable).toBe(false)
   })
 
+  it("lists one person's claim a cleanup folded into someone else's", async () => {
+    const teller = await entity('Ines Garro', 'core.person')
+    const member = await entity('Paul Venn', 'core.person')
+    const club = await entity('Rowing club Hollandia', 'core.organization')
+    const roles = { member: { entityId: member }, organization: { entityId: club } }
+    for (const assertedById of [null, teller]) {
+      await runCommands(world.context, {
+        idempotencyKey: `integrity-voices-${crypto.randomUUID()}`,
+        commands: [
+          {
+            kind: 'recordRelation',
+            typeKey: 'core.membership',
+            roles,
+            basis: assertedById ? 'reported' : 'stated',
+            status: assertedById ? 'unverified' : 'accepted',
+            ...(assertedById ? { assertedById } : {}),
+          },
+        ],
+      })
+    }
+    const kept = await sql<{ relation_id: string }>`
+      SELECT rr.relation_id FROM relation_revisions rr
+        JOIN propositions p ON p.relation_revision_id = rr.id
+        JOIN assertions a ON a.current_proposition_id = p.id
+        JOIN assertion_revisions ar ON ar.assertion_id = a.id
+       WHERE ar.asserted_by_id IS DISTINCT FROM ${teller}
+    `.execute(handle.db)
+    const theirs = await handle.db
+      .selectFrom('assertion_revisions')
+      .select('assertion_id')
+      .where('asserted_by_id', '=', teller)
+      .executeTakeFirstOrThrow()
+    // What a cleanup before 1.4 did: it retracted her claim as a duplicate of the owner's.
+    await runCommands(world.context, {
+      idempotencyKey: `integrity-voices-${crypto.randomUUID()}`,
+      commands: [
+        {
+          kind: 'retractAssertion',
+          assertionId: theirs.assertion_id,
+          expectedRevision: 1,
+          reason: `Duplicate of relation ${kept.rows[0]?.relation_id}`,
+        },
+      ],
+    })
+    const voices = (await auditIntegrity(world.context)).items.filter(
+      (item) => item.kind === 'voices',
+    )
+    expect(voices.map((item) => item.details)).toEqual([{ assertionId: theirs.assertion_id }])
+    expect(voices[0]?.summary).toMatch(/^Ines Garro's word on .* was folded into You's/)
+  })
+
   it("marks someone else's claim that absorbed the owner's own later statement", async () => {
     const teller = await entity('Ines Garro', 'core.person')
     const member = await entity('Paul Venn', 'core.person')

@@ -16,6 +16,7 @@ import { ownerContext } from '../service-jobs'
 
 const HEADINGS: Record<IntegrityKind, string> = {
   stints: 'Separate periods merged into one connection (repairable)',
+  voices: "One person's claim folded into someone else's same connection (information)",
   alias: 'Names attached by an unconfirmed identity link (repairable)',
   link: 'Identities linked from notes that never name them (check by hand)',
   merge: 'Merges whose earlier history now reads as the survivor (information)',
