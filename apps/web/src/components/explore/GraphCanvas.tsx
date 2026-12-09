@@ -31,11 +31,6 @@ import {
 export type Memory = Map<string, { x: number; y: number }>
 
 /**
- * What the first view frames. On a phone the whole picture is too small to read, so it opens on
- * the people in the piece where most of them are tied together, and you; the rest is a pan or
- * "fit" away.
- */
-/**
  * What a phone opens on: a dozen people around the one written about most, in the piece that
  * holds the most people, so names are readable at once. The rest is a pinch away.
  */
@@ -416,8 +411,11 @@ export function Canvas({
     const node =
       model.byId.get(selectedId) ?? (line ? { y: (line.source.y + line.target.y) / 2 } : null)
     if (!node || !Number.isFinite(node.y)) return
+    const card = sheet.current.getBoundingClientRect()
+    // The card is only laid out below the large breakpoint; elsewhere it has no size.
+    if (!card.height) return
     const box = frame.current.getBoundingClientRect()
-    const cover = sheet.current.getBoundingClientRect().top
+    const cover = card.top
     const { x, y, k } = viewRef.current
     const top = Math.max(box.top, 0)
     const screenY = box.top + y + node.y * k
