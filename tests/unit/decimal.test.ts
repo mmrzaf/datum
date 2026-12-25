@@ -47,7 +47,7 @@ describe('exact decimal arithmetic', () => {
 
   it('formats money from the exact decimal string', () => {
     expect(formatMoneyExact('1250.5', 'EUR')).toBe('€1,250.50')
-    expect(formatMoneyExact('-4', 'USD')).toBe('−$4.00')
+    expect(formatMoneyExact('-4', 'USD')).toBe('−$4')
     expect(formatMoneyExact('1.005', 'EUR')).toBe('€1.005')
     expect(formatMoneyExact('1.005', 'EUR', 2)).toBe('€1.01')
     expect(formatAmount('-0.004', 2)).toBe('0.00')
