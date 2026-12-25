@@ -1,6 +1,7 @@
 import { captureSource, runCommands, runSavedView, runSemanticQuery } from '@datum/application'
 import { type SavedQueryView, semanticQuerySchema } from '@datum/contracts'
 import type { DatabaseHandle } from '@datum/database'
+import { QUERY_TOOL_SCHEMA } from '@datum/intelligence'
 import {
   encodeCursor,
   executeQuery,
@@ -984,5 +985,94 @@ describe('unified query service', () => {
     expect(result.data.every((row) => row.name === 'Wanted person')).toBe(true)
     expect(result.metadata.completeness).toBe('partial')
     expect(result.warnings.some((warning) => warning.code === 'SEARCH_SCOPED')).toBe(true)
+  })
+
+  it('binds whoever takes part, and tells when each connection held', async () => {
+    const ids = await createEntities([
+      { label: 'Quill Press', typeKeys: ['core.organization'] },
+      { label: 'Harrow Mill', typeKeys: ['core.organization'] },
+    ])
+    const job = (employer: string, from: string, to?: string) => ({
+      kind: 'recordRelation' as const,
+      typeKey: 'core.employment',
+      roles: { employee: { entityId: world.ownerId }, employer: { entityId: ids[employer]! } },
+      basis: 'stated' as const,
+      status: 'accepted' as const,
+      modality: 'actual' as const,
+      validity: {
+        kind: 'interval' as const,
+        from: { kind: 'date' as const, value: from, precision: 'year' as const },
+        ...(to ? { to: { kind: 'date' as const, value: to, precision: 'month' as const } } : {}),
+      },
+    })
+    await runCommands(world.context, {
+      idempotencyKey: 'period-jobs',
+      commands: [job('Quill Press', '2014', '2017-11'), job('Harrow Mill', '2018')],
+    })
+    const jobs = async (scope: Record<string, string>) =>
+      (
+        await runSemanticQuery({
+          context: world.context,
+          query: query({
+            patterns: [
+              {
+                kind: 'relation',
+                bind: 'job',
+                type: 'core.employment',
+                roles: { employee: { kind: 'me' }, employer: { kind: 'var', name: 'employer' } },
+              },
+            ],
+            select: [
+              { kind: 'label', term: { kind: 'var', name: 'employer' }, as: 'employer' },
+              { kind: 'period', relation: { kind: 'var', name: 'job' }, as: 'period' },
+            ],
+            scope,
+          }),
+        })
+      ).data
+    expect(await jobs({})).toEqual([{ employer: 'Harrow Mill', period: { from: '2018' } }])
+    expect(await jobs({ validTo: '2016-01-01' })).toEqual([
+      { employer: 'Quill Press', period: { from: '2014', to: '2017-11' } },
+    ])
+    expect(await jobs({ validFrom: '1900-01-01' })).toHaveLength(2)
+  })
+
+  it('runs every example the lookup tool shows the model', async () => {
+    for (const example of QUERY_TOOL_SCHEMA.examples as unknown[]) {
+      const result = await runSemanticQuery({ context: world.context, query: query(example) })
+      expect(result.data).toEqual([])
+    }
+  })
+
+  it('refuses a query whose patterns are not linked instead of pairing everything', async () => {
+    const run = (value: unknown) =>
+      runSemanticQuery({ context: world.context, query: query(value) })
+    const employment = (employee: object) => ({
+      kind: 'relation',
+      bind: 'job',
+      type: 'core.employment',
+      roles: { employee },
+    })
+    await expect(
+      run({
+        patterns: [
+          employment({ kind: 'var', name: 'person' }),
+          { kind: 'entity', bind: 'employer' },
+        ],
+        select: [{ kind: 'label', term: { kind: 'var', name: 'employer' }, as: 'employer' }],
+      }),
+    ).rejects.toThrow('“employer” is not linked')
+    await expect(
+      run({
+        patterns: [employment({ kind: 'var', name: 'me' })],
+        select: [{ kind: 'object', term: { kind: 'var', name: 'job' }, as: 'job' }],
+      }),
+    ).rejects.toThrow('{"kind":"me"}')
+    await expect(
+      run({
+        patterns: [{ kind: 'entity', bind: 'debt', types: ['core.obligation'] }],
+        select: [{ kind: 'object', term: { kind: 'var', name: 'debt' }, as: 'debt' }],
+      }),
+    ).rejects.toThrow('a type of connection (a relation pattern)')
   })
 })
