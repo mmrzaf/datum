@@ -211,7 +211,8 @@ physical backup.
   could have written wrongly: separate stints merged by a duplicate cleanup, one person's claim a
   cleanup folded into someone else's same connection, names attached by an unconfirmed identity
   link, links to identities a note never names, merges whose history was rewritten, possible
-  duplicate people, and claims someone else made, which the default view now shows as theirs (marked
+  duplicate people, promises, debts and payments that differ in what was promised or how much but were
+  stored as one, and claims someone else made, which the default view now shows as theirs (marked
   when a later note of yours said the same and was folded into theirs, so agreeing with it keeps it
   in your view). It changes nothing, and it reads the current schema, so it asks for the upgrade
   first when migrations are pending. `--repair <id>,<id>` applies only the named repairable items,
@@ -221,10 +222,15 @@ physical backup.
 
 - Database unavailable: startup fails; a running process returns typed errors and keeps serving the
   static shell, but no data operation succeeds.
-- Model unavailable: capture and all deterministic features remain available. Interpretation is
-  retried a bounded number of times, then the attempt becomes failed with a visible retry action; the
-  source is never lost. Ask reports the model as unavailable. A Foundation run pauses as
-  `waiting_model` and resumes automatically when a retry is requested with a model configured.
+- Model out (it cannot be reached, or answers 429 or 402 because its allowance is used up): capture
+  and all deterministic features remain available, and the source is never lost. What needs the model
+  waits without using up its attempts. It looks again after the time the endpoint gives in
+  `Retry-After`, or ever more rarely, at most every half hour, and one job looks for all of its
+  kind. As soon as anything gets an answer, everything goes on in the order it came. In the
+  conversation the reply says so, and everything said becomes a note at once; the note says it will be read later; a Foundation run shows
+  `waiting_model` and continues where it was.
+- Model answers wrongly, refuses a request, or turns down its key, address or name: interpretation is retried a bounded number of times,
+  then the attempt becomes failed with a visible retry action.
 - Embedding failure: lexical search and exact queries continue. Semantic search reports that the
   index is unavailable.
 - Artifact file missing: metadata remains; download returns a typed not-found error. Backups include

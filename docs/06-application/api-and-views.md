@@ -77,6 +77,26 @@ A normal `POST /api/captures` with roughly 30,000 characters or more returns `in
 "foundation"` and a `foundationRunId`; the source is already stored and the run is queued. This is the
 same lifecycle, job queue and contracts as an explicit Foundation start, not a second ingestion path.
 
+### Conversation endpoints
+
+| Method and path                             | Purpose                                                           |
+| ------------------------------------------- | ----------------------------------------------------------------- |
+| `GET /api/conversation?before=&limit=`      | Messages, newest page first, each with the note it became         |
+| `POST /api/conversation/messages`           | Say something; the reply streams as server-sent events            |
+| `POST /api/conversation/messages/:id/again` | Answer the last message again                                     |
+| `POST /api/conversation/stop`               | Stop the reply being written, keeping its words                   |
+| `POST /api/conversation/open`               | Let Datum speak first after a while away, or return nothing       |
+| `POST /api/conversation/messages/:id/keep`  | Keep a message as a note, or let its note go                      |
+| `DELETE /api/conversation/messages/:id`     | Remove a message, its reply, its note and everything read from it |
+| `GET /api/portrait`                         | The lines about the owner with the words they rest on             |
+| `POST /api/portrait/refresh`                | Read the new notes now                                            |
+| `POST /api/portrait/lines/:id/reject`       | "Not right": remove a line for good                               |
+
+The stream carries `said` (the stored message), `looking`, `text`, `change` and at the end `reply` (the
+stored reply). Leaving the page does not stop the reply. Saying something needs the `propose` scope;
+settling findings, speaking first, keeping and removing need `write`. The conversation and the
+portrait are part of the export.
+
 ### Brief, dossier and provenance endpoints
 
 | Method and path                      | Purpose                                                            |
@@ -156,14 +176,13 @@ Saved views have no typed parameters or stored catalog binding in this release. 
 
 ## UI integration
 
-The brief endpoint feeds Home's coming-up list. The summary tab and provenance dialog live inside the object
+The brief endpoint feeds the coming-up list beside the conversation. The summary tab and provenance dialog live inside the object
 sheet and page; the calendar link lives in Settings. None of these projections introduce a second source of
 truth: they read canonical summaries and evidence.
 
-The surfaces are `/` (Home), `/explore`, `/objects/:id`, `/inbox`, `/imports/:id`, `/views`,
-`/ontology` and `/settings`. Any page accepts `?o=<id>` to open the object sheet and `?ask=` to run
-an inline question on Home. The object sheet and the object page use the same object-detail
-contract. A capture can carry `threadId` and `contextObjectIds`; Home shows the
+The surfaces are `/` (Talk), `/notes`, `/you`, `/explore`, `/objects/:id`, `/inbox`, `/imports/:id`,
+`/views`, `/ontology` and `/settings`. Any page accepts `?o=<id>` to open the object sheet. The object sheet and the object page use the same object-detail
+contract. A capture can carry `threadId` and `contextObjectIds`; Notes shows the
 resulting state without requiring a separate review workflow. A foundation run is a different,
 explicitly requested workflow: one source, many bounded section checkpoints and one consolidated
 review. Its proposals carry `ingestionRunId` so the Inbox can link back to the narrative rather than

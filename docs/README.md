@@ -17,7 +17,9 @@ The repository contains a tested implementation of the baseline below:
   ontology; runtime definitions with immutable revisions.
 - Durable and threaded capture with attachments and object context, portable clarifications,
   deterministic evidence validation, safe-subset model integration, decisions, and
-  a non-autonomous Ask conversation that reads with bounded tools and, for the owner only, saves notes and settles pending findings. Explicit background work runs on a leased PostgreSQL job
+  one lasting, non-autonomous conversation that remembers what the owner tells it, reads with
+  bounded tools and, for the owner only, settles pending findings; a portrait of the owner in their
+  own words. Explicit background work runs on a leased PostgreSQL job
   queue with bounded retries and restart recovery.
 - Foundation personal bootstrap: one preserved long narrative, document brief, whole-document map
   and summaries in every section, bounded resumable section reading, contextual identity reuse

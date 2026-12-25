@@ -1,7 +1,8 @@
 # Datum
 
-Datum is a private, self-hosted personal information system. It saves what you capture first, then
-lets you give it precise meaning: typed objects, role-based relations, attributed claims, valid time,
+Datum is someone to talk to who remembers. Tell it about your day, think out loud, ask what you said
+last spring. It answers from what you told it before, and it is private and self-hosted. Underneath is
+a precise personal record: typed objects, role-based relations, attributed claims, valid time,
 sources and evidence. It is deliberately not an autonomous assistant. You approve meaning; exact
 queries and arithmetic never depend on a model.
 
@@ -11,6 +12,11 @@ and a PostgreSQL-backed durable job queue. No cloud service is required.
 
 ## What it does
 
+- **Talk.** One conversation that goes on across days and devices. What tells something is kept as a
+  note in your own words; a question or a "thanks" passes. Say that you sent the checklist, paid the
+  rent or that a date moved, and it is so. Datum may bring something up when you come back.
+- **Be known, on your terms.** A short portrait of what is going on, what is on your mind and what
+  matters to you. Every line shows the words it rests on, and one that is not right never returns.
 - **Capture without ceremony.** Write a note, attach files, save. The original source and a content
   hash are durable before any interpretation happens. A capture can continue a thread or be linked
   to the object you were reading, without choosing a mode or filling a form.
@@ -18,7 +24,7 @@ and a PostgreSQL-backed durable job queue. No cloud service is required.
   evidence quotes. Deterministic validation checks every quote against the source. Safe, owner-stated
   material is recorded automatically; the rest stays visible as a concise decision. The request is a
   leased PostgreSQL job, so closing the browser or restarting Datum does not abandon it.
-- **Ask only when it matters.** Interpretation may leave one short, contextual question. The answer
+- **One question, only when it matters.** Interpretation may leave one short, contextual question. The answer
   is stored as a later observation in the same thread, and an unanswered question never blocks
   capture, navigation or later information.
 - **Bring a life's context in.** Foundation accepts one long, unstructured narrative — a biography,
@@ -72,9 +78,10 @@ and a PostgreSQL-backed durable job queue. No cloud service is required.
 
 One application with no sidebar:
 
-- **Home** (`/`) is a writing box. Save a note or ask a question with the same text; matching things
-  appear as you type, with recent notes, open questions and what is coming up below.
-- **Search** (⌘K or `/`) finds anything, asks a question, saves a note or jumps to a place.
+- **Talk** (`/`) is the conversation, with what is coming up beside it.
+- **Notes** (`/notes`) is everything kept, by day, in your own words; a note can also be written here.
+- **You** (`/you`) is what Datum understands about you, with the words each line rests on.
+- **Search** (⌘K or `/`) finds anything, says a sentence to Datum, saves a note or jumps to a place.
 - **Explore** (`/explore`) browses by type and search, and switches the same results between list,
   graph and timeline.
 - **Any item** opens in a side sheet (`?o=<id>`) over the current page, with its facts, connections,
@@ -170,7 +177,7 @@ any that are pending and seeds the core ontology. Existing installations upgrade
 
 ### Model endpoint
 
-Datum works fully without AI. To enable interpretation and Ask, point it at an OpenAI-compatible
+Datum works fully without AI. To talk with it and have notes read, point it at an OpenAI-compatible
 endpoint (Ollama, llama.cpp server, LM Studio, vLLM, or another compatible service):
 
 ```dotenv
@@ -185,9 +192,9 @@ When Datum runs in Docker and the model runs on the host, use
 `host.docker.internal` to the host gateway on Linux.
 
 Interpretation runs in the background after a successful capture when a model is configured; it never
-blocks the save. Ask is a bounded tool loop. With a read-only token the model can search and query canonical
-records. With write scope it can also save notes and resolve pending findings through the same
-services as the Inbox, and it never executes arbitrary SQL/HTTP. `DATUM_AI_BASE_URL`
+blocks the save. A reply in the conversation is a bounded tool loop that searches and queries canonical
+records. For the owner it can also settle a finding it has just shown, through the same services as
+the Inbox, and it never executes arbitrary SQL/HTTP. `DATUM_AI_BASE_URL`
 is explicit: a non-loopback URL means captured text is sent to that address. The status surface reports
 the endpoint as loopback, network or unverified; it never assumes a remote endpoint is private.
 There is no automatic cloud fallback. Keep `.env` private; it is ignored by Git and Docker builds.
@@ -213,7 +220,7 @@ node apps/cli/dist/main.js foundation ./datum-foundation.md --roster ./datum-fou
 node apps/cli/dist/main.js search "embedded systems"
 node apps/cli/dist/main.js inspect <object-id>
 node apps/cli/dist/main.js query '{"version":1,"patterns":[...],"select":[...]}'
-node apps/cli/dist/main.js ask "Who do I know who works on embedded systems?"
+node apps/cli/dist/main.js say "Who do I know who works on embedded systems?"
 node apps/cli/dist/main.js export ./datum-export.zip
 node apps/cli/dist/main.js mcp        # read-only MCP server on stdio
 ```
@@ -319,7 +326,7 @@ packages/
   database/      Kysely schema types, migrations, catalog loading, settings
   query/         semantic query compiler, search, graph, timelines, projections
   application/   capture, commands, identity, deletion, finance, commitments, detail views
-  intelligence/  provider adapter, extraction/review/integration, embeddings, Ask loop
+  intelligence/  provider adapter, extraction/review/integration, embeddings, conversation, portrait
   sdk/           typed HTTP client used by the CLI and browser
 tests/
   unit/          pure invariants and property-based tests

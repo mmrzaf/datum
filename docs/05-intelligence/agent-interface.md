@@ -1,7 +1,6 @@
 # LLM access, tools and external clients
 
-Datum is agent-accessible without being an autonomous agent. The owner initiates a question or
-capture; a bounded reasoning session can discover definitions, retrieve data, execute semantic
+Datum is agent-accessible without being an autonomous agent. The owner says something; a bounded reasoning session can discover definitions, retrieve data, execute semantic
 queries and explain results. It stops when the request is answered. No independent plans, external
 actions, automatic emails or payments.
 
@@ -18,6 +17,7 @@ All tools call the same authorized application services used by HTTP and the SDK
 | `knowledge_query`    | Exact versioned semantic query via the unified query service    | Read   |
 | `knowledge_inspect`  | One object, claims, relations, evidence and history summary     | Read   |
 | `knowledge_traverse` | Graph traversal: what holds today, or with `past` also the past | Read   |
+| `agenda`             | Tasks, promises and money due in a period, who pays whom        | Read   |
 
 There is no `knowledge_explain`. The model explains using the object IDs and evidence returned by
 these tools. It has no deletion, shell, raw SQL, filesystem, arbitrary HTTP or payment tool.
@@ -28,15 +28,19 @@ the safe-subset rules are unchanged:
 
 | Tool              | Purpose                                                          | Access |
 | ----------------- | ---------------------------------------------------------------- | ------ |
-| `remember`        | Save what the owner just said as a note and read it              | Write  |
-| `open_items`      | List pending findings and open questions                         | Read   |
+| `waiting`         | Put pending findings in front of the owner                       | Write  |
 | `fix`             | Correct a pending finding from the owner's instruction           | Write  |
 | `add_type`        | Create a type a pending finding suggested                        | Write  |
 | `accept`          | Add a pending finding when the owner said to or clearly meant it | Write  |
 | `discard`         | Throw a pending finding away; the original note is kept          | Write  |
 | `answer_question` | Answer an open question, which corrects the finding it came from | Write  |
 
-A read-only session is offered none of the write tools. `accept`, `discard` and `add_type` are refused in a turn that has already read notes with a `knowledge_*` tool. See ADR-047 for the decision and its limits.
+Any other session is offered none of them. `accept`, `discard`, `fix` and `add_type` are offered only
+when the reply just before showed the owner that finding, or the owner opened the conversation from
+it. In such a turn the briefing holds no note text, and the tools are refused once a note has been
+read, so nothing written in a note can decide anything (ADR-047, ADR-057). There is no tool for
+saving: keeping what the owner said is decided apart from the reply, and what a note says was done,
+paid or moved is applied by the note's own reading (ADR-059).
 
 Background extraction is a separate application path, not a
 conversational tool; it may persist at most three contextual questions, but it cannot act on their
@@ -57,13 +61,28 @@ and relevant custom definitions and can search/describe more. Unknown keys produ
 or candidates, not guessed mappings. Exact totals and dates come from the query engine, not model
 arithmetic.
 
-## Reasoning loop
+## A turn of conversation
 
-`runAsk` sends the question and a bounded conversation, then allows at most eight tool rounds by
-default (`DATUM_ASK_MAX_STEPS`). Each round executes at most eight tool calls. Cancellation aborts the
-provider request and the loop. The final answer must cite retrieved object IDs as `[[uuid]]`; the UI
-links them. The prompt tells the model to distinguish accepted, unverified, disputed, possible,
-intended and hypothetical claims and to state completeness limits.
+`converse` answers one message. `buildBriefing` first gathers, by code, what Datum has in mind: the
+date, the portrait, the owner's work, study, homes and family past and present, what is due with who
+pays whom spelled out, notes of the last weeks, profiles of the people and things the message
+touches, passages of older notes near it, and one question still open. Whatever a small model would
+have to work out is said outright: each debt is one line with who came to owe whom and what is left,
+stints at the same place are told together, and someone without a name is listed with who else
+belongs to the same places. The model sees that, the last messages word for word and the tools, so most replies need one
+request. Lookups are for what the briefing lacks: at most eight rounds by default
+(`DATUM_CONVERSATION_MAX_STEPS`) with at most eight calls each. Cancellation aborts the request and
+keeps the words that arrived. Markers `[[uuid]]` in the reply become sources only when that id was in
+the briefing or a result.
+
+One turn runs at a time. The owner's message is stored before the model is asked, and a reply cut off
+by a restart is closed as stopped. An open question is asked once: the next message may answer it,
+and later turns do not bring it up again.
+
+Three small requests stand apart from the reply. `worthKeeping` decides whether a message tells
+something; only a clear no lets it pass. `composeOpening` writes what Datum says first after a while
+away, or nothing. `refreshPortrait` keeps the portrait (ADR-058). Keeping and the portrait run as jobs
+on the durable queue; a message whose decision keeps failing is kept as a note.
 
 ## Provider boundary
 

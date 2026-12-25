@@ -1,9 +1,78 @@
 # Release report
 
-**Current release:** Datum 1.4.0. The sections below the 1.4.0 summary describe 1.3.6, 1.3.5,
-1.3.4, 1.3.3, 1.3.2, 1.3.1, 1.3.0, 1.2.5, 1.2.4, 1.2.3, 1.2.2, 1.2.1, 1.2.0, 1.1.1, 1.1.0 and 1.0.0
+**Current release:** Datum 1.4.0. 1.5.0 is in progress. The sections below the 1.4.0 summary describe
+1.3.6, 1.3.5, 1.3.4, 1.3.3, 1.3.2, 1.3.1, 1.3.0, 1.2.5, 1.2.4, 1.2.3, 1.2.2, 1.2.1, 1.2.0, 1.1.1, 1.1.0 and 1.0.0
 and are kept as the record of those releases; surface names in the 1.0.0 record (Desk,
 Perspectives, Decisions) are the 1.0.0 names.
+
+## 1.5.0 (in progress, not released)
+
+Datum was built to be talked to and had become a place to file notes and look at a graph. In 1.5.0
+the first page is a conversation that goes on, with someone who remembers. Notes, connections and
+the graph are what comes out of it.
+
+**One lasting conversation (ADR-057).** There is no choice between saving and asking any more: you
+say something and Datum answers. The conversation is stored, continues on every device and is part
+of the export. Before each reply, code gathers what bears on it (the date, what Datum understands
+about you, what is due and who pays whom, recent and related notes, the people you mention), so most
+replies need no lookup. What tells something becomes a note word for word; questions and thanks
+pass. Under your words a quiet line says what became of them. When you come back after a while,
+Datum may bring up one thing whose moment has come. Nothing runs on a timer.
+
+**Your word on your own record (ADR-059).** "Sent Ana the plans", "paid the rent", "the dentist is
+on Thursday now" tick off, settle or move the item itself; before, a note could only end a
+connection. Your own corrections apply at once, with the earlier version in the history. Someone
+else's word settles nothing. Talking never creates paperwork: what is plain is recorded, a real doubt
+becomes one question, and the rest stays in your words.
+
+**You (ADR-058).** A page with what Datum understands about you, at most sixteen lines, each with
+your words it rests on. "Not right" removes a line for good. It is never a fact and never part of the
+graph.
+
+**Cleaner knowledge (ADR-060).** Datum used to write down too much and too vaguely. What you say
+plainly is recorded as your word, passing phrases no longer become entries, "knows" is recorded only
+when you say so, events carry their day, and a team or company first mentioned as an idea becomes one
+once it exists. A shared first name is no longer enough: when you write of "my neighbour Ada" and the
+Ada Datum knows is nothing to you, it asks. And a plan can come true: "first week at the new job"
+turns what was only intended into a fact. Correcting a date or another fact replaces it, with the
+earlier one in the history, where it used to leave a conflict in the Inbox.
+
+**A fix for something 1.4.0 got wrong.** Two different promises, debts or payments between the same
+people could be stored as one, so one of them disappeared from what is due. New notes are kept apart
+now. For older ones, the integrity audit lists where this may have happened; it changes nothing.
+
+**Around it.**
+
+- Notes has its own page, by day, with what became of each note. Home, its writing box and the
+  separate Ask conversation are gone.
+- Search opens the best match on Enter and puts names that begin with what you typed first; a
+  sentence is said to Datum instead.
+- Opening an item in the side sheet no longer scrolls the page beneath it.
+- When the model is out or its allowance is used up, nothing is lost and nothing needs a click:
+  Datum says so, and reads what you told it, in order, once the model is back. Before, such notes
+  gave up after a few tries and stayed unread.
+- The timeline shows your whole past. It used to look at this year and the next only, and said that
+  nothing had a date. "Saved" lists things and notes, not the parts they are made of.
+- Something due "in March" is late when March is over, not on its first day.
+- Looking for a name shows who goes by it, no longer everyone vaguely similar. A promise or a job on
+  someone's page says what was promised or which job.
+- A person's page puts talking first and speaks like people do: "You promised", "Owes you", "since
+  2009", instead of who fills which role.
+- The graph fits the screen on a phone and a desktop, opens in place, and no longer writes "Knows"
+  under everyone. The Inbox shows only the tabs that hold something.
+- A description that puts your note in other words no longer waits for review; a name or number that
+  is not in the note still does.
+
+**Upgrading.** 1.5.0 adds one migration, `003_conversation`, which only creates tables. Existing rows
+are not touched and the conversation starts empty. The first refresh of the portrait reads recent
+notes with the configured model.
+
+1. Back up the database and artifacts.
+2. Rename `DATUM_ASK_MAX_STEPS` to `DATUM_CONVERSATION_MAX_STEPS` if it is set.
+3. Set `DATUM_VERSION=1.5.0`, `docker compose pull`, `docker compose up -d`.
+
+For scripts: `datum ask` is now `datum say`, `POST /api/ask` is `POST /api/conversation/messages`, and
+links with `?ask=` no longer do anything.
 
 ## 1.4.0
 

@@ -285,24 +285,57 @@ modifications. Implemented integration policy:
   compatible type fits the same words (two people called Daniel, and the note says only "Daniel"),
   the link is held as `IDENTITY_LINK_AMBIGUOUS` and the reader is asked to leave it unresolved
   with both candidates. Anything else is the model's guess and is held as
-  `IDENTITY_LINK_UNCONFIRMED`; approving the finding confirms it (ADR-049).
+  `IDENTITY_LINK_UNCONFIRMED`; approving the finding confirms it (ADR-049). So is a first name the
+  note introduces ("my neighbour Ada") when the Ada who is known has no connection to the owner and
+  nothing known about her matches the introduction (ADR-060).
+- Before review, code puts the reading in order (`tidyExtraction`, `apartFromPastEvents`,
+  `typedByUse`; ADR-060): whose word an item is, connections that say no more than that two things
+  were mentioned together, phrases not worth an entry, a later event that is not the earlier one,
+  and an idea that has become an organization. Kinship with a known person the note does not name
+  ("his sister runs the bakery") becomes `inferred` (`kinWithoutName`). What is left out stays in
+  the note. A connection of a kind the catalog lacks is kept as `core.related_to` with the words for
+  it (`inKnownWords`), and something without a name of which only a maybe was said is left out.
+- The next message in a conversation may answer a question the one before left open (`answers`). The
+  question is then closed, and the earlier note is corrected or read once more with the answer.
+- A reader sees at most eight connections of each identity. What holds between them and others
+  (work, homes, family) comes before occasions such as a dinner or a payment.
 - A linked identity learns a name only when the note grounds it: a real name for an identity known
   by a description ("my neighbour", now "Weber"), or a fuller form of its name. Either becomes the
   preferred label. A new identity's label loses a parenthetical qualifier, which is kept as a
   description alias.
 - `updates` change existing connections the profiles showed. An owner-stated `ended` update with
   evidence is applied automatically: the end is the date the note gives, or the month the note was
-  written, marked approximate, and an end already recorded is never moved. A `corrected` update
-  (a recorded date was wrong) always waits for review, as does any reported end. Only dates
+  written, marked approximate, and an end already recorded is never moved. An owner-stated
+  `corrected` update (a recorded date was wrong) is applied too; a reported one waits. Only dates
   change, as a new revision with the note added as evidence (ADR-050). An update only revises a
   connection held by the same person: when someone else gives its dates (Sam reported it, the
   person herself says otherwise), their word becomes a connection of its own beside the first,
   attributed to them. A repeated connection likewise merges only with one the same person holds.
+- `started` says that a connection held as intended, desired or possible has come true: it becomes
+  `actual`, from the date the note gives, or the planned day if that has been, or else about the
+  month of the note. A start still to come is refused.
+- `updates` also say what became of an open task, promise or debt: `done`, `paid`, `dropped` or
+  `moved` (ADR-059). They run the same functions as the buttons. `paid` without an amount records the
+  debt as settled and makes no amount up. More than what is owed (`UNUSUAL_AMOUNT`), a day still to
+  come or someone else's word waits for review, and that word never settles the item.
+- A note said in conversation is cut to what it states plainly before it becomes a finding
+  (`plainlySaid`). What waits only for the answer to a question it raised stays pending with that
+  question; everything else is left in the note's words.
 - When a capture mixes safe and reviewable material, the safe subset is committed and only the
   remainder stays pending. The proposal records the auto-applied counts and contains only what is
   left to decide.
 - Reported, inferred, assumed, possible, desired, hypothetical, normative, counterfactual or
   negative claims stay for review and integrate as unverified if accepted.
+- A description may put the note in other words, but a name or a number in it that is in neither the
+  note nor what it links to is held as `EVIDENCE_WEAK`. The same holds for the label of something
+  the note describes without naming. Such a word in the description of a connection only costs that
+  description; the connection stays (`withoutLooseGlosses`).
+- A claim with `corrects` replaces the one value the same person holds of that property, as a new
+  revision. When there are several, or it is someone else's, the new value stands beside them.
+- In conversation, a doubt about who is meant becomes one question when the reader asked none. A
+  fuller name given at the start of an answer to a question about that person is learned at once.
+- The reader also sees the latest events the people in a note took part in, for a correction such as
+  "it was Monday that she fell" names no word the event is known by.
 - Missing evidence, invalid role/value kinds, unknown definitions/references, unknown roles and
   entity labels absent from the source are excluded from automatic integration or require review.
 - Suggested definitions are never applied silently.
