@@ -1,4 +1,4 @@
-import { type AskEvent, DatumError } from '@datum/contracts'
+import { type ConversationEvent, DatumError } from '@datum/contracts'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { ZodError, type z } from 'zod'
 import type { AuthInfo } from './auth'
@@ -135,6 +135,10 @@ const KNOWN_CODES: Record<string, number> = {
   QUERY_BUDGET_EXCEEDED: 429,
   STALE_CURSOR: 409,
   AI_UNAVAILABLE: 503,
+  AI_LIMIT: 503,
+  AI_REFUSED: 502,
+  AI_FAILED: 502,
+  AI_SETUP: 502,
   AI_INVALID_OUTPUT: 422,
   AI_INPUT_TOO_LARGE: 422,
   AI_TIMEOUT: 503,
@@ -149,7 +153,7 @@ const KNOWN_CODES: Record<string, number> = {
 }
 
 export interface SseWriter {
-  send: (event: AskEvent) => void
+  send: (event: ConversationEvent) => void
   close: () => void
   closed: () => boolean
 }
@@ -165,7 +169,8 @@ export function openSse(reply: FastifyReply): SseWriter {
   let closed = false
   return {
     send(event) {
-      if (closed) return
+      // The reader may have gone; a reply is finished and stored all the same.
+      if (closed || reply.raw.destroyed) return
       reply.raw.write(`data: ${JSON.stringify(event)}\n\n`)
     },
     close() {

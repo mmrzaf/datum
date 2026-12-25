@@ -1,23 +1,51 @@
-import type { ServiceContext } from '@datum/application'
+import {
+  closeInterruptedReplies,
+  conversationBefore,
+  conversationMessage,
+  replyTo,
+  type ServiceContext,
+  settleKeeping,
+  undecidedMessages,
+} from '@datum/application'
 import { getSetting } from '@datum/database'
 import {
+  approveProposal,
   interpretSource,
+  isClear,
+  isModelOut,
+  portraitProgress,
   reflect,
   refreshEmbeddings,
+  refreshPortrait,
+  reviseProposal,
   runFoundation,
   understandChanges,
   understandingBehind,
+  worthKeeping,
 } from '@datum/intelligence'
 import { sql } from 'kysely'
+import { decideKeeping, keepMessage } from './conversation'
 import { JobCancelledError, JobInterruptedError } from './jobs'
+import { queueInterpretation } from './service'
 import { afterWrite, loadServiceContext, type ServerServices } from './service-context'
 
 /** Passes one understanding run makes before leaving later writes to the next run. */
 const UNDERSTAND_ROUNDS = 5
+/** Notes that make the portrait worth rewriting; fewer wait until a day has gone by. */
+const PORTRAIT_NOTES = 5
+const PORTRAIT_REST_MS = 24 * 60 * 60 * 1000
+const PORTRAIT_ROUNDS = 40
 
 export async function recoverInterruptedWork(services: ServerServices): Promise<void> {
   const db = services.database.db
   await services.jobs.recoverStale()
+
+  await closeInterruptedReplies(db)
+  const undecided = await undecidedMessages(db)
+  if (undecided.length) {
+    const context = await ownerContext(services)
+    for (const message of undecided) await decideKeeping(services, context, message)
+  }
 
   await db
     .updateTable('interpretation_attempts')
@@ -113,6 +141,15 @@ export async function ownerContext(services: ServerServices): Promise<ServiceCon
   return loadServiceContext(services, ownerUserId)
 }
 
+/** Whether enough has been written, or enough time has gone by, to read the new notes. */
+async function portraitDue(context: ServiceContext): Promise<boolean> {
+  const { unread, updatedAt } = await portraitProgress(context.db)
+  return (
+    unread >= PORTRAIT_NOTES ||
+    (unread > 0 && (!updatedAt || Date.now() - updatedAt.getTime() > PORTRAIT_REST_MS))
+  )
+}
+
 export function jobPayload<T>(job: { payload: unknown }): T {
   if (typeof job.payload === 'string') return JSON.parse(job.payload) as T
   return (job.payload ?? {}) as T
@@ -129,14 +166,15 @@ export function isCancelled(signal: AbortSignal): boolean {
 export async function resetAttemptForRetry(
   services: ServerServices,
   attemptId: string,
-  status: 'pending',
+  /** Why it is not read yet, when it waits for the model. */
+  waitingFor: string | null = null,
 ): Promise<void> {
   await services.database.db
     .updateTable('interpretation_attempts')
     .set({
-      status,
+      status: 'pending',
       completed_at: null,
-      error_code: null,
+      error_code: waitingFor,
       error_message: null,
     })
     .where('id', '=', attemptId)
@@ -179,6 +217,46 @@ export async function resetFoundationForRetry(
   })
 }
 
+/**
+ * A note may answer what an earlier one left open. What waited for the answer is then put right
+ * with it, or read once more when nothing could be made of it before.
+ */
+async function goOnWithAnswered(
+  services: ServerServices,
+  context: ServiceContext,
+  sourceRevisionId: string,
+): Promise<void> {
+  const answered = await sql<{
+    id: string
+    question: string
+    answer: string
+    source_revision_id: string
+    proposal_id: string | null
+    proposal_status: string | null
+  }>`
+    SELECT c.id, c.question, c.answer, c.source_revision_id,
+           p.id AS proposal_id, p.status AS proposal_status
+      FROM clarifications c
+      JOIN source_revisions mine ON mine.source_id = c.answer_source_id
+      LEFT JOIN proposals p ON p.id = c.proposal_id
+     WHERE mine.id = ${sourceRevisionId} AND c.status = 'answered'
+  `.execute(context.db)
+  for (const row of answered.rows) {
+    if (row.proposal_status === 'pending' && row.proposal_id) {
+      await services.jobs.enqueue({
+        kind: 'finding.revise',
+        dedupeKey: `revise:${row.proposal_id}`,
+        payload: {
+          proposalId: row.proposal_id,
+          instruction: `Question: ${row.question}\nAnswer: ${row.answer}`,
+        },
+      })
+    } else if (!row.proposal_id) {
+      await queueInterpretation(services, context, row.source_revision_id)
+    }
+  }
+}
+
 export function registerJobHandlers(services: ServerServices): void {
   services.jobs.setFailureHandler(async (job, error, code) => {
     if (job.kind === 'interpret.source') {
@@ -210,6 +288,14 @@ export function registerJobHandlers(services: ServerServices): void {
         .where('id', '=', payload.runId)
         .where('status', 'not in', ['completed', 'cancelled'])
         .execute()
+      return
+    }
+    if (job.kind === 'conversation.keep' || job.kind === 'finding.revise') {
+      // Neither may cost the owner their words: when a model could not use them, they are a note.
+      const context = await ownerContext(services)
+      const { messageId } = jobPayload<{ messageId?: string }>(job)
+      const message = messageId ? await conversationMessage(context, messageId) : null
+      if (message) await keepMessage(services, context, message)
     }
   })
 
@@ -252,7 +338,7 @@ export function registerJobHandlers(services: ServerServices): void {
       signal,
     })
     if (isInterrupted(signal)) {
-      await resetAttemptForRetry(services, payload.attemptId, 'pending')
+      await resetAttemptForRetry(services, payload.attemptId)
       throw new JobInterruptedError()
     }
     if (isCancelled(signal)) {
@@ -267,13 +353,84 @@ export function registerJobHandlers(services: ServerServices): void {
     if (result.status === 'failed') {
       const code = result.error?.code ?? 'AI_INVALID_OUTPUT'
       if (!['AI_INPUT_TOO_LARGE', 'VALIDATION'].includes(code)) {
-        await resetAttemptForRetry(services, payload.attemptId, 'pending')
+        await resetAttemptForRetry(services, payload.attemptId, isModelOut(code) ? code : null)
         const error = new Error(result.error?.message ?? 'Interpretation failed')
-        Object.assign(error, { code })
+        Object.assign(error, { code, retryAt: result.error?.retryAt })
         throw error
       }
     }
+    await goOnWithAnswered(services, context, payload.sourceRevisionId)
+    if (services.provider && (await portraitDue(context))) {
+      await services.jobs.enqueue({ kind: 'portrait', dedupeKey: 'portrait' })
+    }
     return result
+  })
+
+  services.jobs.register('conversation.keep', async ({ job, signal }) => {
+    const context = await ownerContext(services)
+    const message = await conversationMessage(
+      context,
+      jobPayload<{ messageId: string }>(job).messageId,
+    )
+    if (message?.keeping !== 'deciding') return { skipped: message?.keeping ?? 'removed' }
+    const [before, reply] = await Promise.all([
+      conversationBefore(context, { before: message.id, limit: 1 }),
+      replyTo(context, message.id),
+    ])
+    const said = before[0]?.role === 'datum' ? before[0].content : null
+    const keep =
+      !services.provider ||
+      (await worthKeeping(services.provider, {
+        message: message.content,
+        before: said,
+        ...(reply?.details.served ? { served: reply.details.served } : {}),
+        signal,
+      }).catch((error: unknown) => {
+        // With nobody to ask, everything said is kept, and found again, right away.
+        if (isModelOut((error as { code?: string }).code)) return true
+        throw error
+      }))
+    if (isInterrupted(signal)) throw new JobInterruptedError()
+    // The owner may have said what to do with it while the model was asked.
+    const current = await conversationMessage(context, message.id)
+    if (current?.keeping !== 'deciding') return { skipped: current?.keeping ?? 'removed' }
+    if (keep) await keepMessage(services, context, current)
+    else await settleKeeping(context, current.id, null)
+    return { keep }
+  })
+
+  services.jobs.register('finding.revise', async ({ job, signal }) => {
+    const payload = jobPayload<{ proposalId: string; instruction: string }>(job)
+    if (!services.provider) throw new Error('No model is set up')
+    const context = await ownerContext(services)
+    await reviseProposal(context, services.provider, payload.proposalId, payload.instruction)
+    if (isInterrupted(signal)) throw new JobInterruptedError()
+    // The owner has just said what was missing. If that settles it, asking again would be a chore.
+    if (!context.autoIntegrate || !(await isClear(context, payload.proposalId))) {
+      return { added: false }
+    }
+    const approved = await approveProposal(context, payload.proposalId)
+    await afterWrite(
+      services,
+      approved.affectedObjects.map((object) => object.id),
+    )
+    return { added: true }
+  })
+
+  services.jobs.register('portrait', async ({ signal, heartbeat }) => {
+    if (!services.provider) return { skipped: 'no-model' }
+    const context = await ownerContext(services)
+    let report = await refreshPortrait(context, services.provider, { signal })
+    for (
+      let round = 1;
+      round < PORTRAIT_ROUNDS && (await portraitProgress(context.db)).unread > 0;
+      round++
+    ) {
+      await heartbeat()
+      if (isInterrupted(signal)) throw new JobInterruptedError()
+      report = await refreshPortrait(context, services.provider, { signal })
+    }
+    return report
   })
 
   services.jobs.register('foundation.run', async ({ job, signal }) => {
@@ -292,8 +449,8 @@ export function registerJobHandlers(services: ServerServices): void {
         await resetFoundationForRetry(services, payload.runId, 'queued')
         throw new JobInterruptedError()
       }
-      if (isCancelled(signal) || result.status === 'cancelled') {
-        return result
+      if (!isCancelled(signal) && services.provider && isModelOut(result.error?.code)) {
+        throw Object.assign(new Error(result.error?.message), result.error)
       }
       return result
     } catch (error) {
@@ -343,7 +500,7 @@ export async function retryDurableJob(services: ServerServices, jobId: string): 
   if (!(await services.jobs.retry(jobId))) return false
   const payload = jobPayload<{ attemptId?: string; runId?: string }>(job)
   if (job.kind === 'interpret.source' && payload.attemptId) {
-    await resetAttemptForRetry(services, payload.attemptId, 'pending')
+    await resetAttemptForRetry(services, payload.attemptId)
   }
   if (job.kind === 'foundation.run' && payload.runId) {
     await services.database.db.transaction().execute(async (tx) => {

@@ -49,7 +49,7 @@ beforeAll(async () => {
       embeddingModel: '',
       timeoutMs: 10_000,
       extractionTemperature: 0.1,
-      askMaxSteps: 8,
+      conversationMaxSteps: 8,
     },
     maxRequestBytes: 1_000_000,
     queryTimeoutMs: 15_000,

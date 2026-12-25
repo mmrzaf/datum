@@ -34,12 +34,13 @@ import {
   verifyPassword,
 } from './auth'
 import type { AppConfig } from './config'
+import { ConversationTurns } from './conversation'
 import { errorDetails, parseBody, requireAuth, requireWrite } from './http'
 import { registerArtifactRoutes } from './routes/artifacts'
-import { registerAskRoutes } from './routes/ask'
 import { registerCalendarRoutes } from './routes/calendar'
 import { registerCaptureRoutes } from './routes/captures'
 import { registerCommandRoutes } from './routes/commands'
+import { registerConversationRoutes } from './routes/conversation'
 import { registerDataRoutes } from './routes/data'
 import { registerDeskRoutes } from './routes/desk'
 import { registerFinanceRoutes } from './routes/finance'
@@ -47,6 +48,7 @@ import { registerFoundationRoutes } from './routes/foundation'
 import { registerInsightRoutes } from './routes/insight'
 import { registerKnowledgeRoutes } from './routes/knowledge'
 import { registerOntologyRoutes } from './routes/ontology'
+import { registerPortraitRoutes } from './routes/portrait'
 import { registerReviewRoutes } from './routes/review'
 import { registerUnderstandingRoutes } from './routes/understanding'
 import { registerWritingRoutes } from './routes/writing'
@@ -77,6 +79,7 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   // Register handlers before recovery: a job that used its final attempt and
   // was orphaned by a killed worker must mark its attempt or run failed.
   registerJobHandlers(services)
+  const turns = new ConversationTurns(services)
 
   await recoverInterruptedWork(services)
 
@@ -492,7 +495,8 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   registerReviewRoutes(app, services)
   registerFinanceRoutes(app, services)
   registerCommandRoutes(app, services)
-  registerAskRoutes(app, services)
+  registerConversationRoutes(app, services, turns)
+  registerPortraitRoutes(app, services)
   registerArtifactRoutes(app, services)
   registerDataRoutes(app, services)
   registerInsightRoutes(app, services)
@@ -536,6 +540,7 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   })
 
   app.addHook('onClose', async () => {
+    await turns.shutdown()
     await jobs.stop()
     await database.close()
   })

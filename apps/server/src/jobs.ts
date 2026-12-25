@@ -91,7 +91,11 @@ function isCancelled(error: unknown): boolean {
   return (error as { code?: string }).code === 'JOB_CANCELLED'
 }
 
+const MODEL_OUT = ['AI_UNAVAILABLE', 'AI_LIMIT']
+
 const PERMANENT_CODES = new Set([
+  'AI_REFUSED',
+  'AI_SETUP',
   'AI_INPUT_TOO_LARGE',
   'NOT_FOUND',
   'VALIDATION',
@@ -107,6 +111,17 @@ function messageOf(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).slice(0, 2_000)
 }
 
+/** The longest a job waits before it looks again whether the model is back. */
+const LONGEST_WAIT_MS = 30 * 60_000
+
+/** The longer a job has been waiting, the more rarely it looks. */
+function waitMs(job: JobRecord, error: unknown): number {
+  const { retryAt } = error as { retryAt?: unknown }
+  const told = retryAt instanceof Date ? retryAt.getTime() - Date.now() : null
+  const waited = job.started_at ? Date.now() - new Date(job.started_at).getTime() : 0
+  return Math.min(LONGEST_WAIT_MS, Math.max(told ?? waited / 4, 30_000))
+}
+
 function retryDelayMs(attempts: number, baseMs: number): number {
   return Math.min(60_000, Math.max(50, baseMs) * 2 ** Math.max(0, attempts - 1))
 }
@@ -114,7 +129,8 @@ function retryDelayMs(attempts: number, baseMs: number): number {
 /**
  * PostgreSQL-backed execution for work the owner explicitly requested. Jobs are
  * committed before they are queued, claimed with `FOR UPDATE SKIP LOCKED` and a
- * renewable lease, and retried with bounded exponential backoff. There is no
+ * renewable lease, and retried with bounded exponential backoff. Work whose model is out waits for
+ * it instead, however long that takes. There is no
  * autonomous scheduler: a job exists only because a request created it.
  */
 export class DurableJobQueue {
@@ -188,6 +204,7 @@ export class DurableJobQueue {
         error_code = CASE WHEN jobs.status = 'running' THEN jobs.error_code ELSE NULL END,
         error_message = CASE WHEN jobs.status = 'running' THEN jobs.error_message ELSE NULL END,
         result = CASE WHEN jobs.status = 'running' THEN jobs.result ELSE NULL END,
+        started_at = CASE WHEN jobs.status = 'running' THEN jobs.started_at ELSE NULL END,
         completed_at = CASE WHEN jobs.status = 'running' THEN jobs.completed_at ELSE NULL END,
         updated_at = now()
       RETURNING id
@@ -465,6 +482,7 @@ export class DurableJobQueue {
         .where('id', '=', job.id)
         .where('status', '=', 'running')
         .execute()
+      await this.resume(job.kind)
     } catch (error) {
       if (isInterrupted(error) || this.stopping) {
         await this.interrupt(job)
@@ -474,6 +492,8 @@ export class DurableJobQueue {
         controller.signal.aborted
       ) {
         await this.markCancelled(job)
+      } else if (MODEL_OUT.includes(codeOf(error))) {
+        await this.wait(job, error, codeOf(error))
       } else {
         await this.fail(job, error, codeOf(error))
       }
@@ -499,6 +519,58 @@ export class DurableJobQueue {
       })
       .where('id', '=', job.id)
       .where('status', 'in', ['running', 'queued'])
+      .execute()
+  }
+
+  /**
+   * Nothing is wrong with the job; the model it needs is out. It waits without using up its
+   * attempts, and so does the same kind of work behind it, which keeps its order and spares the
+   * endpoint a call for each.
+   */
+  private async wait(job: JobRecord, error: unknown, code: string): Promise<void> {
+    const until = new Date(Date.now() + waitMs(job, error))
+    await this.db.transaction().execute(async (tx) => {
+      await tx
+        .updateTable('jobs')
+        .set({
+          status: 'queued',
+          attempts: sql`greatest(attempts - 1, 0)`,
+          run_after: sql`${until}`,
+          lease_owner: null,
+          lease_expires_at: null,
+          error_code: code,
+          error_message: messageOf(error),
+          updated_at: sql`now()`,
+        })
+        .where('id', '=', job.id)
+        .where('status', '=', 'running')
+        .execute()
+      await tx
+        .updateTable('jobs')
+        .set({ run_after: sql`${until}`, error_code: code, updated_at: sql`now()` })
+        .where('kind', '=', job.kind)
+        .where('status', '=', 'queued')
+        .where(sql<boolean>`run_after < ${until}`)
+        .execute()
+    })
+    this.options.logger?.warn(
+      { jobId: job.id, kind: job.kind, code },
+      'The model is out; the work waits for it',
+    )
+  }
+
+  /**
+   * The model has answered, so what waited for it can go on now: everything, or the same kind of
+   * work as has just got through.
+   */
+  async resume(kind?: string): Promise<void> {
+    await this.db
+      .updateTable('jobs')
+      .set({ run_after: sql`now()`, error_code: null, error_message: null })
+      .where('status', '=', 'queued')
+      .where(sql<boolean>`run_after > now()`)
+      .where('error_code', 'in', MODEL_OUT)
+      .$if(kind !== undefined, (query) => query.where('kind', '=', kind ?? ''))
       .execute()
   }
 
