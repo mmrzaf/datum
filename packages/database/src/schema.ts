@@ -134,6 +134,45 @@ export interface UnderstandingStateTable {
   updated_at: Generated<Timestamp>
 }
 
+export interface ConversationMessagesTable {
+  id: Generated<string>
+  /** The order things were said in. */
+  seq: Generated<string>
+  role: 'owner' | 'datum'
+  content: string
+  state: Generated<'complete' | 'writing' | 'stopped' | 'failed'>
+  reply_to: string | null
+  /** What became of the owner's words; null on a reply, which is never a note. */
+  keeping: 'deciding' | 'kept' | 'passing' | null
+  source_id: string | null
+  about_id: string | null
+  details: Generated<JsonColumn>
+  created_at: Generated<Timestamp>
+}
+
+export interface PortraitLinesTable {
+  id: Generated<string>
+  theme: 'now' | 'mind' | 'matters' | 'self'
+  content: string
+  state: Generated<'current' | 'rejected'>
+  ordinal: Generated<number>
+  created_at: Generated<Timestamp>
+  updated_at: Generated<Timestamp>
+}
+
+export interface PortraitEvidenceTable {
+  line_id: string
+  source_revision_id: string
+  quote: string
+}
+
+export interface PortraitStateTable {
+  id: Generated<number>
+  /** The changeset up to which the notes have been read for the portrait. */
+  read_through: Generated<string>
+  updated_at: Generated<Timestamp>
+}
+
 export interface SourcesTable {
   id: Generated<string>
   object_kind: Generated<'source'>
@@ -550,6 +589,10 @@ export interface Database {
   derivation_premises: DerivationPremisesTable
   understanding_state: UnderstandingStateTable
   capture_threads: CaptureThreadsTable
+  conversation_messages: ConversationMessagesTable
+  portrait_lines: PortraitLinesTable
+  portrait_evidence: PortraitEvidenceTable
+  portrait_state: PortraitStateTable
   sources: SourcesTable
   source_revisions: SourceRevisionsTable
   artifacts: ArtifactsTable
