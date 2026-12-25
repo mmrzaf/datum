@@ -15,7 +15,7 @@ Usage:
   datum query <json-or-file>
   datum inspect <object-id>
   datum status
-  datum ask <question>
+  datum say <message>           Talk to Datum; what you tell it is kept
   datum export <file.zip>
   datum mcp                     Start a read-only MCP server on stdio
 
@@ -34,6 +34,11 @@ function client(): DatumClient {
     baseUrl: process.env.DATUM_URL ?? 'http://127.0.0.1:3000',
     token,
   })
+}
+
+/** A reply without the markers the web app turns into sources. */
+function plain(text: string): string {
+  return text.replace(/\s*\[\[[0-9a-f-]{36}\]\]/gi, '')
 }
 
 async function main(): Promise<void> {
@@ -124,18 +129,19 @@ async function main(): Promise<void> {
       console.log(JSON.stringify(await api.status(), null, 2))
       return
     }
-    case 'ask': {
-      const question = rest.join(' ')
-      if (!question) throw new Error('A question is required')
-      await api.ask(
-        { question, conversation: [] },
+    case 'say': {
+      const text = rest.join(' ')
+      if (!text) throw new Error('Say something')
+      await api.say(
+        { text },
         {
           onEvent(event) {
-            if (event.type === 'text') process.stdout.write(event.delta)
-            else if (event.type === 'status') console.error(event.message)
-            else if (event.type === 'tool') console.error(`tool: ${event.name}`)
-            else if (event.type === 'error') console.error(`error: ${event.message}`)
-            else if (event.type === 'done') process.stdout.write('\n')
+            if (event.type === 'looking') console.error(`${event.label}…`)
+            else if (event.type === 'reply') {
+              if (event.message?.text) console.log(plain(event.message.text))
+              if (event.message?.error) console.error(event.message.error)
+              if (!event.message) console.error('Saved. No model is set up to answer.')
+            }
           },
         },
       )
