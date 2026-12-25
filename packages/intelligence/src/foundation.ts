@@ -5,13 +5,13 @@ import { consolidateRun, reconcileRun, refreshFoundationRunStats } from './found
 import { ensureBrief, processSegment } from './foundation-segment'
 import { errorCode, errorMessage, loadFoundationRun, type SegmentRecord } from './foundation-store'
 import { synthesizeRun } from './foundation-synthesis'
-import type { AiProvider } from './provider'
+import { type AiProvider, AiProviderError, isModelOut } from './provider'
 
 export interface FoundationRunOutcome {
   status: FoundationRunSummary['status']
   completed: boolean
   failed: boolean
-  error?: { code: string; message: string }
+  error?: { code: string; message: string; retryAt?: Date }
 }
 
 /**
@@ -138,6 +138,7 @@ export async function runFoundation(
       synthesisInfo = result.info
     } catch (error) {
       if (options.signal.aborted || errorCode(error) === 'AI_CANCELLED') throw error
+      if (isModelOut(errorCode(error))) throw error
       synthesisInfo = {
         summary: `Whole-document synthesis failed: ${errorMessage(error).slice(0, 1_000)}`,
         sections: 0,
@@ -178,11 +179,13 @@ export async function runFoundation(
       return { status: 'cancelled', completed: false, failed: false }
     }
     const message = errorMessage(error).slice(0, 2_000)
+    // What was read stays read; the rest goes on by itself when the model is back.
+    const waiting = isModelOut(errorCode(error))
     await context.db
       .updateTable('ingestion_runs')
       .set({
-        status: 'failed',
-        stage: 'failed',
+        status: waiting ? 'waiting_model' : 'failed',
+        stage: waiting ? 'queued' : 'failed',
         error_code: errorCode(error),
         error_message: message,
         updated_at: sql`now()`,
@@ -191,10 +194,14 @@ export async function runFoundation(
       .execute()
     await refreshFoundationRunStats(context, run.id).catch(() => undefined)
     return {
-      status: 'failed',
+      status: waiting ? 'waiting_model' : 'failed',
       completed: false,
       failed: true,
-      error: { code: errorCode(error), message },
+      error: {
+        code: errorCode(error),
+        message,
+        ...(error instanceof AiProviderError && error.retryAt ? { retryAt: error.retryAt } : {}),
+      },
     }
   }
 }

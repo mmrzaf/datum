@@ -1,16 +1,14 @@
-import {
-  commitmentsSummary,
-  financialSummary,
-  objectLabels,
-  type ServiceContext,
-  tasksSummary,
-} from '@datum/application'
+import { objectLabels, openItems, type ServiceContext } from '@datum/application'
 import { todayIsoDate } from '@datum/contracts'
 import { type CatalogDefinition, type CatalogSnapshot, loadCatalog } from '@datum/database'
 import { foldLabel } from '@datum/kernel'
+import { sql } from 'kysely'
 import type { AiProvider } from './provider'
 import { findCandidates } from './resolve/candidates'
-import { formatProfile, loadProfiles } from './resolve/profiles'
+import { type EntityProfile, formatProfile, loadProfiles } from './resolve/profiles'
+
+/** Open items shown to the reader, the soonest due first. */
+const OPEN_ITEMS = 60
 
 export interface ExtractionContext {
   catalogText: string
@@ -21,6 +19,9 @@ export interface ExtractionContext {
   timezone: string
   locale: string
   baseCurrency: string
+  /** What is known about the identities the note may be about, by id. */
+  profiles: Map<string, EntityProfile>
+  catalog: CatalogSnapshot
   ownerLabel: string
   ownerId: string
 }
@@ -41,6 +42,27 @@ function relevantCustom(entry: CatalogDefinition, text: string): number {
   return score
 }
 
+/**
+ * A reader names people and things. A type that needs a statement or another connection as a
+ * participant, such as an assessment of a claim, cannot be filled in from a text.
+ */
+function fillableFromText(entry: CatalogDefinition, connections: ReadonlySet<string>): boolean {
+  const { roles = {} } = entry.body as {
+    roles?: Record<string, { accepts?: string[]; acceptsKinds?: string[]; cardinality: string }>
+  }
+  return Object.values(roles).every(
+    (role) =>
+      !['one', 'many'].includes(role.cardinality) ||
+      ((!role.acceptsKinds?.length || role.acceptsKinds.includes('entity')) &&
+        !(role.accepts?.length && role.accepts.every((key) => connections.has(key)))),
+  )
+}
+
+function requiredOf(properties: Record<string, { optional?: boolean }> = {}): string {
+  const keys = Object.keys(properties).filter((key) => properties[key]?.optional === false)
+  return keys.length ? ` needs=[${keys.join(', ')}]` : ''
+}
+
 function formatCatalog(catalog: CatalogSnapshot, text: string): string {
   const active = catalog.entries.filter(
     (entry) => entry.status === 'active' || entry.status === 'provisional',
@@ -56,7 +78,9 @@ function formatCatalog(catalog: CatalogSnapshot, text: string): string {
   const selected = [...core, ...custom]
   const lines: string[] = []
   const entityTypes = selected.filter((entry) => entry.kind === 'entity_type')
-  const relationTypes = selected.filter((entry) => entry.kind === 'relation_type')
+  const connections = selected.filter((entry) => entry.kind === 'relation_type')
+  const connectionKeys = new Set(connections.map((entry) => entry.key))
+  const relationTypes = connections.filter((entry) => fillableFromText(entry, connectionKeys))
   const properties = selected.filter((entry) => entry.kind === 'property')
 
   const aliases = (entry: CatalogDefinition): string =>
@@ -64,11 +88,16 @@ function formatCatalog(catalog: CatalogSnapshot, text: string): string {
 
   lines.push('ENTITY TYPES')
   for (const entry of entityTypes) {
-    const body = entry.body as { parents?: string[]; abstract?: boolean }
+    const body = entry.body as {
+      parents?: string[]
+      abstract?: boolean
+      properties?: Record<string, { optional?: boolean }>
+    }
     const suffix = body.abstract ? ' [abstract]' : ''
     const parents = body.parents?.length ? ` parents=${body.parents.join(',')}` : ''
+    const needs = requiredOf(body.properties)
     lines.push(
-      `- ${entry.key} | ${entry.label}${suffix}: ${entry.description}${parents}${aliases(entry)}`,
+      `- ${entry.key} | ${entry.label}${suffix}: ${entry.description}${parents}${needs}${aliases(entry)}`,
     )
   }
   lines.push('')
@@ -79,7 +108,7 @@ function formatCatalog(catalog: CatalogSnapshot, text: string): string {
         string,
         { label: string; accepts?: string[]; acceptsKinds?: string[]; cardinality: string }
       >
-      properties?: Record<string, unknown>
+      properties?: Record<string, { optional?: boolean }>
       symmetric?: boolean
       temporal?: boolean
     }
@@ -97,7 +126,7 @@ function formatCatalog(catalog: CatalogSnapshot, text: string): string {
     lines.push(
       `- ${entry.key} | ${entry.label}: ${entry.description} roles=[${roles}]${
         propertyKeys.length ? ` properties=[${propertyKeys.join(', ')}]` : ''
-      }${body.symmetric ? ' symmetric' : ''}${aliases(entry)}`,
+      }${requiredOf(body.properties)}${body.symmetric ? ' symmetric' : ''}${aliases(entry)}`,
     )
   }
   lines.push('')
@@ -123,61 +152,60 @@ function formatCatalog(catalog: CatalogSnapshot, text: string): string {
  * it describes without naming. Each comes with its current connections, so the reader can link a
  * mention to the right one and say when a connection has ended or was wrong.
  */
-async function candidateText(
+/** Events shown because someone the note is about took part in them. */
+const EVENTS_WITH = 4
+
+/**
+ * What happened lately with those the note is about. "It was Monday that she fell" speaks of a
+ * fall in no word the fall is known by.
+ */
+async function latelyWith(context: ServiceContext, ids: readonly string[]): Promise<string[]> {
+  if (!ids.length) return []
+  const rows = await sql<{ id: string }>`
+    SELECT event.object_id AS id
+      FROM relation_participants event
+      JOIN relation_participants someone ON someone.relation_revision_id = event.relation_revision_id
+      JOIN relation_revisions rr ON rr.id = event.relation_revision_id
+      JOIN relations r ON r.id = rr.relation_id AND r.current_revision = rr.revision
+      JOIN definitions d ON d.id = r.definition_id
+     WHERE d.key = 'core.participation' AND event.role_key = 'event'
+       AND event.object_id IS NOT NULL
+       AND someone.object_id = ANY(${sql`${[...ids]}::uuid[]`})
+       AND NOT (event.object_id = ANY(${sql`${[...ids]}::uuid[]`}))
+     GROUP BY event.object_id
+     ORDER BY max(r.created_at) DESC, event.object_id
+     LIMIT ${EVENTS_WITH}
+  `.execute(context.db)
+  return rows.rows.map((row) => row.id)
+}
+
+async function candidatesFor(
   context: ServiceContext,
   provider: AiProvider | null,
   text: string,
-): Promise<string> {
-  const candidates = await findCandidates(context, provider, text)
-  if (!candidates.length) return 'No existing identities were found for this note.'
-  const profiles = await loadProfiles(
-    context.db,
-    candidates.map((candidate) => candidate.id),
-  )
-  return candidates
-    .flatMap((candidate) => {
-      const profile = profiles.get(candidate.id)
-      return profile ? [formatProfile(profile, context.ownerEntityId)] : []
-    })
-    .join('\n')
+): Promise<{ text: string; profiles: Map<string, EntityProfile> }> {
+  const candidates = (await findCandidates(context, provider, text)).map(({ id }) => id)
+  const ids = [...candidates, ...(await latelyWith(context, candidates))]
+  const profiles = await loadProfiles(context.db, ids)
+  const lines = ids.flatMap((id) => {
+    const profile = profiles.get(id)
+    return profile ? [formatProfile(profile, context.ownerEntityId)] : []
+  })
+  return { text: lines.join('\n') || 'No existing identities were found for this note.', profiles }
 }
 
+/** What is still to be done or paid, with the ids a note may say something has become of. */
 async function operationalText(context: ServiceContext): Promise<string> {
-  const [finance, commitments, tasks, ownerLabel] = await Promise.all([
-    financialSummary(context),
-    commitmentsSummary(context),
-    tasksSummary(context),
-    objectLabels(context.db, [context.ownerEntityId]),
-  ])
-  const lines: string[] = []
-  lines.push(
-    `Owner identity: ${context.ownerEntityId} | ${ownerLabel.get(context.ownerEntityId) ?? 'Owner'}`,
-  )
-  const openObligations = finance.rows.filter((row) => row.status !== 'paid').slice(0, 10)
-  lines.push('Open financial obligations:')
-  if (openObligations.length === 0) lines.push('- none recorded')
-  for (const row of openObligations) {
-    lines.push(
-      `- existing ${row.obligationId} | ${row.creditor.label} | ${row.principal ?? 'unknown'} ${row.currency} | due ${row.dueDate ?? 'unknown'} | ${row.status}`,
+  const items = [...(await openItems(context)).values()]
+    .sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'))
+    .slice(0, OPEN_ITEMS)
+  if (!items.length) return 'Nothing is open.'
+  return items
+    .map(
+      (item) =>
+        `- ${item.kind} ${item.id} | ${item.label} | ${item.dueDate ? `due ${item.dueDate}` : 'no due date'}`,
     )
-  }
-  const openCommitments = commitments.rows.filter((row) => row.status === 'open').slice(0, 10)
-  lines.push('Open commitments:')
-  if (openCommitments.length === 0) lines.push('- none recorded')
-  for (const row of openCommitments) {
-    lines.push(
-      `- existing ${row.commitmentId} | ${row.action ?? 'unknown action'} | to ${row.beneficiary.label} | due ${row.dueDate ?? 'unknown'}`,
-    )
-  }
-  const openTasks = tasks.rows.filter((row) => row.status === 'open').slice(0, 10)
-  lines.push('Open tasks:')
-  if (openTasks.length === 0) lines.push('- none recorded')
-  for (const row of openTasks) {
-    lines.push(
-      `- existing ${row.taskId} | ${row.action ?? row.label} | due ${row.dueDate ?? 'unknown'}`,
-    )
-  }
-  return lines.join('\n')
+    .join('\n')
 }
 
 export async function buildExtractionContext(
@@ -189,6 +217,8 @@ export async function buildExtractionContext(
    * against that moment.
    */
   written: { recordedAt?: unknown; timezone?: unknown } = {},
+  /** What was said just before it, which may name who the note only calls "he". */
+  around = '',
 ): Promise<ExtractionContext> {
   const catalog = await loadCatalog(context.db)
   const recorded =
@@ -198,9 +228,12 @@ export async function buildExtractionContext(
     typeof written.timezone === 'string' && !Number.isNaN(recorded.getTime())
       ? written.timezone
       : context.timezone
+  const known = await candidatesFor(context, provider, around ? `${text}\n${around}` : text)
   return {
     catalogText: formatCatalog(catalog, text),
-    candidateText: await candidateText(context, provider, text),
+    candidateText: known.text,
+    profiles: known.profiles,
+    catalog,
     operationalText: await operationalText(context),
     now: now.toISOString(),
     today: todayIsoDate(timezone, now),

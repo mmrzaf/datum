@@ -1,4 +1,4 @@
-import type { ServiceContext } from '@datum/application'
+import { type OpenItem, openItems, type ServiceContext } from '@datum/application'
 import {
   DatumError,
   type ExtractionRef,
@@ -17,7 +17,7 @@ import { formatValue } from '@datum/kernel'
 import { refreshSearchDocuments } from '@datum/query'
 import { sql } from 'kysely'
 import { reviseExtraction } from './extraction'
-import { currentConnections, reviewExtraction } from './extraction-review'
+import { currentConnections, openItemChange, reviewExtraction } from './extraction-review'
 import { refreshFoundationRunStats } from './foundation-consolidate'
 import {
   loadRunIdentityOptions,
@@ -218,10 +218,15 @@ export async function getProposal(
   const entityMap = new Map(extraction.entities.map((entity) => [entity.tempId, entity]))
   const propertyLabels = (key: string) => labels.get(key) ?? key
   const existingLabels = await existingObjectLabels(context, extraction)
-  const connections = await currentConnections(
-    context,
-    extraction.updates.map((item) => item.relation),
-  )
+  const [connections, items] = extraction.updates.length
+    ? await Promise.all([
+        currentConnections(
+          context,
+          extraction.updates.map((item) => item.relation),
+        ),
+        openItems(context),
+      ])
+    : [new Map() as Awaited<ReturnType<typeof currentConnections>>, new Map<string, OpenItem>()]
   const valueOptions = {
     locale: context.locale,
     timezone: context.timezone,
@@ -257,14 +262,18 @@ export async function getProposal(
     })),
     updates: extraction.updates.map((item) => {
       const connection = connections.get(item.relation)
+      const open = items.get(item.relation)
       const quote = item.evidence[0]?.quote
       return {
-        change: item.change,
-        connectionLabel: connection
-          ? `${propertyLabels(connection.type)}${connection.who ? ` · ${connection.who}` : ''}`
-          : 'A connection that no longer exists',
+        change: openItemChange(item, open) ?? item.change,
+        connectionLabel: open
+          ? open.label.replaceAll('the owner', 'you').replace(/^you/, 'You')
+          : connection
+            ? `${propertyLabels(connection.type)}${connection.who ? ` · ${connection.who}` : ''}`
+            : 'A connection that no longer exists',
         ...(item.from ? { fromLabel: formatDateValue(item.from, context.locale) } : {}),
         ...(item.to ? { toLabel: formatDateValue(item.to, context.locale) } : {}),
+        ...(item.amount ? { amountLabel: `${item.amount.amount} ${item.amount.currency}` } : {}),
         ...(quote ? { quote } : {}),
       }
     }),
@@ -527,6 +536,14 @@ export async function pruneInvalidProposal(
   const proposal = await getProposal(context, proposalId)
   if (!proposal) throw new DatumError('NOT_FOUND', 'Proposal not found')
   return proposal
+}
+
+/** Whether everything in a pending finding is clear enough to add without asking the owner. */
+export async function isClear(context: ServiceContext, proposalId: string): Promise<boolean> {
+  const row = (await loadProposals(context, proposalId))[0]
+  if (row?.status !== 'pending' || isAutoApplying(row)) return false
+  const review = parseJson(row.review) as { requiresReview?: boolean } | null
+  return review?.requiresReview === false
 }
 
 export async function approveProposal(

@@ -3,6 +3,7 @@ import type { ExtractionResult } from '@datum/contracts'
 import type { DatabaseHandle } from '@datum/database'
 import {
   type AiProvider,
+  AiProviderError,
   approveProposal,
   createFoundationRun,
   foundationRunDetail,
@@ -173,7 +174,7 @@ function extractionFor(text: string): ExtractionResult {
       property: 'core.description',
       value: { kind: 'text', value: 'A long-held wish to train as a pilot' },
       basis: 'stated',
-      modality: 'intended',
+      modality: 'desired',
       polarity: 'positive',
       confidence: 0.9,
       evidence: [{ quote: QUOTES.pilot, relation: 'supports' }],
@@ -430,7 +431,7 @@ describe('foundation narrative ingestion', () => {
         FROM assertion_revisions ar
         JOIN propositions p ON p.id = ar.proposition_id
         JOIN assertions a ON a.id = ar.assertion_id AND a.current_revision = ar.revision
-       WHERE ar.modality = 'intended'
+       WHERE ar.modality = 'desired'
          AND ar.status = 'accepted'
     `.execute(handle.db)
     expect(pilot.rows[0]?.count).toBe('0')
@@ -442,7 +443,7 @@ describe('foundation narrative ingestion', () => {
     `.execute(handle.db)
     expect(proposals.rows.length).toBeGreaterThan(0)
     const consolidated = JSON.stringify(proposals.rows)
-    expect(consolidated).toContain('intended')
+    expect(consolidated).toContain('desired')
     expect(consolidated).toContain('reported')
     expect(consolidated).toContain('core.involvement')
     expect(consolidated).toContain('Mira helped me with Project Atlas')
@@ -517,6 +518,32 @@ describe('foundation narrative ingestion', () => {
        WHERE lower(label) = 'mira'
     `.execute(handle.db)
     expect(mira.rows[0]?.count).toBe('1')
+  })
+
+  it('waits where it was when the model goes out halfway, and goes on from there', async () => {
+    const reader = fakeProvider()
+    let answers = 2
+    const provider: AiProvider = {
+      ...reader,
+      async chat(request) {
+        if (answers-- <= 0) throw new AiProviderError('AI_LIMIT', 'used up')
+        return reader.chat(request)
+      },
+    }
+    const { created } = await startRun(narrative(), reader)
+    const run = (from: AiProvider) =>
+      runFoundation(world.context, {
+        runId: created.runId,
+        provider: from,
+        signal: new AbortController().signal,
+      })
+    expect(await run(provider)).toMatchObject({
+      status: 'waiting_model',
+      error: { code: 'AI_LIMIT' },
+    })
+    const stored = await loadFoundationRun(world.context, created.runId)
+    expect(stored).toMatchObject({ status: 'waiting_model', stage: 'queued' })
+    expect((await run(fakeProvider())).status).toBe('completed')
   })
 
   it('cancels at a checkpoint and resumes from that checkpoint', async () => {

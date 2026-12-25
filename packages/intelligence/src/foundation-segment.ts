@@ -33,7 +33,13 @@ import {
 import { integrateExtraction } from './integrate'
 import { type AiProvider, AiProviderError, type ChatMessage, REPLY_TOKEN_LIMIT } from './provider'
 import { auditRelations } from './relation-audit'
-import { hasReviewableContent, remapReviewExtraction, splitSafeExtraction } from './split'
+import {
+  hasReviewableContent,
+  remapReviewExtraction,
+  saysSomething,
+  splitSafeExtraction,
+} from './split'
+import { tidyExtraction } from './tidy'
 
 export async function saveBrief(
   context: ServiceContext,
@@ -733,7 +739,11 @@ export async function processSegment(
     })
     const extraction = await prepareFoundationProposal(
       context,
-      withEvidenceSpans(audited, segmentText, segment.start_offset),
+      withEvidenceSpans(
+        tidyExtraction(audited, context.ownerEntityId),
+        segmentText,
+        segment.start_offset,
+      ),
       {
         runId: run.id,
         sourceRevisionId: run.source_revision_id,
@@ -743,12 +753,6 @@ export async function processSegment(
       },
     )
     const { review } = await reviewExtraction(context, segmentText, extraction)
-    const meaningful =
-      extraction.entities.length > 0 ||
-      extraction.relations.length > 0 ||
-      extraction.claims.length > 0 ||
-      extraction.unresolved.length > 0 ||
-      extraction.suggestedDefinitions.length > 0
     const inserted = await context.db
       .insertInto('proposals')
       .values({
@@ -758,7 +762,7 @@ export async function processSegment(
         extraction: JSON.stringify(extraction),
         diagnostics: JSON.stringify(review.diagnostics),
         review: JSON.stringify({
-          requiresReview: review.requiresReview || !meaningful,
+          requiresReview: review.requiresReview || !saysSomething(extraction),
           reasons: review.reasons,
           ...(settings.reviewOnly ? {} : { autoApplying: true }),
         }),

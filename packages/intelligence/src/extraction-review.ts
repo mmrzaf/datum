@@ -1,5 +1,14 @@
-import type { ServiceContext } from '@datum/application'
+import {
+  isOpenItemChange,
+  type OpenItem,
+  type OpenItemChange,
+  objectLabels,
+  openItemProblem,
+  openItems,
+  type ServiceContext,
+} from '@datum/application'
 import type {
+  ExtractedUpdate,
   ExtractionRef,
   ExtractionResult,
   ExtractionReview,
@@ -8,9 +17,10 @@ import type {
   ProposedEntitySummary,
   SuggestedDefinition,
 } from '@datum/contracts'
-import { isAdvisoryDiagnostic, partialDateRange } from '@datum/contracts'
+import { isAdvisoryDiagnostic, partialDateRange, todayIsoDate } from '@datum/contracts'
 import { loadCatalog } from '@datum/database'
 import {
+  compareDecimalStrings,
   foldLabel,
   isSubtypeOf,
   labelGroundedIn,
@@ -19,7 +29,8 @@ import {
   wordsOf,
 } from '@datum/kernel'
 import { sql } from 'kysely'
-import { assessLinks } from './resolve/decide'
+import { assessLinks, partakers } from './resolve/decide'
+import { loadProfiles } from './resolve/profiles'
 import { isRecordableStatement } from './split'
 
 export function diagnostic(
@@ -29,6 +40,17 @@ export function diagnostic(
   item?: string,
 ): void {
   diagnostics.push({ code, message, ...(item ? { item } : {}) })
+}
+
+/** The names and numbers in a text: what a paraphrase cannot add by itself. */
+export function specificsOf(text: string): string[] {
+  return [...text.matchAll(/[\p{L}\p{N}][\p{L}\p{N}'’.,-]*/gu)].flatMap((match) => {
+    const word = match[0].replace(/[.,'’-]+$|['’]s$/gu, '')
+    if (/\p{N}/u.test(word)) return [word]
+    const before = text.slice(0, match.index).trimEnd()
+    const opensSentence = !before || /[.!?:;“"(]$/u.test(before)
+    return /^\p{Lu}/u.test(word) && word.length > 1 && !opensSentence ? [word] : []
+  })
 }
 
 /** Current, unretracted connections by id: their type, who takes part, and when they started. */
@@ -66,6 +88,21 @@ export async function currentConnections(
       { type: row.type, who: row.who, from: row.valid_from?.value ?? null },
     ]),
   )
+}
+
+/**
+ * What a change says of an open item, or null when it is about an ordinary connection. A promise
+ * or a debt has no dates of its own to correct but the day it is due, and a debt that has ended is
+ * a debt paid.
+ */
+export function openItemChange(
+  update: ExtractedUpdate,
+  item: OpenItem | undefined,
+): OpenItemChange | null {
+  if (isOpenItemChange(update.change)) return update.change
+  if (!item || update.change === 'started') return null
+  if (update.change === 'corrected') return 'moved'
+  return item.kind === 'obligation' ? 'paid' : null
 }
 
 /** Every established object the model referenced directly, wherever it appears. */
@@ -320,8 +357,84 @@ function coverageDiagnostics(
  * What an ordinary capture may legitimately refer to without naming it: the earlier captures in
  * its thread and the objects the owner had open while writing.
  */
+/**
+ * Everything a description may take a name or a number from: the note and what was said before it,
+ * what it is linked to, the names in the reading, and the dates in it, which are checked as dates.
+ */
+function groundsOf(
+  extraction: ExtractionResult,
+  known: { sourceText: string; threadText?: string | undefined; labels: readonly string[] },
+): string {
+  const dates = JSON.stringify([extraction.claims, extraction.relations, extraction.updates]).match(
+    /\d{4}-\d{2}-\d{2}|(?<=")\d{4}(?:-\d{2})?(?=")/g,
+  )
+  return foldLabel(
+    [
+      known.sourceText,
+      known.threadText ?? '',
+      ...known.labels,
+      ...extraction.entities.flatMap((entity) =>
+        entity.labelKind === 'description' ? [] : [entity.label],
+      ),
+      ...(dates ?? []).map(dateInWords),
+    ].join('\n'),
+  )
+}
+
+function dateInWords(date: string): string {
+  const [year = '', month, day] = date.split('-')
+  if (!month) return year
+  const name = new Intl.DateTimeFormat('en', { month: 'long', timeZone: 'UTC' }).format(
+    new Date(`${year}-${month}-01T00:00:00Z`),
+  )
+  return `${date} ${day ? Number(day) : ''} ${name} ${name.slice(0, 3)} ${year}`
+}
+
+const ungrounded = (text: string, grounds: string): string[] =>
+  specificsOf(text).filter((word) => !grounds.includes(foldLabel(word)))
+
+const GLOSSES = new Set(['core.description', 'core.note'])
+
+/**
+ * A description a reading adds to a connection is a gloss on it. When it brings in a name or a
+ * number of its own, it goes and the connection stays: a debt is not in doubt because the reader
+ * worked out which week it is due.
+ */
+export function withoutLooseGlosses(
+  extraction: ExtractionResult,
+  known: { sourceText: string; threadText?: string | undefined; labels: readonly string[] },
+): ExtractionResult {
+  const grounds = groundsOf(
+    { ...extraction, relations: withoutGlosses(extraction.relations) },
+    known,
+  )
+  return {
+    ...extraction,
+    relations: extraction.relations.map((relation) => ({
+      ...relation,
+      properties: relation.properties.filter(
+        ({ property, value }) =>
+          !GLOSSES.has(property) ||
+          value.kind !== 'text' ||
+          !ungrounded(value.value, grounds).length,
+      ),
+    })),
+  }
+}
+
+/** The connections alone, so that a gloss is no ground for itself. */
+const withoutGlosses = (relations: ExtractionResult['relations']) =>
+  relations.map((relation) => ({
+    ...relation,
+    properties: relation.properties.filter(({ property }) => !GLOSSES.has(property)),
+  }))
+
 export interface ReferenceGrounding {
   threadText: string
+  /** What Datum had said right before: it tells who "she" is, and nothing else. */
+  answering?: string
+  /** What was asked right before, when the note was said in conversation. */
+  asked?: string
   contextObjectIds: readonly string[]
 }
 
@@ -382,12 +495,24 @@ export async function reviewExtraction(
     sourceText,
     extraction,
     ...(grounding
-      ? { threadText: grounding.threadText, contextObjectIds: grounding.contextObjectIds }
+      ? {
+          threadText: grounding.threadText,
+          contextObjectIds: grounding.contextObjectIds,
+          ...(grounding.asked ? { asked: grounding.asked } : {}),
+          ...(grounding.answering ? { answering: grounding.answering } : {}),
+        }
       : {}),
   })
   // A direct reference must name the identity in the note or its thread, or stand for an entity
   // whose link the note confirms, or be an object the owner had open.
-  const groundingWords = grounding ? wordsOf(`${sourceText}\n${grounding.threadText}`) : null
+  const groundingWords = grounding
+    ? wordsOf([sourceText, grounding.threadText, grounding.answering ?? ''].join('\n'))
+    : null
+  // An event is known by a description, and is spoken of by who was in it: "she fell on Monday".
+  const events = await loadProfiles(
+    context.db,
+    [...existingIds].filter((id) => existingTypes.get(id)?.typeKeys.includes('core.event')),
+  )
   const contextObjects = new Set(grounding?.contextObjectIds ?? [])
   const flaggedReferences = new Set<string>()
   const checkReferenceGrounded = (id: string, item: string) => {
@@ -395,7 +520,14 @@ export async function reviewExtraction(
     if (existingTypes.get(id)?.kind !== 'entity' || links.confirmed.has(id)) return
     const names = existingLabels.get(id) ?? []
     const key = `${item}|${id}`
-    if (namesMentioned(groundingWords, names) || flaggedReferences.has(key)) return
+    const event = events.get(id)
+    if (
+      flaggedReferences.has(key) ||
+      namesMentioned(groundingWords, names) ||
+      (event && partakers(event).some((token) => groundingWords.has(token)))
+    ) {
+      return
+    }
     flaggedReferences.add(key)
     diagnostic(
       diagnostics,
@@ -444,6 +576,13 @@ export async function reviewExtraction(
     }
   }
   const foldedSource = foldLabel(sourceText)
+  const ownerLabel =
+    (await objectLabels(context.db, [context.ownerEntityId])).get(context.ownerEntityId) ?? ''
+  const grounds = groundsOf(extraction, {
+    sourceText,
+    threadText: grounding?.threadText,
+    labels: [ownerLabel, ...[...existingLabels.values()].flat()],
+  })
   for (const entity of extraction.entities) {
     const entityItem = `entity:${entity.tempId}`
     if (tempIds.has(entity.tempId)) {
@@ -481,6 +620,13 @@ export async function reviewExtraction(
             `"${entity.label}" was linked to ${known}, who is not known as ${decision.names.map((name) => `“${name}”`).join(' or ')}; confirm they are the same.`,
             entityItem,
           )
+        } else if (decision?.kind === 'introduced') {
+          diagnostic(
+            diagnostics,
+            'IDENTITY_LINK_UNCONFIRMED',
+            `"${entity.label}" was linked to ${known}, but nothing known about them says they are your ${decision.as}; confirm they are the same.`,
+            entityItem,
+          )
         } else if (decision?.kind === 'ambiguous') {
           diagnostic(
             diagnostics,
@@ -498,11 +644,12 @@ export async function reviewExtraction(
       }
     }
     // A linked entity carries its established name; only a new identity must be named in the note.
-    if (
-      !entity.existingId &&
-      entity.label.length >= 3 &&
-      !labelGroundedIn(foldedSource, entity.label)
-    ) {
+    // A name has to be in the note. A description only says in other words what is in it.
+    const grounded =
+      entity.labelKind === 'description'
+        ? !ungrounded(entity.label, grounds).length
+        : labelGroundedIn(foldedSource, entity.label)
+    if (!entity.existingId && entity.label.length >= 3 && !grounded) {
       diagnostic(
         diagnostics,
         'ENTITY_LABEL_NOT_IN_SOURCE',
@@ -570,36 +717,37 @@ export async function reviewExtraction(
       }
     }
   }
+  // A note may say what something known has become, such as an idea that is now a company.
+  const learnedTypes = new Map(
+    extraction.entities.flatMap((entity) =>
+      entity.existingId ? [[entity.existingId, entity.types] as const] : [],
+    ),
+  )
   const contentTypeKeys = (ref: { kind: string; id?: string }): string[] => {
     if (ref.kind === 'me') return ['core.person']
-    if (ref.kind === 'existing' && ref.id) return existingTypes.get(ref.id)?.typeKeys ?? []
-    if (ref.kind === 'temp' && ref.id) return entityTypes.get(ref.id) ?? []
+    if (ref.kind === 'existing' && ref.id) {
+      return [...(existingTypes.get(ref.id)?.typeKeys ?? []), ...(learnedTypes.get(ref.id) ?? [])]
+    }
+    if (ref.kind === 'temp' && ref.id) {
+      // Someone known is what they are known to be, whether or not the reading repeats it.
+      const known = extraction.entities.find((entity) => entity.tempId === ref.id)?.existingId
+      return [
+        ...(entityTypes.get(ref.id) ?? []),
+        ...((known && existingTypes.get(known)?.typeKeys) || []),
+      ]
+    }
     return []
   }
-  const supportCheck = (
-    item: string,
-    evidence: Array<{ quote: string }>,
-    requiredTokens: string[],
-  ) => {
-    if (!evidence.length) return
-    const quotes = foldLabel(evidence.map((entry) => entry.quote).join(' '))
-    const missing = requiredTokens.filter(
-      (token) => token.length >= 3 && !quotes.includes(foldLabel(token)),
+  const checkWording = (item: string, text: string) => {
+    const added = ungrounded(text, grounds)
+    if (!added.length) return
+    diagnostic(
+      diagnostics,
+      'EVIDENCE_WEAK',
+      `The note does not say ${added.map((word) => `“${word}”`).join(', ')}; confirm that it is right.`,
+      item,
     )
-    if (missing.length) {
-      diagnostic(
-        diagnostics,
-        'EVIDENCE_WEAK',
-        `The quoted evidence does not contain ${missing.join(', ')}; confirm the interpretation rather than relying on the quote alone.`,
-        item,
-      )
-    }
   }
-  const tokensOf = (value: string): string[] =>
-    value
-      .split(/\s+/)
-      .map((token) => token.replace(/[^\p{L}\p{N}'+#.-]/gu, ''))
-      .filter((token) => token.length >= 3)
   for (const [relationIndex, relation] of extraction.relations.entries()) {
     const relationItem = `relation:${relationIndex}`
     const definition = catalog.byKey.get(relation.type)
@@ -767,13 +915,9 @@ export async function reviewExtraction(
           )
         }
       }
-      supportCheck(
-        relationItem,
-        relation.evidence,
-        relation.properties.flatMap((property) =>
-          property.value.kind === 'text' ? tokensOf(property.value.value) : [],
-        ),
-      )
+      for (const property of relation.properties) {
+        if (property.value.kind === 'text') checkWording(relationItem, property.value.value)
+      }
     }
     if (!isRecordableStatement(relation)) {
       reasons.push(`The ${relation.type} relation is reported, inferred, non-actual or negative`)
@@ -832,11 +976,7 @@ export async function reviewExtraction(
           )
         }
       }
-      supportCheck(
-        claimItem,
-        claim.evidence,
-        claim.value.kind === 'text' ? tokensOf(claim.value.value) : [],
-      )
+      if (claim.value.kind === 'text') checkWording(claimItem, claim.value.value)
     }
     if (!isRecordableStatement(claim)) {
       reasons.push(`The ${claim.property} claim is reported, inferred, non-actual or negative`)
@@ -845,12 +985,83 @@ export async function reviewExtraction(
       reasons.push(`Low confidence for ${claim.property}`)
     }
   }
-  const current = await currentConnections(
-    context,
-    extraction.updates.map((update) => update.relation),
-  )
+  const [current, items] = extraction.updates.length
+    ? await Promise.all([
+        currentConnections(
+          context,
+          extraction.updates.map((update) => update.relation),
+        ),
+        openItems(context),
+      ])
+    : [new Map() as Awaited<ReturnType<typeof currentConnections>>, new Map<string, OpenItem>()]
+  const today = todayIsoDate(context.timezone)
   for (const [index, update] of extraction.updates.entries()) {
     const item = `update:${index}`
+    if (update.evidence.length === 0) reasons.push('No evidence quote for a change')
+    for (const evidence of update.evidence) {
+      if (!locateQuote(sourceText, evidence.quote)) {
+        diagnostic(
+          diagnostics,
+          'EVIDENCE_NOT_FOUND',
+          `Evidence quote not found: ${evidence.quote.slice(0, 120)}`,
+          item,
+        )
+      }
+    }
+    checkRef(update.assertedBy, 'assertedBy', item)
+    const own = update.basis === 'observed' || update.basis === 'stated'
+    const open = items.get(update.relation)
+    const change = openItemChange(update, open)
+    if (change) {
+      if (!open) {
+        diagnostic(
+          diagnostics,
+          'UNKNOWN_OPEN_ITEM',
+          `Item ${update.relation} does not exist or is no longer open`,
+          item,
+        )
+        continue
+      }
+      const problem =
+        openItemProblem(open, change, { due: update.to?.value, amount: update.amount }) ??
+        (change !== 'moved' && update.to && partialDateRange(update.to.value).start > today
+          ? `“${open.label}” cannot be ${change} on ${update.to.value}, which is still to come`
+          : null)
+      if (problem) diagnostic(diagnostics, 'INVALID_UPDATE', problem, item)
+      else if (update.amount && !open.balance) {
+        diagnostic(
+          diagnostics,
+          'UNUSUAL_AMOUNT',
+          `How much is left of “${open.label}” is not known; confirm that this settles it`,
+          item,
+        )
+      } else if (
+        update.amount &&
+        open.balance &&
+        compareDecimalStrings(update.amount.amount, open.balance.amount) > 0
+      ) {
+        diagnostic(
+          diagnostics,
+          'UNUSUAL_AMOUNT',
+          `${update.amount.amount} ${update.amount.currency} is more than what is left of “${open.label}”`,
+          item,
+        )
+      }
+      if (!own) reasons.push(`“${open.label}” is ${change} only by someone else's word`)
+      if ((update.confidence ?? 1) < context.confidenceThreshold) {
+        reasons.push(`Low confidence that “${open.label}” is ${change}`)
+      }
+      continue
+    }
+    if (open && update.change === 'started') {
+      diagnostic(
+        diagnostics,
+        'INVALID_UPDATE',
+        `“${open.label}” is still to be done, which is not something that starts`,
+        item,
+      )
+      continue
+    }
     const found = current.get(update.relation)
     if (!found) {
       diagnostic(
@@ -867,12 +1078,23 @@ export async function reviewExtraction(
         found.who ? ` of ${found.who}` : ''
       }`,
     }
-    checkRef(update.assertedBy, 'assertedBy', item)
     if (update.change === 'corrected' && !update.from && !update.to) {
       diagnostic(
         diagnostics,
         'INVALID_UPDATE',
         `The correction to ${connection.label} does not say what the dates should be`,
+        item,
+      )
+    }
+    if (
+      update.change === 'started' &&
+      update.from &&
+      partialDateRange(update.from.value).start > today
+    ) {
+      diagnostic(
+        diagnostics,
+        'INVALID_UPDATE',
+        `${connection.label} would have started on ${update.from.value}, which is still to come`,
         item,
       )
     }
@@ -885,23 +1107,11 @@ export async function reviewExtraction(
         item,
       )
     }
-    if (update.evidence.length === 0) {
-      reasons.push(`No evidence quote for the change to ${connection.label}`)
+    if (!own) {
+      reasons.push(`The change to ${connection.label} is reported, not the owner's own statement`)
     }
-    for (const evidence of update.evidence) {
-      if (!locateQuote(sourceText, evidence.quote)) {
-        diagnostic(
-          diagnostics,
-          'EVIDENCE_NOT_FOUND',
-          `Evidence quote not found: ${evidence.quote.slice(0, 120)}`,
-          item,
-        )
-      }
-    }
-    if (update.change === 'corrected') {
-      reasons.push(`${connection.label} is corrected; confirm the new dates`)
-    } else if (update.basis !== 'observed' && update.basis !== 'stated') {
-      reasons.push(`The end of ${connection.label} is reported, not the owner's own statement`)
+    if ((update.confidence ?? 1) < context.confidenceThreshold) {
+      reasons.push(`Low confidence for the change to ${connection.label}`)
     }
   }
   const coverage = coverageDiagnostics(

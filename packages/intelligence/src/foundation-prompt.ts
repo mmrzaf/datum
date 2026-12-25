@@ -1,5 +1,5 @@
 import type { ExtractionContext } from './context'
-import { extractionOutputShape, extractionValueGuide } from './extraction-prompt'
+import { BASIS_GUIDE, extractionOutputShape, extractionValueGuide } from './extraction-prompt'
 import type { FoundationBriefView } from './foundation-plan'
 
 export interface FoundationDirectoryEntry {
@@ -182,11 +182,8 @@ HISTORICAL AND EPISTEMIC RULES
   obligation is not necessarily outstanding. Use validity intervals and modality to preserve this.
 - Use "intended" for past intentions and plans, "desired" for wishes, "possible" for possibilities,
   "hypothetical" for imagined situations and "actual" only for what the narrative presents as fact.
-- Use "stated" for the owner's first-person account, "observed" for events the owner directly
-  experienced, "reported" when recounting what someone else said or believed, and "imported" only
-  for information explicitly presented as an external document rather than the owner's account.
-- If someone else's statement is reported, set assertedBy to that person and keep the assertion
-  unverified. Never turn a report into an established fact.
+${BASIS_GUIDE}
+- Never turn a report into an established fact.
 - Preserve explicit negation with polarity "negative". Do not invent absence.
 - Preserve contradictions. If two parts of the narrative disagree, extract both with their own
   evidence and validity; do not decide which is true.
@@ -194,7 +191,8 @@ HISTORICAL AND EPISTEMIC RULES
   or relationships. Preserve precision: a year stays a year, a month stays a month, "around 1998"
   is approximate. If a date cannot be resolved from the segment or prior context, omit it.
 - When the segment says a connection listed under WHAT DATUM ALREADY KNOWS ended, or was recorded
-  with the wrong dates, put that in "updates" ("ended" or "corrected") instead of a second copy.
+  with the wrong dates, put that in "updates" ("ended" or "corrected") instead of a second copy;
+  "started" says that one listed as intended has come true.
 - Historical employment, education, residence, family and friendship use the catalog relation types
   when they fit. A shared surname or a similar description is not identity.
 - Co-occurrence is not friendship, collaboration or causation. Record only what the segment states

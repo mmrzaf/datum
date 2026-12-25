@@ -131,14 +131,14 @@ export function splitSafeExtraction(
     else reviewRelations.push(relation)
   }
 
-  // The owner saying something has stopped is a change in the world they report first-hand.
-  // A correction says an earlier record was wrong, and that is the owner's call to confirm.
+  // The owner saying that something stopped, was done or paid, or is due another day is their own
+  // word on their own record, and so is a correction. Asking them to confirm it would only make
+  // them say it twice; the earlier revision stays in the history.
   const safeUpdates: ExtractedUpdate[] = []
   const reviewUpdates: ExtractedUpdate[] = []
   for (const [index, update] of extraction.updates.entries()) {
     const eligible =
       !items.has(`update:${index}`) &&
-      update.change === 'ended' &&
       (update.basis === 'observed' || update.basis === 'stated') &&
       (!update.assertedBy || update.assertedBy.kind === 'me') &&
       (update.confidence ?? 1) >= confidenceThreshold &&
@@ -218,6 +218,98 @@ export function splitSafeExtraction(
   return { safe, review }
 }
 
+/**
+ * A note said in conversation never becomes paperwork. What it states plainly is recorded. What
+ * waits only for the answer to a question it raised waits for that answer. Everything else, such as
+ * a guess, a maybe, what someone else thinks or a type that is missing, stays where it already is:
+ * in the owner's own words, where it is searched and talked about.
+ */
+export function plainlySaid(
+  extraction: ExtractionResult,
+  diagnostics: readonly ExtractionDiagnostic[],
+  confidenceThreshold: number,
+): ExtractionResult {
+  const items = diagnosticItems(diagnostics)
+  const doubtful = new Set(
+    diagnostics.flatMap((entry) =>
+      entry.item && entry.code.startsWith('IDENTITY_LINK') ? [entry.item] : [],
+    ),
+  )
+  const asked = extraction.clarifications.length > 0
+  const sure = (item: { confidence?: number | undefined }) =>
+    (item.confidence ?? 1) >= confidenceThreshold
+  const clean = new Set<string>()
+  const waiting = new Set<string>()
+  for (const entity of extraction.entities) {
+    const key = `entity:${entity.tempId}`
+    if (!items.has(key) && sure(entity)) clean.add(entity.tempId)
+    else if (asked && (doubtful.has(key) || !items.has(key))) waiting.add(entity.tempId)
+  }
+  const usable = new Set([...clean, ...waiting])
+  const said = (key: string, item: ExtractedClaim | ExtractedRelation) =>
+    (!items.has(key) || (asked && doubtful.has(key))) &&
+    isRecordableStatement(item) &&
+    sure(item) &&
+    item.evidence.length > 0
+  const claims = extraction.claims.filter(
+    (claim, index) =>
+      said(`claim:${index}`, claim) &&
+      safeRef(claim.subject, usable) &&
+      refsOf(claim).every((ref) => safeRef(ref, usable)) &&
+      safeValue(claim.value, usable),
+  )
+  const relations = extraction.relations.filter(
+    (relation, index) =>
+      said(`relation:${index}`, relation) &&
+      relationRefs(relation).every((ref) => safeRef(ref, usable)) &&
+      relationValues(relation).every((value) => safeValue(value, usable)),
+  )
+  const updates = extraction.updates.filter(
+    (update, index) =>
+      !items.has(`update:${index}`) &&
+      (update.basis === 'observed' || update.basis === 'stated') &&
+      sure(update) &&
+      update.evidence.length > 0,
+  )
+  const used = new Set(
+    [
+      ...claims.flatMap((claim) => [claim.subject, ...refsOf(claim)]),
+      ...relations.flatMap(relationRefs),
+      ...updates.flatMap((update) => update.assertedBy ?? []),
+    ].flatMap((ref) => (ref.kind === 'temp' ? [ref.id] : [])),
+  )
+  for (const value of [
+    ...claims.map((claim) => claim.value),
+    ...relations.flatMap(relationValues),
+  ]) {
+    if (value.kind === 'tempReference') used.add(value.id)
+  }
+  const spokenOf = new Set(
+    [
+      ...extraction.claims.map((claim) => claim.subject),
+      ...extraction.relations.flatMap(relationRefs),
+    ].flatMap((ref) => (ref.kind === 'temp' ? [ref.id] : [])),
+  )
+  // Something new without a name, of which all that was said is a maybe, is a maybe itself.
+  const hollow = (entity: ExtractionResult['entities'][number]) =>
+    !entity.existingId &&
+    entity.labelKind === 'description' &&
+    !entity.description &&
+    spokenOf.has(entity.tempId) &&
+    !used.has(entity.tempId)
+  return {
+    ...extraction,
+    entities: extraction.entities.filter(
+      (entity) => (clean.has(entity.tempId) || used.has(entity.tempId)) && !hollow(entity),
+    ),
+    claims,
+    relations,
+    updates,
+    unresolved: [],
+    suggestedDefinitions: [],
+  }
+}
+
 /** Rewrite review items to point at entities created by the safe subset. */
 export function remapReviewExtraction(
   review: ExtractionResult,
@@ -274,6 +366,16 @@ export function remapReviewExtraction(
  * kept with the stored interpretation; they are not a decision, so a proposal
  * whose every item was recorded does not wait in Decisions for their sake.
  */
+/**
+ * Whether a reading holds anything at all. A known thing alone is something too: the note may give
+ * it its name.
+ */
+export function saysSomething(extraction: ExtractionResult): boolean {
+  return (
+    extraction.entities.length > 0 || hasReviewableContent({ ...extraction, clarifications: [] })
+  )
+}
+
 export function hasReviewableContent(extraction: ExtractionResult): boolean {
   return (
     extraction.entities.some((entity) => !entity.existingId || entity.types.length > 0) ||

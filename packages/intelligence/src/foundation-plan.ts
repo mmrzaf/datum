@@ -682,9 +682,13 @@ export function mergeSynthesisIntoExtraction(
 
 /** Two readings asking for the same change to the same connection ask once. */
 function updateKey(update: ExtractedUpdate): string {
-  return [update.relation, update.change, update.from?.value ?? '', update.to?.value ?? ''].join(
-    '|',
-  )
+  return [
+    update.relation,
+    update.change,
+    update.from?.value ?? '',
+    update.to?.value ?? '',
+    update.amount ? `${update.amount.amount} ${update.amount.currency}` : '',
+  ].join('|')
 }
 
 function prefixExtraction(extraction: ExtractionResult, ordinal: number): ExtractionResult {

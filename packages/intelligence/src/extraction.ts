@@ -1,15 +1,17 @@
-import type { ServiceContext } from '@datum/application'
-import type { ExtractionResult } from '@datum/contracts'
+import { exchangeBefore, type ServiceContext } from '@datum/application'
+import type { ExtractionResult, ExtractionReview } from '@datum/contracts'
 import type { Database } from '@datum/database'
+import { truncate } from '@datum/kernel'
 import { type Kysely, sql } from 'kysely'
 import { buildExtractionContext } from './context'
+import { withoutMarkers } from './conversation/markers'
 import {
   limitClarifications,
   PROMPT_VERSION,
   parseExtraction,
   systemPrompt,
 } from './extraction-prompt'
-import { type ReferenceGrounding, reviewExtraction } from './extraction-review'
+import { type ReferenceGrounding, reviewExtraction, withoutLooseGlosses } from './extraction-review'
 import {
   type AiProvider,
   AiProviderError,
@@ -18,6 +20,22 @@ import {
   REPLY_TOKEN_LIMIT,
 } from './provider'
 import { auditRelations } from './relation-audit'
+import type { EntityProfile } from './resolve/profiles'
+import {
+  hasReviewableContent,
+  plainlySaid,
+  remapReviewExtraction,
+  saysSomething,
+  splitSafeExtraction,
+} from './split'
+import {
+  apartFromPastEvents,
+  inKnownWords,
+  kinWithoutName,
+  nearestToCorrected,
+  tidyExtraction,
+  typedByUse,
+} from './tidy'
 
 export interface InterpretResult {
   attemptId: string
@@ -30,7 +48,7 @@ export interface InterpretResult {
     affectedObjects: Array<{ id: string; kind: string; label: string }>
     warnings: Array<{ code: string; message: string }>
   }
-  error?: { code: string; message: string }
+  error?: { code: string; message: string; retryAt?: Date }
 }
 
 /**
@@ -197,8 +215,11 @@ export async function interpretSource(
       ? (sourceRow.metadata as Record<string, unknown>)
       : {}
   const text = sourceRow.content_text ?? ''
-  const priorRows = sourceRow.thread_id
-    ? await sql<{ title: string; content_text: string | null }>`
+  // A note said in conversation is understood from what was said just before it.
+  const exchange = await exchangeBefore(context, sourceRow.source_id)
+  const priorRows =
+    !exchange && sourceRow.thread_id
+      ? await sql<{ title: string; content_text: string | null }>`
         SELECT s.title, sr.content_text
           FROM sources s
           JOIN source_revisions sr ON sr.source_id = s.id AND sr.revision = s.current_revision
@@ -207,10 +228,17 @@ export async function interpretSource(
          ORDER BY s.created_at DESC
          LIMIT 5
       `.execute(context.db)
-    : { rows: [] }
+      : { rows: [] }
+  const { open: openQuestions, answered } = await questionsAround(context, sourceRow, !!exchange)
   const grounding: ReferenceGrounding = {
-    threadText: priorRows.rows.map((row) => row.content_text ?? '').join('\n'),
+    threadText: [
+      ...(exchange
+        ? exchange.flatMap((message) => (message.role === 'owner' ? message.content : []))
+        : priorRows.rows.map((row) => row.content_text ?? '')),
+      ...answered.map((item) => item.answer),
+    ].join('\n'),
     contextObjectIds: sourceRow.context_object_ids ?? [],
+    ...(exchange ? { asked: questionsIn(exchange.slice(-2)), ...saidBefore(exchange) } : {}),
   }
   const priorContext = [...priorRows.rows]
     .reverse()
@@ -236,6 +264,27 @@ ${text}
 ---${
     priorContext
       ? `\n\nEARLIER CAPTURES IN THIS THREAD (context only; do not re-extract them)\n${priorContext}`
+      : ''
+  }${
+    exchange?.length
+      ? `\n\nTHE CONVERSATION JUST BEFORE THIS (only to understand what the capture means by words like "he", "that" or "yes"; do not extract from it or quote it, and what Datum said is not the owner's word)\n${exchange
+          .map(
+            (message) =>
+              `${message.role === 'owner' ? 'Owner' : 'Datum'}: ${withoutMarkers(message.content).slice(0, 1_200)}`,
+          )
+          .join('\n')}`
+      : ''
+  }${
+    openQuestions.length
+      ? `\n\nQUESTIONS STILL OPEN FROM JUST BEFORE (when the capture answers one, put its id in "answers", and do not ask it again)\n${openQuestions
+          .map((item) => `- ${item.id}: ${item.question} (about “${truncate(item.note, 200)}”)`)
+          .join('\n')}`
+      : ''
+  }${
+    answered.length
+      ? `\n\nWHAT THE OWNER ANSWERED WHEN ASKED ABOUT THIS CAPTURE (it settles what the capture means)\n${answered
+          .map((item) => `- ${item.question} — ${truncate(item.answer, 600)}`)
+          .join('\n')}`
       : ''
   }${
     contextObjects
@@ -297,7 +346,11 @@ ${text}
       status: 'failed',
       requiresReview: true,
       reviewReasons: [message],
-      error: { code, message },
+      error: {
+        code,
+        message,
+        ...(error instanceof AiProviderError && error.retryAt ? { retryAt: error.retryAt } : {}),
+      },
     }
   }
 
@@ -317,7 +370,16 @@ ${text}
   }
 
   try {
-    const extractionContext = await buildExtractionContext(context, provider, text, metadata)
+    const extractionContext = await buildExtractionContext(
+      context,
+      provider,
+      text,
+      metadata,
+      exchange
+        ?.slice(-4)
+        .map((message) => withoutMarkers(message.content))
+        .join('\n'),
+    )
     const system = systemPrompt(extractionContext)
     const messages: ChatMessage[] = [
       { role: 'system', content: system },
@@ -370,37 +432,22 @@ ${text}
       )
     }
 
-    const meaningful =
-      extraction.entities.length > 0 ||
-      extraction.relations.length > 0 ||
-      extraction.claims.length > 0 ||
-      extraction.updates.length > 0 ||
-      extraction.unresolved.length > 0 ||
-      extraction.suggestedDefinitions.length > 0
-    if (meaningful && extraction.entities.length > 0) {
-      extraction = await auditRelations(context, provider, {
-        sourceText: text,
-        extraction,
-        extractionContext,
-        ...(options.signal ? { signal: options.signal } : {}),
-      })
-    }
-    if (!meaningful) {
-      // A question alone is still worth asking: the owner's answer is what lets the note be read.
+    /** The note holds nothing to record. A question it raised is still worth asking. */
+    const nothingToRecord = async (read: ExtractionResult): Promise<InterpretResult> => {
       await context.db.transaction().execute(async (tx) => {
         await recordClarifications(tx, {
           sourceId: sourceRow.source_id,
           threadId: sourceRow.thread_id,
           sourceRevisionId: options.sourceRevisionId,
           proposalId: null,
-          clarifications: extraction.clarifications,
+          clarifications: read.clarifications,
         })
         await tx
           .updateTable('interpretation_attempts')
           .set({
             status: 'completed',
             completed_at: sql`now()`,
-            raw_output: JSON.stringify(extraction),
+            raw_output: JSON.stringify(read),
           })
           .where('id', '=', attempt.id)
           .where('status', '=', 'running')
@@ -413,6 +460,43 @@ ${text}
         requiresReview: false,
         reviewReasons: [],
       }
+    }
+
+    if (extraction.entities.length > 0) {
+      extraction = await auditRelations(context, provider, {
+        sourceText: text,
+        extraction,
+        extractionContext,
+        ...(options.signal ? { signal: options.signal } : {}),
+      })
+    }
+    await closeAnswered(
+      context,
+      openQuestions.filter((item) => extraction?.answers?.includes(item.id)),
+      { sourceId: sourceRow.source_id, text },
+    )
+    const { profiles, today, catalog } = extractionContext
+    extraction = inKnownWords(extraction, catalog)
+    extraction = tidyExtraction(extraction, context.ownerEntityId)
+    extraction = apartFromPastEvents(extraction, profiles, today)
+    extraction = kinWithoutName(
+      extraction,
+      profiles,
+      `${text}\n${grounding.threadText}`,
+      context.ownerEntityId,
+    )
+    extraction = typedByUse(extraction, profiles, catalog)
+    extraction = nearestToCorrected(extraction, profiles, text)
+    extraction = withoutLooseGlosses(extraction, {
+      sourceText: text,
+      threadText: grounding.threadText,
+      labels: [
+        extractionContext.ownerLabel,
+        ...[...profiles.values()].flatMap((item) => item.names),
+      ],
+    })
+    if (!saysSomething(extraction)) {
+      return nothingToRecord(extraction)
     }
 
     if (options.signal?.aborted) {
@@ -428,7 +512,14 @@ ${text}
         throw new AiProviderError('AI_CANCELLED', 'Interpretation is no longer running')
       }
     }
-    const { review } = await reviewExtraction(context, text, extraction, grounding)
+    let { review } = await reviewExtraction(context, text, extraction, grounding)
+    const read = extraction
+    if (exchange) {
+      extraction = askedWhoIsMeant(extraction, review.diagnostics, profiles)
+      extraction = plainlySaid(extraction, review.diagnostics, context.confidenceThreshold)
+      if (!saysSomething(extraction)) return nothingToRecord(read)
+      review = (await reviewExtraction(context, text, extraction, grounding)).review
+    }
     const auto = options.autoIntegrate ?? context.autoIntegrate
     const proposal = await context.db.transaction().execute(async (tx) => {
       const running = await sql<{ status: string }>`
@@ -466,7 +557,7 @@ ${text}
           status: 'completed',
           completed_at: sql`now()`,
           proposal_id: inserted.id,
-          raw_output: JSON.stringify(extraction),
+          raw_output: JSON.stringify(read),
         })
         .where('id', '=', attempt.id)
         .execute()
@@ -480,9 +571,6 @@ ${text}
       .executeTakeFirst()
     if (auto && !options.signal?.aborted && stillRunning?.status === 'completed') {
       const { integrateExtraction } = await import('./integrate')
-      const { hasReviewableContent, remapReviewExtraction, splitSafeExtraction } = await import(
-        './split'
-      )
       try {
         if (!review.requiresReview) {
           const integrated = await integrateExtraction(context, {
@@ -620,5 +708,122 @@ ${text}
     }
   } catch (error) {
     return fail(error instanceof Error ? error : new Error(String(error)))
+  }
+}
+
+/** Datum's own last words, when the note answers them. */
+function saidBefore(messages: ReadonlyArray<{ role: string; content: string }>): {
+  answering?: string
+} {
+  const last = messages.at(-1)
+  return last?.role === 'datum' ? { answering: withoutMarkers(last.content) } : {}
+}
+
+interface AskedQuestion {
+  id: string
+  question: string
+  note: string
+}
+
+/**
+ * The questions the messages just before this one left open, which it may answer, and what the
+ * owner has since answered about this one.
+ */
+async function questionsAround(
+  context: ServiceContext,
+  source: { source_id: string; thread_id: string | null },
+  inConversation: boolean,
+): Promise<{ open: AskedQuestion[]; answered: Array<{ question: string; answer: string }> }> {
+  const rows = await sql<{
+    id: string
+    source_id: string
+    status: string
+    question: string
+    answer: string | null
+    content_text: string | null
+  }>`
+    SELECT c.id, c.source_id, c.status, c.question, c.answer, sr.content_text
+      FROM clarifications c
+      JOIN sources s ON s.id = c.source_id
+      JOIN source_revisions sr ON sr.id = c.source_revision_id
+     WHERE (c.source_id = ${source.source_id} AND c.status = 'answered')
+        OR (${inConversation} AND c.status = 'open' AND c.source_id <> ${source.source_id}
+            AND s.thread_id = ${source.thread_id})
+     ORDER BY c.created_at DESC
+     LIMIT 5
+  `.execute(context.db)
+  return {
+    open: rows.rows.flatMap((row) =>
+      row.status === 'open'
+        ? [{ id: row.id, question: row.question, note: row.content_text ?? '' }]
+        : [],
+    ),
+    answered: rows.rows.flatMap((row) =>
+      row.status === 'answered' && row.answer
+        ? [{ question: row.question, answer: row.answer }]
+        : [],
+    ),
+  }
+}
+
+async function closeAnswered(
+  context: ServiceContext,
+  questions: readonly AskedQuestion[],
+  by: { sourceId: string; text: string },
+): Promise<void> {
+  if (!questions.length) return
+  await context.db
+    .updateTable('clarifications')
+    .set({
+      status: 'answered',
+      answer: by.text,
+      answer_source_id: by.sourceId,
+      answered_at: sql`now()`,
+    })
+    .where(
+      'id',
+      'in',
+      questions.map((item) => item.id),
+    )
+    .where('status', '=', 'open')
+    .execute()
+}
+
+/** The questions asked in these messages, whoever asked them. */
+function questionsIn(messages: ReadonlyArray<{ content: string }>): string {
+  return messages
+    .flatMap((message) => withoutMarkers(message.content).match(/[^.!?\n]*\?/g) ?? [])
+    .join('\n')
+}
+
+/**
+ * In conversation there is no Inbox to settle a doubt in, so when it is not sure who is meant and
+ * the reader has asked nothing, that is the question.
+ */
+function askedWhoIsMeant(
+  extraction: ExtractionResult,
+  diagnostics: ExtractionReview['diagnostics'],
+  profiles: ReadonlyMap<string, EntityProfile>,
+): ExtractionResult {
+  if (extraction.clarifications.length) return extraction
+  const doubt = extraction.entities.find(
+    (entity) =>
+      entity.existingId &&
+      diagnostics.some(
+        (item) =>
+          item.item === `entity:${entity.tempId}` && item.code === 'IDENTITY_LINK_UNCONFIRMED',
+      ),
+  )
+  const known = doubt?.existingId ? profiles.get(doubt.existingId) : undefined
+  if (!doubt || !known) return extraction
+  const about = known.description ? ` (${truncate(known.description, 120)})` : ''
+  return {
+    ...extraction,
+    clarifications: [
+      {
+        question: `Is ${doubt.label === known.label ? 'this' : doubt.label} the ${known.label} you told me about before${about}?`,
+        candidates: [],
+      },
+    ],
   }
 }
