@@ -23,7 +23,7 @@ export interface CallRecord {
  * Database identifiers differ on every run, so a request is keyed with its UUIDs replaced by
  * placeholders in order of first appearance, and a cached reply has the same placeholders mapped
  * back onto this run's identifiers. Likewise a timestamp from this run itself (when a record was
- * written, which tools such as Ask's inspection report) is not part of the synthetic life and is
+ * written, which lookups report) is not part of the synthetic life and is
  * replaced by a fixed token: any time between the start of the run and the request. Corpus dates
  * precede the run and example dates in prompts lie outside that window. Any other change to the
  * prompt is a cache miss: a changed prompt must be answered by the model again.

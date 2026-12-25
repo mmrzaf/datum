@@ -19,9 +19,8 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { captureSource, type ServiceContext } from '@datum/application'
 import { migrateToLatest, resetSchemaForTests, seedCoreOntology } from '@datum/database'
-import { approveProposal, pruneInvalidProposal, runAsk } from '@datum/intelligence'
+import { approveProposal, converse, pruneInvalidProposal } from '@datum/intelligence'
 import { sql } from 'kysely'
-import pg from 'pg'
 import { loadEnvFile } from '../apps/server/src/bootstrap'
 import { loadConfig } from '../apps/server/src/config'
 import { createOwnerAccount, queueInterpretation } from '../apps/server/src/service'
@@ -32,6 +31,7 @@ import {
   type ServerServices,
 } from '../apps/server/src/service-context'
 import { registerJobHandlers } from '../apps/server/src/service-jobs'
+import { ensureDatabase, evalDatabaseUrl, settled } from '../tests/eval/database'
 import { captures, OWNER, questions } from '../tests/eval/life/corpus'
 import { RecordingProvider } from '../tests/eval/life/recording-provider'
 import { type LifeScore, scoreLife } from '../tests/eval/life/score'
@@ -53,7 +53,7 @@ const OUTPUT = path.join(ROOT, options.review)
 const DRAIN_DEADLINE_MS = options.live ? 15 * 60_000 : 60_000
 
 loadEnvFile()
-const databaseUrl = evalDatabaseUrl()
+const databaseUrl = evalDatabaseUrl('datum_eval')
 const config = loadConfig({
   ...process.env,
   DATABASE_URL: databaseUrl,
@@ -102,6 +102,8 @@ async function main(): Promise<void> {
   const owner = await createOwnerAccount(services, { ...OWNER, password: 'synthetic-eval-life' })
   const context = await loadServiceContext(services, owner.userId)
   registerJobHandlers(services)
+  // The portrait is not scored here, and it is written as of today, so it could not be replayed.
+  services.jobs.register('portrait', async () => ({ skipped: 'not scored' }))
   await services.jobs.start()
 
   const lastIndex = options.until ? captures.findIndex((c) => c.id === options.until) : -1
@@ -128,12 +130,12 @@ async function main(): Promise<void> {
     sourceRevisionByCapture.set(capture.id, captured.sourceRevisionId)
     await afterWrite(services, [captured.sourceId])
     await queueInterpretation(services, context, captured.sourceRevisionId)
-    await drain()
+    await settled(services.database.db, DRAIN_DEADLINE_MS)
     const review =
       options.review === 'all'
         ? await approveInbox(context, refusedBefore)
         : { approved: 0, pruned: [], refused: [] }
-    await drain()
+    await settled(services.database.db, DRAIN_DEADLINE_MS)
     const attempt = await sql<{ status: string; error_message: string | null }>`
       SELECT status, error_message FROM interpretation_attempts
        WHERE source_revision_id = ${captured.sourceRevisionId}
@@ -166,7 +168,7 @@ async function main(): Promise<void> {
   provider.label = 'score'
   const score = await scoreLife(db, { ownerId: context.ownerEntityId, sourceRevisionByCapture })
   const lastCapture = selected.at(-1)
-  // Answers cannot replay across runs: Ask's tools list records written in one changeset in
+  // Answers cannot replay across runs: lookups list records written in one changeset in
   // identifier order, and identifiers are new on every run. Readings replay; questions are asked.
   provider.live = true
   const answers = options.ask && lastCapture ? await ask(context, new Date(lastCapture.at)) : []
@@ -188,19 +190,6 @@ async function main(): Promise<void> {
   await writeFile(path.join(OUTPUT, 'report.md'), markdown(score, answers, log))
   console.log(`\n${summary(score, answers, log)}`)
   console.log(`Report: ${path.join(OUTPUT, 'report.md')}`)
-}
-
-/** Waits until the queue has nothing left to run, including retries and follow-up work. */
-async function drain(): Promise<void> {
-  const deadline = Date.now() + DRAIN_DEADLINE_MS
-  for (;;) {
-    const open = await sql<{ count: string }>`
-      SELECT count(*)::text AS count FROM jobs WHERE status IN ('queued', 'running')
-    `.execute(services.database.db)
-    if (open.rows[0]?.count === '0') return
-    if (Date.now() > deadline) throw new Error('The job queue did not settle in time')
-    await new Promise((resolve) => setTimeout(resolve, 200))
-  }
 }
 
 /**
@@ -256,18 +245,13 @@ async function ask(context: ServiceContext, now: Date): Promise<Answer[]> {
   const answers: Answer[] = []
   for (const question of questions) {
     provider.label = question.id
-    let text = ''
-    for await (const event of runAsk(
-      context,
-      provider,
-      { question: question.text, conversation: [] },
-      { now },
-    )) {
-      if (event.type === 'done') text = event.text
-      if (event.type === 'error') text = `[error] ${event.message}`
-    }
-    const verdict = await judge(question.text, question.reference, text)
-    answers.push({ id: question.id, question: question.text, answer: text, ...verdict })
+    const turn = converse(context, provider, { text: question.text, history: [] }, { now })
+    let next = await turn.next()
+    while (!next.done) next = await turn.next()
+    const { text, state, details } = next.value
+    const answer = state === 'complete' ? text : `[${state}] ${details.error ?? text}`
+    const verdict = await judge(question.text, question.reference, answer)
+    answers.push({ id: question.id, question: question.text, answer, ...verdict })
   }
   return answers
 }
@@ -379,6 +363,9 @@ function markdown(score: LifeScore, answers: Answer[], log: CaptureLog[]): strin
     '### Missing',
     ...list(relations.misses),
     '',
+    '### Wrong standing',
+    ...list(relations.standingErrors),
+    '',
     '### Wrong dates',
     ...list(relations.temporal.errors),
     '',
@@ -414,45 +401,12 @@ function markdown(score: LifeScore, answers: Answer[], log: CaptureLog[]): strin
   ].join('\n')
 }
 
-function evalDatabaseUrl(): string {
-  const explicit = process.env.DATUM_EVAL_DATABASE_URL
-  const url = new URL(
-    explicit ??
-      process.env.DATABASE_URL ??
-      'postgres://datum:datum_dev_password@127.0.0.1:55432/datum',
-  )
-  if (!explicit) {
-    if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
-      throw new Error(
-        `DATABASE_URL points at ${url.hostname}; set DATUM_EVAL_DATABASE_URL to evaluate on a server that is not local`,
-      )
-    }
-    url.pathname = '/datum_eval'
-  }
-  const name = url.pathname.replace(/^\//, '')
-  if (!name.includes('eval')) {
-    throw new Error(`Refusing to run the evaluation against database "${name}"`)
-  }
-  return url.toString()
-}
-
-async function ensureDatabase(connectionString: string): Promise<void> {
-  const url = new URL(connectionString)
-  const name = url.pathname.replace(/^\//, '')
-  url.pathname = '/postgres'
-  const client = new pg.Client({ connectionString: url.toString() })
-  await client.connect()
-  try {
-    const exists = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [name])
-    if (exists.rowCount === 0) await client.query(`CREATE DATABASE "${name.replaceAll('"', '""')}"`)
-  } finally {
-    await client.end()
-  }
-}
-
 main()
   .catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : error)
     process.exitCode = 1
   })
-  .finally(() => services.database.close())
+  .finally(async () => {
+    await services.jobs.stop()
+    await services.database.close()
+  })

@@ -37,6 +37,7 @@
     "package:source": "bash scripts/package-source.sh",
     "demo": "tsx scripts/demo.ts",
     "eval:life": "tsx scripts/eval-life.ts",
+    "eval:talk": "tsx scripts/eval-talk.ts",
     "audit": "pnpm audit --prod",
     "verify": "pnpm typecheck && pnpm lint && pnpm test && pnpm build",
     "verify:full": "pnpm verify && pnpm test:e2e"
