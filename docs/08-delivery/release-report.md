@@ -1,11 +1,11 @@
 # Release report
 
-**Current release:** Datum 1.4.0. 1.5.0 is in progress. The sections below the 1.4.0 summary describe
-1.3.6, 1.3.5, 1.3.4, 1.3.3, 1.3.2, 1.3.1, 1.3.0, 1.2.5, 1.2.4, 1.2.3, 1.2.2, 1.2.1, 1.2.0, 1.1.1, 1.1.0 and 1.0.0
+**Current release:** Datum 1.5.0. The sections below the 1.5.0 summary describe
+1.4.0, 1.3.6, 1.3.5, 1.3.4, 1.3.3, 1.3.2, 1.3.1, 1.3.0, 1.2.5, 1.2.4, 1.2.3, 1.2.2, 1.2.1, 1.2.0, 1.1.1, 1.1.0 and 1.0.0
 and are kept as the record of those releases; surface names in the 1.0.0 record (Desk,
 Perspectives, Decisions) are the 1.0.0 names.
 
-## 1.5.0 (in progress, not released)
+## 1.5.0
 
 Datum was built to be talked to and had become a place to file notes and look at a graph. In 1.5.0
 the first page is a conversation that goes on, with someone who remembers. Notes, connections and
@@ -70,9 +70,32 @@ notes with the configured model.
 1. Back up the database and artifacts.
 2. Rename `DATUM_ASK_MAX_STEPS` to `DATUM_CONVERSATION_MAX_STEPS` if it is set.
 3. Set `DATUM_VERSION=1.5.0`, `docker compose pull`, `docker compose up -d`.
+4. Run the integrity audit, `docker compose exec datum node dist/integrity.js`, and read it. It
+   changes nothing. New is the list of promises, debts and payments that may hold several as one.
+
+A database written by 1.4.0 was upgraded in testing: every fact, connection, name, note and question
+read the same afterwards.
 
 For scripts: `datum ask` is now `datum say`, `POST /api/ask` is `POST /api/conversation/messages`, and
 links with `?ask=` no longer do anything.
+
+**Talking to it.** `pnpm eval:talk` holds ten invented days of conversation and has every reply judged
+by a model. In the last run 22 of 27 replies drew no complaint, against 18 in the first. The run used
+a stronger model than a small self-hosted one (Sonnet 5.6) and no embedding model. How 1.5.0 talks
+with a smaller model has not been measured, so try a conversation before relying on it.
+
+On the synthetic life, with every reading reviewed, by the same model and also without embeddings, 25
+of 30 connections were found, 23 of them with the right standing, 13 of 15 with the right dates, none
+was a forbidden conclusion, and 10 of 12 questions were answered. A different model wrote the 1.4.0
+figures below, so the two do not compare. A few fixes to reading came after that run.
+
+| Check (1.5.0 release tree)    | Result                                                      |
+| ----------------------------- | ----------------------------------------------------------- |
+| `pnpm typecheck`, `pnpm lint` | Passed.                                                     |
+| `pnpm test`                   | **363 passed** in 51 files.                                 |
+| `pnpm build`                  | Web, server and CLI passed.                                 |
+| `pnpm test:e2e`               | **34 passed**, on desktop Chrome and a touch phone profile. |
+| Upgrade from 1.4.0            | Same facts, connections, names, notes and questions.        |
 
 ## 1.4.0
 
