@@ -1,4 +1,5 @@
 import type { BriefItem, BriefResponse, BriefWindow, ResurfacingItem } from '@datum/contracts'
+import { dueBy } from '@datum/contracts'
 import { sql } from 'kysely'
 import { agendaItems, briefingRange } from './agenda'
 import { commitmentsSummary, tasksSummary } from './commitments'
@@ -214,8 +215,8 @@ export async function buildBrief(
   }
   for (const commitment of commitments.rows) {
     if (commitment.status !== 'open' || !commitment.dueDate) continue
-    if (commitment.dueDate > today.slice(0, 10)) continue
-    const age = ageDays(new Date(`${commitment.dueDate}T00:00:00Z`))
+    if (!commitment.overdue) continue
+    const age = ageDays(new Date(`${dueBy(commitment.dueDate)}T00:00:00Z`))
     if (age < 7) continue
     resurfacing.push({
       kind: 'commitment',

@@ -104,7 +104,8 @@ export interface TrailEntry {
     threadSize: number
     contextObjectIds: string[]
   }
-  state: 'saved' | 'reading' | 'failed' | 'understood' | 'review' | 'clarify' | 'quiet'
+  /** `waiting`: to be read as soon as the model, which is out, is back. */
+  state: 'saved' | 'reading' | 'waiting' | 'failed' | 'understood' | 'review' | 'clarify' | 'quiet'
   attempt: {
     id: string
     status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled'
@@ -126,10 +127,28 @@ export interface TrailEntry {
     autoApplied: { entities: number; relations: number; claims: number; updates: number } | null
   } | null
   clarifications: ClarificationView[]
+  /** The people and things this note added something about, for naming what was understood. */
+  touched: Array<{ id: string; label: string }>
+  /** What this note settled or dated: a promise done, money paid, something due another day. */
+  outcomes: NoteOutcome[]
 }
+
+export interface NoteOutcome {
+  kind: 'done' | 'paid' | 'dropped' | 'due'
+  /** For `due`: the day, as precise as it was given. */
+  date: string | null
+}
+
+export const trailQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(60).default(24),
+  /** The last note of the page before, for the ones written earlier. */
+  before: z.uuid().optional(),
+})
 
 export interface TrailResponse {
   entries: TrailEntry[]
+  /** Something was said just now that may still become a note. */
+  more: boolean
   counts: {
     openClarifications: number
     reading: number

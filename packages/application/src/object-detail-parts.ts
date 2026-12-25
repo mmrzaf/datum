@@ -375,6 +375,7 @@ export async function appearancesOf(
      GROUP BY ar.assertion_id
   `.execute(context.db)
   const countMap = new Map(evidenceCounts.rows.map((row) => [row.assertion_id, Number(row.count)]))
+  const about = await relationWords(context, relationIds)
   return existence.map((row) => {
     const definition = defMap.get(row.relationId)
     const roles = catalog.rolesFor(definition?.key ?? '')
@@ -410,11 +411,51 @@ export async function appearancesOf(
       modality: row.modality,
       evidenceCount: countMap.get(row.assertionId) ?? 0,
       isSubject: row.relationId === objectId,
+      about: about.get(row.relationId) ?? null,
       ...(row.assertedById && row.assertedById !== context.ownerEntityId
         ? { assertedBy: labels.get(row.assertedById) ?? 'Someone' }
         : {}),
     }
   })
+}
+
+/** The properties that tell one connection of a kind from another, in the order one would say them. */
+const TELLING = [
+  'core.action',
+  'core.role_title',
+  'core.amount',
+  'core.due',
+  'core.occurred_at',
+  'core.completed_at',
+  'core.cancelled_at',
+]
+const BEFORE: Record<string, string> = {
+  'core.due': 'due ',
+  'core.completed_at': 'done ',
+  'core.cancelled_at': 'dropped ',
+}
+
+async function relationWords(
+  context: ServiceContext,
+  relationIds: string[],
+): Promise<Map<string, string>> {
+  const claims = await currentPropertyClaims(context.db, {
+    subjectIds: relationIds,
+    propertyKeys: TELLING,
+    statuses: ['accepted', 'unverified'],
+    modalities: ['actual', 'intended'],
+  })
+  const words = new Map<string, string>()
+  for (const id of relationIds) {
+    const said = TELLING.flatMap((key) => {
+      const claim = claims.find((item) => item.subjectId === id && item.propertyKey === key)
+      return claim
+        ? `${BEFORE[key] ?? ''}${formatValue(claim.value, { locale: context.locale })}`
+        : []
+    })
+    if (said.length) words.set(id, said.join(' · '))
+  }
+  return words
 }
 
 export async function historyViews(

@@ -496,6 +496,11 @@ export function partialDateRange(value: string): { start: string; end: string } 
   }
 }
 
+/** The last day something due then is still in time: "in March" is late only once March is over. */
+export function dueBy(date: string): string {
+  return partialDateRange(date).end
+}
+
 export function todayIsoDate(timezone: string, now: Date = new Date()): string {
   const formatter = new Intl.DateTimeFormat('en-CA', {
     timeZone: timezone,
@@ -534,14 +539,4 @@ export function formatDateValue(value: DateValue, locale = 'en'): string {
     }).format(utcDate(year, month, 1))
   }
   return value.approximate ? `around ${year}` : String(year)
-}
-
-export function formatMoney(amount: string, currency: string, locale = 'en'): string {
-  const numeric = Number(amount)
-  if (!Number.isFinite(numeric)) return `${amount} ${currency}`
-  return new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency,
-    currencyDisplay: 'narrowSymbol',
-  }).format(numeric)
 }

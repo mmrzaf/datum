@@ -1,4 +1,4 @@
-import { commitmentsSummary, runCommands, tasksSummary } from '@datum/application'
+import { commitmentsSummary, getObjectDetail, runCommands, tasksSummary } from '@datum/application'
 import type { DatabaseHandle } from '@datum/database'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { resetWorld, resetWorldInPlace, type TestWorld } from '../helpers/testdb'
@@ -67,6 +67,9 @@ describe('tasks and commitments', () => {
       incomplete: false,
       beneficiary: { id: daniel, label: 'Daniel' },
     })
+
+    const theirs = await getObjectDetail(world.context, daniel)
+    expect(theirs?.relations[0]?.about).toMatch(/^Send Daniel the proposal · due .*2026/)
 
     await runCommands(world.context, {
       idempotencyKey: 'complete-commitment',

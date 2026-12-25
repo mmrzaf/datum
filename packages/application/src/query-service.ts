@@ -39,7 +39,7 @@ const LEXICAL_MAX = 100
 
 /**
  * The single execution path for semantic queries. HTTP, saved views, SDK/CLI
- * clients and Ask all call this function, so a search requirement always
+ * clients and the conversation all call this function, so a search requirement always
  * becomes a real candidate filter and every surface reports the same scope,
  * warnings and completeness.
  */

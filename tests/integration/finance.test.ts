@@ -1,4 +1,5 @@
-import { financialSummary, runCommands } from '@datum/application'
+import { agendaItems, calendarFeed, financialSummary, runCommands } from '@datum/application'
+import { todayIsoDate } from '@datum/contracts'
 import type { DatabaseHandle } from '@datum/database'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -18,7 +19,7 @@ afterAll(async () => {
   await handle.close()
 })
 
-async function obligationWorld() {
+async function obligationWorld(due = '2026-12-15') {
   const created = await runCommands(world.context, {
     idempotencyKey: 'finance-create',
     commands: [
@@ -37,7 +38,7 @@ async function obligationWorld() {
           { propertyKey: 'core.amount', value: { kind: 'money', amount: '240', currency: 'EUR' } },
           {
             propertyKey: 'core.due',
-            value: { kind: 'date', value: '2026-12-15', precision: 'day' },
+            value: { kind: 'date', value: due, precision: due.length === 10 ? 'day' : 'month' },
           },
           { propertyKey: 'core.description', value: { kind: 'text', value: 'Electricity bill' } },
         ],
@@ -95,6 +96,18 @@ describe('financial obligations', () => {
     expect(summary.completeness).toBe('complete')
     const allocations = await handle.db.selectFrom('relations').selectAll().execute()
     expect(allocations.length).toBe(5) // obligation, 2 payments, 2 allocations
+  })
+
+  it('counts what is due some time in a month as late only when the month is over', async () => {
+    const today = todayIsoDate(world.context.timezone)
+    await obligationWorld(today.slice(0, 7))
+    expect(await agendaItems(world.context)).toMatchObject([
+      { dueDate: today.slice(0, 7), overdue: false },
+    ])
+    world = await resetWorldInPlace(handle)
+    await obligationWorld('2020-02')
+    expect(await agendaItems(world.context)).toMatchObject([{ dueDate: '2020-02', overdue: true }])
+    expect(await calendarFeed(world.context, 'https://datum.test')).toContain('20200229')
   })
 
   it('does not choose a principal when accepted amounts conflict', async () => {

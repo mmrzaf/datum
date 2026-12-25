@@ -1,3 +1,4 @@
+import { dueBy } from '@datum/contracts'
 import { agendaItems } from './agenda'
 import type { ServiceContext } from './context'
 
@@ -48,7 +49,7 @@ function event(origin: string, item: Awaited<ReturnType<typeof agendaItems>>[num
     'BEGIN:VEVENT',
     `UID:${item.kind}-${item.id}@datum`,
     `DTSTAMP:${stamp()}`,
-    `DTSTART;VALUE=DATE:${icsDate(item.dueDate)}`,
+    `DTSTART;VALUE=DATE:${icsDate(dueBy(item.dueDate))}`,
     `SUMMARY:${icsText(`${prefix}: ${item.label}`)}`,
     `DESCRIPTION:${icsText(`${status}${item.detail}\nOpen in Datum: ${origin}/objects/${item.id}`)}`,
     `URL:${origin}/objects/${item.id}`,

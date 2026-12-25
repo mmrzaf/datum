@@ -511,6 +511,11 @@ export async function deleteObject(
       DELETE FROM capture_threads t
        WHERE NOT EXISTS (SELECT 1 FROM sources s WHERE s.thread_id = t.id)
     `.execute(context.db)
+    // What Datum understood from this note alone goes with it, a rejected line included.
+    await sql`
+      DELETE FROM portrait_lines l
+       WHERE NOT EXISTS (SELECT 1 FROM portrait_evidence e WHERE e.line_id = l.id)
+    `.execute(context.db)
   }
 
   if (plan.definitions.size && !plan.blocked) {
