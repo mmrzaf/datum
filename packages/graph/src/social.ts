@@ -106,7 +106,8 @@ export function socialOf(structure: Structure): Social {
     if (people.length + (owner ? 1 : 0) === 2) {
       const [a, b] = people
       if (a && b) tie(a.id, b.id, 1)
-      if (a && owner && node.interpersonal) {
+      // Everyone in the picture is known; only a closer tie is worth a word.
+      if (a && owner && node.interpersonal && !node.typeKeys.includes('core.knows')) {
         // The owner's own word before someone else's, then the closer tie: family before a
         // colleague before someone merely known.
         const rank = (node.held === 'own' ? 0 : 100) + closeness(node)

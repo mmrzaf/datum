@@ -7,7 +7,7 @@
  *
  * The database is recreated on every start and is never the one configured
  * in .env. A small scripted model stands in for a real one so capture,
- * clarification and ask all behave without any external service. To use a
+ * clarification and talking all behave without any external service. To use a
  * real OpenAI-compatible model instead, set DEMO_AI_URL, DEMO_AI_MODEL and
  * and optionally DEMO_AI_KEY, DEMO_AI_HEADERS, DEMO_AI_EMBEDDING and
  * DEMO_AI_TIMEOUT_MS.
@@ -22,6 +22,7 @@ import {
 import pg from 'pg'
 import { buildApp } from '../apps/server/src/app'
 import type { AppConfig } from '../apps/server/src/config'
+import { companionReply } from './scripted-model'
 
 const PASSWORD = 'demo-password-2026'
 const adminUrl =
@@ -55,6 +56,11 @@ const emptyExtraction = {
   clarifications: [],
   warnings: [],
 }
+const demoReply = (said: string): string =>
+  said.endsWith('?')
+    ? 'Priya and Tomás are the two people on Project Kiln. Priya leads the design, and Tomás looks after hosting and payments.'
+    : 'That sounds like a lot for one day. How are you feeling about it now?'
+
 const model = http.createServer((request, response) => {
   const send = (body: unknown) => {
     response.writeHead(200, { 'content-type': 'application/json' })
@@ -73,33 +79,18 @@ const model = http.createServer((request, response) => {
       stream?: boolean
     }
     // Words arrive a few at a time, the way a real model writes them.
-    const stream = async (delta: { content?: string; tool_calls?: unknown[] }) => {
+    const stream = async (content: string) => {
       response.writeHead(200, { 'content-type': 'text/event-stream' })
-      const pieces = delta.content?.match(/\S+\s*/g) ?? [null]
-      for (const piece of pieces) {
-        const part = piece === null ? delta : { content: piece }
-        response.write(`data: ${JSON.stringify({ choices: [{ delta: part }] })}\n\n`)
+      for (const piece of content.match(/\S+\s*/g) ?? []) {
+        response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: piece } }] })}\n\n`)
         await new Promise((resolve) => setTimeout(resolve, 25))
       }
       response.end('data: [DONE]\n\n')
     }
-    if (body.tools?.length) {
-      const looked = (body.messages ?? []).some((m) => m.role === 'tool')
-      const answer =
-        'Priya Nair and Tomás Silva are both connected to Project Kiln. Priya leads design and has two open tasks; Tomás is the contractor handling payments, and the 14 December invoice from Harbor Labs is still unpaid.'
-      if (!looked) {
-        const question =
-          [...(body.messages ?? [])].reverse().find((m) => m.role === 'user')?.content ?? ''
-        const call = {
-          id: 'call_0',
-          type: 'function',
-          function: { name: 'knowledge_search', arguments: JSON.stringify({ query: question }) },
-        }
-        if (body.stream) return stream({ tool_calls: [{ index: 0, ...call }] })
-        return send({ choices: [{ message: { content: null, tool_calls: [call] } }] })
-      }
-      if (body.stream) return stream({ content: answer })
-      return send({ choices: [{ message: { content: answer } }] })
+    const companion = companionReply(body, demoReply)
+    if (companion !== null) {
+      if (body.stream) return stream(companion)
+      return send({ choices: [{ message: { content: companion } }] })
     }
     const prompt =
       [...(body.messages ?? [])].reverse().find((m) => m.role === 'user')?.content ?? ''
@@ -188,7 +179,7 @@ const config: AppConfig = {
     embeddingModel: process.env.DEMO_AI_EMBEDDING ?? '',
     timeoutMs: Number(process.env.DEMO_AI_TIMEOUT_MS ?? 30_000),
     extractionTemperature: 0.1,
-    askMaxSteps: 8,
+    conversationMaxSteps: 8,
   },
   maxRequestBytes: 8_388_608,
   queryTimeoutMs: 15_000,

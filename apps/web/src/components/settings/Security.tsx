@@ -233,7 +233,7 @@ export function TokenDialog(): React.ReactElement {
                         : current.filter((scope) => scope !== 'propose'),
                     )
                   }
-                  label="Add: save notes and ask questions"
+                  label="Add: save notes and talk to Datum"
                 />
               </div>
             </div>

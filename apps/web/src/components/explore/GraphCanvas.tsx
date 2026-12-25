@@ -4,7 +4,7 @@ import { Maximize2, Minus, Plus, RotateCcw, X } from 'lucide-react'
 import * as React from 'react'
 import { Button, Segmented } from '../ui'
 import { Layer } from './GraphLayer'
-import { FindBox, GraphPanel, GraphSelection, hasSelection } from './GraphPanel'
+import { GraphPanel, GraphSelection, hasSelection } from './GraphPanel'
 import {
   type Arrange,
   type Arrangement,
@@ -200,9 +200,11 @@ export function Canvas({
     }
   }, [model, memory, compact, arrange, layoutRun])
 
-  React.useEffect(() => {
+  // Measured before the first paint, so the picture never shows up in a corner first.
+  React.useLayoutEffect(() => {
     const element = frame.current
     if (!element) return
+    setSize({ width: element.clientWidth, height: element.clientHeight })
     const observer = new ResizeObserver(([entry]) => {
       if (!entry) return
       setSize({ width: entry.contentRect.width, height: entry.contentRect.height })
@@ -211,7 +213,7 @@ export function Canvas({
     return () => observer.disconnect()
   }, [])
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (fitted.current || !size.width || !size.height) return
     fitted.current = true
     setView(fit(framing(model, size.width), size.width, size.height, compact ? 28 : 56))
@@ -347,6 +349,7 @@ export function Canvas({
     if (compact && node) {
       void navigate({
         to: '.',
+        resetScroll: false,
         search: (previous: Record<string, unknown>) => ({ ...previous, o: node.id }),
       })
       return
@@ -454,13 +457,6 @@ export function Canvas({
       {compact ? null : (
         <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
           {leading}
-          <FindBox
-            model={model}
-            onPick={reveal}
-            placeholder="Find in this graph…"
-            label="Find in this graph"
-            className="w-full lg:hidden"
-          />
           <div className="rail -mx-4 w-[calc(100%+2rem)] px-4 sm:mx-0 sm:contents sm:w-auto sm:px-0">
             {lead}
             <Segmented
@@ -501,7 +497,7 @@ export function Canvas({
       <div className={compact ? '' : 'grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_280px]'}>
         <div
           ref={frame}
-          className={`surface relative overflow-hidden ${compact ? 'h-[380px]' : 'h-[clamp(420px,66dvh,720px)] lg:h-[clamp(520px,calc(100dvh-11rem),900px)]'}`}
+          className={`surface relative overflow-hidden ${compact ? 'h-[380px]' : 'h-[clamp(360px,calc(100dvh-20rem-env(safe-area-inset-bottom)),720px)] sm:h-[clamp(420px,calc(100dvh-14.5rem),900px)]'}`}
           style={{
             backgroundImage: 'radial-gradient(var(--line) 1px, transparent 1px)',
             backgroundSize: '22px 22px',
@@ -622,6 +618,7 @@ export function Canvas({
               } else if (id && event.key.toLowerCase() === 'o') {
                 void navigate({
                   to: '.',
+                  resetScroll: false,
                   search: (previous: Record<string, unknown>) => ({ ...previous, o: id }),
                 })
               } else if (event.key === 'Escape') select(null)

@@ -54,7 +54,12 @@ export function shownName(node: SimNode): string {
  * from the meetup") gets none, so the disc does not pretend to know a name.
  */
 export function initialsOf(label: string): string {
-  const words = label.trim().split(/\s+/).filter(Boolean)
+  const [article, ...rest] = label.trim().split(/\s+/).filter(Boolean)
+  // "The head" and "my neighbour" have no name, but a letter still tells them apart.
+  if (article && rest.length === 1 && /^(the|an?|my|our)$/iu.test(article)) {
+    return ([...(rest[0] ?? '')][0] ?? '').toLocaleUpperCase()
+  }
+  const words = article ? [article, ...rest] : []
   const [head] = words
   if (!head || words.length > 4 || /^\p{Ll}/u.test(head)) return ''
   // Scripts without capitals (\p{Lo}) count as named; particles such as "van" do not.

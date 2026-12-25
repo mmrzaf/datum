@@ -265,6 +265,16 @@
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+  /* A name in a reply reads as part of the sentence and opens its item. */
+  .prose-datum a.mention {
+    color: inherit;
+    text-decoration-color: var(--line-strong);
+    text-decoration-thickness: 1px;
+  }
+  .prose-datum a.mention:hover {
+    color: var(--accent);
+    text-decoration-color: currentcolor;
+  }
   .prose-datum table {
     border-collapse: collapse;
     margin: 0.8em 0;
@@ -289,6 +299,29 @@
   .rise-in {
     animation: rise-in 200ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
   }
+  .prose-datum > :first-child {
+    margin-top: 0;
+  }
+  .prose-datum > :last-child {
+    margin-bottom: 0;
+  }
+  .typing {
+    display: inline-flex;
+    gap: 4px;
+  }
+  .typing i {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--faint);
+    animation: typing 1.2s ease-in-out infinite;
+  }
+  .typing i:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+  .typing i:nth-child(3) {
+    animation-delay: 0.3s;
+  }
   .shimmer {
     background: linear-gradient(
       90deg,
@@ -301,6 +334,16 @@
   }
 }
 
+@keyframes typing {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+  }
+  30% {
+    opacity: 1;
+  }
+}
 @keyframes fade-in {
   from {
     opacity: 0;

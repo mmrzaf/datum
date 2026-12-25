@@ -10,8 +10,8 @@ import { z } from 'zod'
 import { AppShell } from './components/layout/AppShell'
 import { Spinner } from './components/ui'
 import { LoginPage, SetupPage } from './pages/auth'
-import { HomePage } from './pages/Home'
 import { NotFoundPage } from './pages/NotFound'
+import { TalkPage } from './pages/Talk'
 
 function RoutePending(): React.ReactElement {
   return (
@@ -22,7 +22,7 @@ function RoutePending(): React.ReactElement {
 }
 
 /**
- * Heavy and rarely-first screens load on navigation. Home, sign-in and the
+ * Heavy and rarely-first screens load on navigation. The conversation, sign-in and the
  * shell stay in the initial bundle so the first screen never waits for an
  * editor or graph layout. Plain React.lazy avoids the conditional `use()`
  * warning in the router's own lazy component.
@@ -49,6 +49,7 @@ function lazyPage<Module, Name extends keyof Module>(
 
 const ExplorePage = lazyPage(() => import('./pages/Explore'), 'ExplorePage')
 const ImportPage = lazyPage(() => import('./pages/FoundationRun'), 'ImportPage')
+const NotesPage = lazyPage(() => import('./pages/Notes'), 'NotesPage')
 const ObjectPage = lazyPage(() => import('./pages/Object'), 'ObjectPage')
 const OntologyPage = lazyPage(() => import('./pages/Ontology'), 'OntologyPage')
 const OntologyDetailPage = lazyPage(() => import('./pages/Ontology'), 'OntologyDetailPage')
@@ -58,6 +59,7 @@ const ViewDetailPage = lazyPage(() => import('./pages/Views'), 'ViewDetailPage')
 const ViewsPage = lazyPage(() => import('./pages/Views'), 'ViewsPage')
 const ViewEditorPage = lazyPage(() => import('./components/views/ViewEditor'), 'ViewEditorPage')
 const ViewEditPage = lazyPage(() => import('./pages/Views'), 'ViewEditRoute')
+const YouPage = lazyPage(() => import('./pages/You'), 'YouPage')
 
 const BARE_PATHS = new Set(['/login', '/setup'])
 
@@ -70,12 +72,7 @@ function RootLayout(): React.ReactElement {
 // not parse falls back to its default so the rest of the link still works.
 const rootRoute = createRootRoute({
   validateSearch: (search) =>
-    z
-      .object({
-        o: z.string().max(64).optional().catch(undefined),
-        ask: z.string().max(10_000).optional().catch(undefined),
-      })
-      .parse(search),
+    z.object({ o: z.string().max(64).optional().catch(undefined) }).parse(search),
   component: RootLayout,
   notFoundComponent: NotFoundPage,
 })
@@ -91,10 +88,22 @@ const loginRoute = createRoute({
   component: LoginPage,
 })
 
-const homeRoute = createRoute({
+const talkRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
-  component: HomePage,
+  component: TalkPage,
+})
+
+const notesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'notes',
+  component: NotesPage,
+})
+
+const youRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'you',
+  component: YouPage,
 })
 
 const exploreRoute = createRoute({
@@ -190,7 +199,9 @@ const settingsRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   setupRoute,
   loginRoute,
-  homeRoute,
+  talkRoute,
+  notesRoute,
+  youRoute,
   exploreRoute,
   inboxRoute,
   objectRoute,

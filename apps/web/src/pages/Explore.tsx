@@ -29,8 +29,8 @@ import {
   useTrail,
   useViews,
 } from '../lib/hooks'
-import { ObjectLink } from '../lib/shell'
-import { cn, hitLabel, relativeTime } from '../lib/utils'
+import { ObjectLink, useShell } from '../lib/shell'
+import { cn, hitLabel, relativeTime, withoutLabel } from '../lib/utils'
 
 type View = 'list' | 'graph' | 'timeline'
 type Scope = 'all' | 'entity' | 'source'
@@ -61,26 +61,6 @@ function useDebounced<T>(value: T, delay: number): T {
     return () => clearTimeout(timer)
   }, [value, delay])
   return debounced
-}
-
-/** Index text starts with the item's own name; drop that so the line adds something. */
-function withoutLabel(snippet: string, label: string): string {
-  let rest = snippet
-  let matched = 0
-  const target = label.trim().toLowerCase()
-  while (rest.length && matched < target.length) {
-    if (rest.startsWith('<')) {
-      const end = rest.indexOf('>')
-      if (end === -1) break
-      rest = rest.slice(end + 1)
-    } else if (rest[0]?.toLowerCase() === target[matched]) {
-      rest = rest.slice(1)
-      matched += 1
-    } else {
-      return snippet
-    }
-  }
-  return matched === target.length ? rest.replace(/^(<\/?mark>|[\s:\-—.,])+/i, '') : snippet
 }
 
 function HitRow({ hit }: { hit: SearchHit }): React.ReactElement {
@@ -329,7 +309,7 @@ function Landing({
           </div>
         ) : (
           <p className="text-sm text-muted">
-            Nothing here yet. Write a note on the home page and the things in it will show up here.
+            Nothing here yet. Tell Datum about your day and the things in it will show up here.
           </p>
         )}
       </section>
@@ -363,6 +343,7 @@ function Landing({
 }
 
 export function ExplorePage(): React.ReactElement {
+  const shell = useShell()
   const search = useSearch({ from: '/explore' })
   const navigate = useNavigate({ from: '/explore' })
   const [text, setText] = React.useState(search.q ?? '')
@@ -492,7 +473,7 @@ export function ExplorePage(): React.ReactElement {
         />
       </div>
 
-      {hasScope && types.length ? (
+      {hasScope && types.length && (view !== 'graph' || typeKey) ? (
         <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
           <button
             type="button"
@@ -587,15 +568,15 @@ export function ExplorePage(): React.ReactElement {
               ) : (
                 <EmptyState
                   title={`No matches for “${q}”`}
-                  description="Try fewer or different words, or ask a question on the home page."
+                  description="Try fewer or different words, or bring it up with Datum."
                   action={
-                    <Link
-                      to="/"
-                      search={{ ask: q }}
+                    <button
+                      type="button"
+                      onClick={() => shell.talk({ say: q })}
                       className="text-sm font-medium text-accent hover:underline"
                     >
-                      Ask “{q}”
-                    </Link>
+                      Say “{q}” to Datum
+                    </button>
                   }
                 />
               )

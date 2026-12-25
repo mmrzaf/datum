@@ -8,7 +8,7 @@ import type {
   Validity,
 } from '@datum/contracts'
 import { formatDateValue, type Value } from '@datum/contracts'
-import { formatValue } from '@datum/kernel'
+import { formatMoneyExact, formatValue } from '@datum/kernel'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
@@ -35,17 +35,10 @@ import type * as React from 'react'
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { api } from '../lib/api'
+import { connectionWords } from '../lib/connection-words'
 import { useOwnerLabel } from '../lib/hooks'
 import { ObjectLink } from '../lib/shell'
-import {
-  basisLabel,
-  cn,
-  formatDate,
-  formatMoney,
-  modalityLabel,
-  statusLabel,
-  statusTone,
-} from '../lib/utils'
+import { basisLabel, cn, formatDate, modalityLabel, statusLabel, statusTone } from '../lib/utils'
 import { Badge } from './ui'
 
 export function ObjectIcon({
@@ -203,9 +196,10 @@ export function ValidityText({
   className?: string
 }): React.ReactElement | null {
   if (validity.kind !== 'interval') return null
-  const from = validity.from ? formatDateValue(validity.from) : '…'
-  const to = validity.to ? formatDateValue(validity.to) : '…'
-  const text = `${from} → ${to}`
+  const from = validity.from ? formatDateValue(validity.from) : null
+  const to = validity.to ? formatDateValue(validity.to) : null
+  if (!from && !to) return null
+  const text = from && to ? `${from} to ${to}` : from ? `since ${from}` : `until ${to}`
   return <span className={cn('text-xs text-muted', className)}>{text}</span>
 }
 
@@ -240,11 +234,13 @@ export function ValueView({ value }: { value: Value }): React.ReactElement {
     case 'decimal':
       return <span className="font-mono text-sm">{value.value}</span>
     case 'money':
-      return <span className="font-mono text-sm">{formatMoney(value.amount, value.currency)}</span>
+      return (
+        <span className="font-mono text-sm">{formatMoneyExact(value.amount, value.currency)}</span>
+      )
     case 'rate':
       return (
         <span className="font-mono text-sm">
-          {formatMoney(value.amount, value.currency)} / {value.per}
+          {formatMoneyExact(value.amount, value.currency)} / {value.per}
           {value.basis && value.basis !== 'unknown' ? ` ${value.basis}` : ''}
         </span>
       )
@@ -384,12 +380,17 @@ export function PropertyList({
   if (!claims.length) return <p className="text-sm text-muted">{empty}</p>
   return (
     <dl className="divide-y divide-line">
-      {claims.map((claim) => (
+      {claims.map((claim, index) => (
         <div
           key={claim.assertionId}
           className="grid gap-1 py-3 first:pt-0 sm:grid-cols-[180px_1fr] sm:gap-4"
         >
-          <dt className="text-sm font-medium text-muted">{claim.propertyLabel}</dt>
+          <dt className="text-sm font-medium text-muted">
+            {/* Several of one kind in a row need to be told what they are only once. */}
+            <span className={cn(claims[index - 1]?.propertyKey === claim.propertyKey && 'sr-only')}>
+              {claim.propertyLabel}
+            </span>
+          </dt>
           <dd className="min-w-0">
             <div className="text-sm leading-relaxed text-ink">
               {claim.assertedBy ? (
@@ -435,9 +436,7 @@ export function RelationCard({
   selfId?: string
 }): React.ReactElement {
   const nameOf = useOwnerLabel()
-  const roles = selfId
-    ? relation.roles.filter((role) => role.object?.id !== selfId)
-    : relation.roles
+  const { title, others } = connectionWords(relation, selfId, nameOf)
   return (
     <Link
       to="/objects/$id"
@@ -449,19 +448,26 @@ export function RelationCard({
           {relation.assertedBy ? (
             <span className="font-normal text-muted">{relation.assertedBy} says: </span>
           ) : null}
-          {relation.typeLabel}
+          {title}
         </span>
         <StatusBadge status={relation.status} quiet />
-        <ModalityBadge modality={relation.modality} quiet />
+        {/* A promise is a plan by nature; saying so adds nothing. */}
+        {relation.typeKey === 'core.commitment' ? null : (
+          <ModalityBadge modality={relation.modality} quiet />
+        )}
         {!hideSubject && relation.isSubject ? <Badge tone="outline">subject</Badge> : null}
       </div>
+      {relation.about ? <p className="mt-1 text-sm text-ink-soft">{relation.about}</p> : null}
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-        {(roles.length ? roles : relation.roles).map((role) => (
+        {others.map((role) => (
           <span
             key={`${role.roleKey}-${role.display}`}
             className="inline-flex items-center gap-1 text-sm text-muted"
           >
-            <span className="text-xs text-faint">{role.roleLabel}</span>
+            {/* With only one other in it, the kind of connection already says what they are. */}
+            {selfId && others.length === 1 ? null : (
+              <span className="text-xs text-faint">{role.roleLabel}</span>
+            )}
             {role.object ? (
               <span className="text-ink-soft">{nameOf(role.object)}</span>
             ) : (
@@ -483,7 +489,7 @@ export function RelationCard({
 }
 
 /** A name in running text that opens the item it stands for. */
-export function MentionChip({
+export function MentionLink({
   id,
   children,
 }: {
@@ -503,13 +509,8 @@ export function MentionChip({
       {...(object
         ? { title: [object.label, kind, object.subtitle].filter(Boolean).join(' · ') }
         : {})}
-      className="mx-px inline-flex items-baseline gap-1 rounded bg-accent-soft px-1 font-medium text-accent hover:underline"
+      className="mention"
     >
-      <ObjectIcon
-        typeKeys={object?.typeKeys ?? []}
-        {...(object ? { kind: object.kind } : {})}
-        className="h-3 w-3 self-center"
-      />
       {children}
     </ObjectLink>
   )
@@ -541,7 +542,7 @@ export function Markdown({
           a: ({ href, children: linkChildren }) => {
             if (href?.startsWith('datum-object:')) {
               return (
-                <MentionChip id={href.slice('datum-object:'.length)}>{linkChildren}</MentionChip>
+                <MentionLink id={href.slice('datum-object:'.length)}>{linkChildren}</MentionLink>
               )
             }
             return (

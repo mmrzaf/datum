@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   BookOpen,
   GitBranch,
+  MessageCircle,
   MoreHorizontal,
   PencilLine,
   PenLine,
@@ -46,9 +47,11 @@ import {
 } from '../components/ui'
 import { api, invalidateObject } from '../lib/api'
 import { useFinance, useInterpretSource, useObject, useOwnerLabel, useStatus } from '../lib/hooks'
+import { useShell } from '../lib/shell'
 import { formatDate, formatDateTime, kindLabel } from '../lib/utils'
 
 export function ObjectPage(): React.ReactElement {
+  const shell = useShell()
   const nameOf = useOwnerLabel()
   const { id } = useParams({ from: '/objects/$id' })
   const detail = useObject(id)
@@ -173,22 +176,17 @@ export function ObjectPage(): React.ReactElement {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => shell.talk({ about: { id: object.id, label: object.label } })}
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              Talk about it
+            </Button>
             <Button variant="secondary" size="sm" onClick={() => setAdding((value) => !value)}>
               <PenLine className="h-3.5 w-3.5" />
               Add a note
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() =>
-                void navigate({
-                  to: '/',
-                  search: { ask: `What do I know about ${object.label}?` },
-                })
-              }
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              Ask
             </Button>
             {isEntity || object.kind === 'relation' ? (
               <Button
@@ -241,17 +239,6 @@ export function ObjectPage(): React.ReactElement {
                 }}
                 onDone={() => void detail.refetch()}
               />
-            ) : object.kind === 'entity' ? (
-              <>
-                <AddClaimDialog objectId={object.id} onDone={() => invalidateObject(object.id)} />
-                <AddRelationDialog
-                  object={object}
-                  onDone={() => {
-                    void detail.refetch()
-                    invalidateObject(object.id)
-                  }}
-                />
-              </>
             ) : object.kind === 'relation' ? (
               <>
                 <AddClaimDialog objectId={object.id} onDone={() => invalidateObject(object.id)} />
@@ -296,19 +283,6 @@ export function ObjectPage(): React.ReactElement {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent>
-                {isEntity ? (
-                  <DropdownItem
-                    onSelect={() =>
-                      void navigate({
-                        to: '/',
-                        search: { ask: `What do I know about ${object.label}?` },
-                      })
-                    }
-                  >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    Ask about this
-                  </DropdownItem>
-                ) : null}
                 <DropdownItem onSelect={() => void navigator.clipboard.writeText(object.id)}>
                   Copy ID
                 </DropdownItem>
@@ -323,7 +297,6 @@ export function ObjectPage(): React.ReactElement {
             contextObject={{ id: object.id, label: object.label }}
             threadId={contextThread}
             autoFocus
-            compact
             onCancel={() => setAdding(false)}
             onSaved={(response) => {
               setContextThread(response.threadId)
@@ -499,27 +472,23 @@ export function ObjectPage(): React.ReactElement {
               ) : null}
             </div>
             <aside className="space-y-4">
-              <div className="surface p-4">
-                <div className="section-title">At a glance</div>
-                <div className="mt-2 space-y-1.5 text-xs">
-                  <div className="flex justify-between">
-                    <span className="text-muted">Facts</span>
-                    <span className="font-mono text-ink-soft">{data.assertions.length}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted">Connections</span>
-                    <span className="font-mono text-ink-soft">{data.relations.length}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted">Sources</span>
-                    <span className="font-mono text-ink-soft">{data.evidence.length}</span>
-                  </div>
-                </div>
-              </div>
               {isEntity ? (
                 <div className="px-1">
                   <div className="section-title">Manage</div>
-                  <div className="mt-2 flex flex-col items-start gap-1">
+                  <div className="mt-2 mb-3 flex flex-wrap gap-2">
+                    <AddClaimDialog
+                      objectId={object.id}
+                      onDone={() => invalidateObject(object.id)}
+                    />
+                    <AddRelationDialog
+                      object={object}
+                      onDone={() => {
+                        void detail.refetch()
+                        invalidateObject(object.id)
+                      }}
+                    />
+                  </div>
+                  <div className="flex flex-col items-start gap-1">
                     <MergeDialog objectId={object.id} onDone={() => invalidateObject(object.id)} />
                     <SplitDialog
                       object={{ id: object.id, label: object.label }}

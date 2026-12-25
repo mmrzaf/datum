@@ -1,22 +1,23 @@
 import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router'
 import {
   Compass,
-  Home,
   Inbox,
   Layers,
   LogOut,
+  MessageCircle,
   Moon,
   Network,
-  PenLine,
+  NotebookText,
   Search,
   Settings,
   Stethoscope,
   Sun,
+  UserRound,
 } from 'lucide-react'
 import * as React from 'react'
 import { pruneExpiredDrafts } from '../../lib/drafts'
 import { useInboxCount, useLogout, useSession } from '../../lib/hooks'
-import { type CaptureRequest, ShellProvider } from '../../lib/shell'
+import { type CaptureRequest, ShellProvider, type TalkRequest } from '../../lib/shell'
 import { cn, initials } from '../../lib/utils'
 import { QuickCapture } from '../capture/QuickCapture'
 import { ObjectSheet } from '../sheet/ObjectSheet'
@@ -122,13 +123,20 @@ export function AppShell({ children }: { children?: React.ReactNode }): React.Re
     request: {},
   })
   const pathname = useLocation().pathname
+  const [talkRequest, setTalkRequest] = React.useState<TalkRequest | null>(null)
 
   const actions = React.useMemo(
     () => ({
       openCapture: (request: CaptureRequest = {}) => setCapture({ open: true, request }),
       openFinder: (text = '') => setFinder({ open: true, text }),
+      talk: (request: TalkRequest) => {
+        setTalkRequest(request)
+        void navigate({ to: '/', search: {} })
+      },
+      talkRequest,
+      clearTalk: () => setTalkRequest(null),
     }),
-    [],
+    [navigate, talkRequest],
   )
 
   React.useEffect(() => {
@@ -212,23 +220,29 @@ export function AppShell({ children }: { children?: React.ReactNode }): React.Re
       <div className="min-h-screen bg-canvas pb-[calc(4.5rem+env(safe-area-inset-bottom))] sm:pb-0">
         <header className="sticky top-0 z-30 border-b border-line bg-canvas/90 backdrop-blur-md">
           <div className="mx-auto flex h-14 max-w-[1120px] items-center gap-2 px-4 sm:gap-3 sm:px-6">
-            <Link to="/" aria-label="Datum home" className="mr-1 text-accent">
+            <Link to="/" aria-label="Datum" className="mr-1 text-accent">
               <DatumMark className="h-7 w-7" />
             </Link>
             <nav aria-label="Main" className="hidden items-center gap-0.5 sm:flex">
               <NavLink to="/" exact>
-                Home
+                Talk
               </NavLink>
+              <NavLink to="/notes">Notes</NavLink>
+              <NavLink to="/you">You</NavLink>
               <NavLink to="/explore">Explore</NavLink>
             </nav>
             <button
               type="button"
               onClick={() => actions.openFinder()}
-              className="mx-auto flex h-9 min-w-0 max-w-md flex-1 items-center gap-2 rounded-lg border border-line bg-panel px-3 text-sm text-muted transition-colors hover:border-line-strong"
-              aria-label="Search or ask"
+              className={cn(
+                'mx-auto flex h-9 min-w-0 max-w-md flex-1 items-center gap-2 rounded-lg border border-line bg-panel px-3 text-sm text-muted transition-colors hover:border-line-strong',
+                // Explore is a search page itself; two boxes would only make one wonder which to use.
+                pathname === '/explore' && 'invisible',
+              )}
+              aria-label="Search"
             >
               <Search className="h-4 w-4 shrink-0" />
-              <span className="truncate">Search or ask</span>
+              <span className="truncate">Search</span>
               <span className="ml-auto hidden items-center gap-1 sm:flex">
                 <Kbd>⌘</Kbd>
                 <Kbd>K</Kbd>
@@ -313,19 +327,17 @@ export function AppShell({ children }: { children?: React.ReactNode }): React.Re
 
         <nav
           aria-label="Main"
-          className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-3 border-t border-line bg-canvas/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:hidden"
+          className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-line bg-canvas/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:hidden"
         >
-          <TabLink to="/" exact icon={<Home className="h-5 w-5" />}>
-            Home
+          <TabLink to="/" exact icon={<MessageCircle className="h-5 w-5" />}>
+            Talk
           </TabLink>
-          <button
-            type="button"
-            onClick={() => actions.openCapture()}
-            className="flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-accent"
-          >
-            <PenLine className="h-5 w-5" />
-            Write
-          </button>
+          <TabLink to="/notes" icon={<NotebookText className="h-5 w-5" />}>
+            Notes
+          </TabLink>
+          <TabLink to="/you" icon={<UserRound className="h-5 w-5" />}>
+            You
+          </TabLink>
           <TabLink to="/explore" icon={<Compass className="h-5 w-5" />}>
             Explore
           </TabLink>

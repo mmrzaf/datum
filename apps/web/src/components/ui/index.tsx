@@ -375,7 +375,7 @@ export function TabsTrigger({
   return (
     <TabsPrimitive.Trigger
       value={value}
-      className="-mx-1 -mb-px rounded-sm px-1 focus-visible:outline-offset-[-2px] whitespace-nowrap border-b-2 border-transparent pt-2 pb-2.5 text-sm font-medium text-muted transition-colors hover:text-ink data-[state=active]:border-accent data-[state=active]:text-ink"
+      className="-mx-1 -mb-px px-1 focus-visible:outline-offset-[-2px] whitespace-nowrap border-b-2 border-transparent pt-2 pb-2.5 text-sm font-medium text-muted transition-colors hover:text-ink data-[state=active]:border-accent data-[state=active]:text-ink"
     >
       {children}
     </TabsPrimitive.Trigger>

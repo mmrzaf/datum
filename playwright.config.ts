@@ -38,7 +38,8 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      command: `pnpm exec vite --config apps/web/vite.config.ts --port ${webPort}`,
+      // The built application, as it ships.
+      command: `pnpm exec vite build --config apps/web/vite.config.ts && pnpm exec vite preview --config apps/web/vite.config.ts --port ${webPort} --strictPort`,
       url: `http://localhost:${webPort}`,
       reuseExistingServer: false,
       timeout: 120_000,

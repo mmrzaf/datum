@@ -1,4 +1,4 @@
-import type { ExtractionResult } from '@datum/contracts'
+import type { ExtractionResult, ProposalDetail } from '@datum/contracts'
 import { canCreateSuggestion, isAdvisoryDiagnostic, isBlockingDiagnostic } from '@datum/contracts'
 import { AlertTriangle, Check, Link2, PencilLine } from 'lucide-react'
 import * as React from 'react'
@@ -17,6 +17,32 @@ import { Badge, Button, Dialog, DialogContent, Spinner } from '../ui'
 import { FixByText, startEditing, valueLabel } from './extraction-edit'
 import { SuggestionSection, UnresolvedSection } from './Leftovers'
 import { ProposalEditor } from './ProposalEditor'
+
+/** A change to something already known, the way it would be said. */
+function changeWords(item: ProposalDetail['preview']['updates'][number]): string {
+  const on = item.toLabel ? ` ${item.toLabel}` : ''
+  switch (item.change) {
+    case 'ended':
+      return on ? `ended${on}` : 'has ended'
+    case 'corrected':
+      return `corrected to ${[
+        item.fromLabel ? `from ${item.fromLabel}` : null,
+        item.toLabel ? `until ${item.toLabel}` : null,
+      ]
+        .filter(Boolean)
+        .join(' ')}`
+    case 'started':
+      return item.fromLabel ? `came true from ${item.fromLabel}` : 'has come true'
+    case 'moved':
+      return `now due${on}`
+    case 'paid':
+      return `paid${item.amountLabel ? ` ${item.amountLabel}` : ''}${on}`
+    case 'done':
+      return `done${on}`
+    case 'dropped':
+      return `no longer to be done`
+  }
+}
 
 export function ProposalDialog({
   proposalId,
@@ -393,18 +419,7 @@ export function ProposalDialog({
                       >
                         <div>
                           <span className="font-medium text-ink">{item.connectionLabel}</span>
-                          <span className="text-muted">
-                            {item.change === 'ended'
-                              ? item.toLabel
-                                ? ` · ended ${item.toLabel}`
-                                : ' · has ended'
-                              : ` · corrected to ${[
-                                  item.fromLabel ? `from ${item.fromLabel}` : null,
-                                  item.toLabel ? `until ${item.toLabel}` : null,
-                                ]
-                                  .filter(Boolean)
-                                  .join(' ')}`}
-                          </span>
+                          <span className="text-muted">{` · ${changeWords(item)}`}</span>
                         </div>
                         {item.quote ? (
                           <blockquote className="mt-1 border-l border-accent/40 pl-2 text-xs italic text-muted">

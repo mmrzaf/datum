@@ -4,8 +4,8 @@ import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { AlertTriangle, ArrowRight, BookOpen, Check, Inbox, Link2, Sparkles } from 'lucide-react'
 import * as React from 'react'
 import { toast } from 'sonner'
-import { ClarificationPrompt } from '../components/home/Clarification'
 import { ObjectChip, StatusBadge } from '../components/knowledge'
+import { ClarificationPrompt } from '../components/notes/Clarification'
 import { AddTypeButton } from '../components/ontology/AddTypeButton'
 import { DefinitionEditor } from '../components/ontology/DefinitionEditor'
 import { ProposalDialog } from '../components/review/ProposalDialog'
@@ -41,6 +41,7 @@ import {
   useProposals,
   useReview,
 } from '../lib/hooks'
+import { useShell } from '../lib/shell'
 import { plural, relativeTime } from '../lib/utils'
 
 function ClassifyDialog({ entity }: { entity: { id: string; label: string } }): React.ReactElement {
@@ -234,6 +235,7 @@ function ProposalCard({
   proposal: ProposalSummary
   onOpen: () => void
 }): React.ReactElement {
+  const shell = useShell()
   const added = proposal.autoApplied
     ? proposal.autoApplied.claims +
       proposal.autoApplied.relations +
@@ -285,15 +287,17 @@ function ProposalCard({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Link
-            to="/"
-            search={{
-              ask: `Let's sort out this pending finding (${proposal.id}): ${proposal.summary || proposal.sourceTitle}`,
-            }}
+          <button
+            type="button"
+            onClick={() =>
+              shell.talk({
+                finding: { id: proposal.id, label: proposal.summary || proposal.sourceTitle },
+              })
+            }
             className="text-sm text-accent hover:underline"
           >
             Talk about it
-          </Link>
+          </button>
           <Button variant="secondary" size="sm" onClick={onOpen}>
             Review
             <ArrowRight className="h-3.5 w-3.5" />
@@ -470,6 +474,15 @@ function ReflectBar(): React.ReactElement {
   )
 }
 
+const INBOX_TABS = [
+  { value: 'proposals', label: 'Findings' },
+  { value: 'conflicts', label: 'Conflicts' },
+  { value: 'unresolved', label: 'Who is this?' },
+  { value: 'suggestions', label: 'New types' },
+  { value: 'questions', label: 'Questions' },
+  { value: 'connections', label: 'Worth a look' },
+] as const
+
 export function InboxPage(): React.ReactElement {
   const review = useReview()
   const proposals = useProposals()
@@ -509,14 +522,7 @@ export function InboxPage(): React.ReactElement {
 
   const count = useInboxCount()
   // With no tab chosen, open the first one that has something waiting.
-  const tab =
-    search.tab ??
-    (count.proposals ? 'proposals' : null) ??
-    (count.conflicts ? 'conflicts' : null) ??
-    (count.unresolved ? 'unresolved' : null) ??
-    (count.suggestions ? 'suggestions' : null) ??
-    (count.questions ? 'questions' : null) ??
-    'proposals'
+  const tab = search.tab ?? INBOX_TABS.find((item) => count[item.value])?.value ?? 'proposals'
   const pendingProposals = (proposals.data ?? []).filter(
     (proposal) => proposal.status === 'pending',
   )
@@ -529,41 +535,21 @@ export function InboxPage(): React.ReactElement {
         actions={
           count.total > 0 ? (
             <Badge tone="accent">{count.total} open</Badge>
-          ) : (
+          ) : count.ready ? (
             <Badge tone="success">All clear</Badge>
-          )
+          ) : null
         }
       />
       <Tabs value={tab} onValueChange={changeTab}>
         <TabsList>
-          <TabsTrigger value="proposals">
-            Findings{' '}
-            {count.proposals ? <span className="ml-1 text-faint">{count.proposals}</span> : null}
-          </TabsTrigger>
-          <TabsTrigger value="conflicts">
-            Conflicts{' '}
-            {count.conflicts ? <span className="ml-1 text-faint">{count.conflicts}</span> : null}
-          </TabsTrigger>
-          <TabsTrigger value="unresolved">
-            Who is this?{' '}
-            {count.unresolved ? <span className="ml-1 text-faint">{count.unresolved}</span> : null}
-          </TabsTrigger>
-          <TabsTrigger value="suggestions">
-            New types{' '}
-            {count.suggestions ? (
-              <span className="ml-1 text-faint">{count.suggestions}</span>
-            ) : null}
-          </TabsTrigger>
-          <TabsTrigger value="questions">
-            Questions{' '}
-            {count.questions ? <span className="ml-1 text-faint">{count.questions}</span> : null}
-          </TabsTrigger>
-          <TabsTrigger value="connections">
-            Worth a look{' '}
-            {count.connections ? (
-              <span className="ml-1 text-faint">{count.connections}</span>
-            ) : null}
-          </TabsTrigger>
+          {INBOX_TABS.filter((item) => count[item.value] || item.value === tab).map((item) => (
+            <TabsTrigger key={item.value} value={item.value}>
+              {item.label}
+              {count[item.value] ? (
+                <span className="ml-2 text-faint">{count[item.value]}</span>
+              ) : null}
+            </TabsTrigger>
+          ))}
         </TabsList>
 
         <TabsContent value="proposals">
