@@ -36,11 +36,11 @@ export function QuickCapture({
               <X className="h-4 w-4" />
             </DialogPrimitive.Close>
             <Composer
-              key={`${request.context?.id ?? 'none'}:${request.text ?? ''}`}
+              key={`${request.context?.id ?? 'none'}:${request.threadId ?? ''}:${request.text ?? ''}`}
               {...(request.text ? { initialText: request.text } : {})}
+              {...(request.threadId ? { threadId: request.threadId } : {})}
               {...(request.context ? { contextObject: request.context } : {})}
               autoFocus
-              compact
               className="shadow-lg"
               onSaved={(response) => {
                 onOpenChange(false)
@@ -55,6 +55,7 @@ export function QuickCapture({
                     onClick: () =>
                       void navigate({
                         to: '.',
+                        resetScroll: false,
                         search: (previous: Record<string, unknown>) => ({
                           ...previous,
                           o: response.sourceId,
@@ -62,10 +63,6 @@ export function QuickCapture({
                       }),
                   },
                 })
-              }}
-              onAsk={(question) => {
-                onOpenChange(false)
-                void navigate({ to: '/', search: { ask: question } })
               }}
             />
           </div>

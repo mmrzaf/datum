@@ -313,6 +313,7 @@ describe('drawing people', () => {
     expect(initialsOf('Lotte')).toBe('L')
     expect(initialsOf('Maren van der Berg')).toBe('MB')
     expect(initialsOf('王小明')).toBe('王')
+    expect(initialsOf('the head')).toBe('H')
     expect(initialsOf('the robotics guy')).toBe('')
     expect(initialsOf('The robotics guy from the meetup')).toBe('')
   })

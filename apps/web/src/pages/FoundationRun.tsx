@@ -21,7 +21,7 @@ import {
   statusLabel,
   statusTone,
 } from '../components/foundation/RunParts'
-import { ClarificationPrompt } from '../components/home/Clarification'
+import { ClarificationPrompt } from '../components/notes/Clarification'
 import { Badge, Button, PageHeader, Spinner } from '../components/ui'
 import { queryClient } from '../lib/api'
 import {
@@ -30,12 +30,14 @@ import {
   useFoundation,
   useReprocessFoundation,
   useResumeFoundation,
+  useStatus,
 } from '../lib/hooks'
 import { cn, formatDate, formatDateTime, relativeTime } from '../lib/utils'
 
 export function ImportPage(): React.ReactElement {
   const { id } = useParams({ from: '/imports/$id' })
   const run = useFoundation(id)
+  const status = useStatus()
   const cancel = useCancelFoundation()
   const resume = useResumeFoundation()
   const reprocess = useReprocessFoundation()
@@ -57,7 +59,7 @@ export function ImportPage(): React.ReactElement {
           {run.error?.message ?? 'It may have been removed.'}
         </p>
         <Link to="/" className="mt-5 inline-flex text-sm text-accent hover:underline">
-          Back to Home
+          Back to Talk
         </Link>
       </div>
     )
@@ -154,19 +156,27 @@ export function ImportPage(): React.ReactElement {
         }
       />
 
-      {detail.error ? (
+      {detail.error || detail.status === 'waiting_model' ? (
         <div className="mb-8 border-l-2 border-warning bg-warning-soft/40 px-4 py-3">
           <p className="flex items-center gap-2 text-sm text-ink-soft">
             <AlertTriangle className="h-3.5 w-3.5 text-warning" />
-            {detail.error.message}
+            {detail.status === 'waiting_model'
+              ? 'The model is out. The text is saved and nothing already read is lost.'
+              : detail.error?.message}
           </p>
           {detail.status === 'waiting_model' ? (
             <p className="mt-1 pl-5 text-xs text-muted">
-              The text is saved. Set up a model in{' '}
-              <Link to="/settings" className="text-accent hover:underline">
-                Settings
-              </Link>{' '}
-              and continue; nothing already read is lost.
+              {status.data?.ai.extractionAvailable ? (
+                'Reading goes on by itself as soon as it is back.'
+              ) : (
+                <>
+                  Set one up in{' '}
+                  <Link to="/settings" className="text-accent hover:underline">
+                    Settings
+                  </Link>{' '}
+                  to go on.
+                </>
+              )}
             </p>
           ) : null}
         </div>
@@ -367,7 +377,6 @@ export function ImportPage(): React.ReactElement {
             </p>
             <div className="mt-3">
               <Composer
-                compact
                 contextObject={{ id: detail.sourceId, label: detail.title }}
                 threadId={detail.threadId}
                 onSaved={() => {

@@ -62,6 +62,12 @@ export function requireVariableKind(
   }
 }
 
+const KIND_USE = {
+  entity_type: 'a type of thing (an entity pattern)',
+  relation_type: 'a type of connection (a relation pattern)',
+  property: 'a property (a property pattern, filter or projection)',
+} as const
+
 export function definitionIdsFor(
   catalog: CatalogSnapshot,
   key: string,
@@ -69,8 +75,9 @@ export function definitionIdsFor(
   expectedKind: 'entity_type' | 'relation_type' | 'property',
 ): string[] {
   const entry = catalog.requireKey(key)
-  if (entry.kind !== expectedKind)
-    throw queryError(`${key} is not a ${expectedKind.replace('_', ' ')}`)
+  if (entry.kind !== expectedKind) {
+    throw queryError(`${key} is ${KIND_USE[entry.kind]}, not ${KIND_USE[expectedKind]}`)
+  }
   if (!includeSubtypes) return [entry.id]
   const closure = new Set(typeDescendants(key, catalog.kernel))
   return catalog.entries
@@ -202,6 +209,20 @@ export function roleExpressionForRelation(relation: Fragment, roleKey: string): 
       LEFT JOIN values v ON v.id = rp.value_id
      WHERE vrr.relation_id = ${relation} AND rp.role_key = ${roleKey}
   ), '[]'::jsonb)`
+}
+
+/** When a connection held, as its evidence dates it. Several accounts of it: the dated one first. */
+export function periodExpression(relation: Fragment): Fragment {
+  return sql`COALESCE((
+    SELECT jsonb_strip_nulls(jsonb_build_object(
+             'from', ar.valid_from->>'value', 'to', ar.valid_to->>'value'))
+      FROM propositions p
+      JOIN visible_assertions va ON va.proposition_id = p.id
+      JOIN assertion_revisions ar ON ar.id = va.revision_id
+     WHERE p.kind = 'relation' AND p.relation_id = ${relation} AND va.polarity = 'positive'
+     ORDER BY (va.validity_kind = 'interval') DESC, va.created_at DESC, va.assertion_id
+     LIMIT 1
+  ), '{}'::jsonb)`
 }
 
 export function quoteIdentifier(name: string): string {

@@ -1,6 +1,15 @@
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { ensureSignedIn, headers, OWNER_PASSWORD, rememberSession } from './support'
+import {
+  ensureSignedIn,
+  headers,
+  OWNER_PASSWORD,
+  REPLY,
+  rememberSession,
+  say,
+  talkBox,
+  write,
+} from './support'
 
 const CAPTURE =
   'Met Daniel today. He develops embedded systems. Need to pay €240 electricity bill before December 15.'
@@ -22,33 +31,105 @@ function foundationNarrative(): string {
 
 test.describe.configure({ mode: 'serial' })
 
-test('first run creates the owner and reaches home', async ({ page }) => {
+test('first run creates the owner and is ready to talk', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Set up Datum' })).toBeVisible()
   await page.getByLabel('Your name').fill('Jordan')
   await page.getByLabel('Password', { exact: true }).fill(OWNER_PASSWORD)
   await page.getByLabel('Confirm password').fill(OWNER_PASSWORD)
   await page.getByRole('button', { name: 'Continue' }).click()
-  await expect(page.getByRole('heading', { name: /, Jordan/ })).toBeVisible()
-  await expect(page.getByRole('textbox', { name: 'Write or ask anything' })).toBeVisible()
+  await expect(page.getByText('Hi Jordan.')).toBeVisible({ timeout: 15_000 })
+  await expect(talkBox(page)).toBeVisible()
   await rememberSession(page)
 })
 
-test('captures a sentence and leaves it stored before interpretation', async ({ page }) => {
+test('talks, answers and keeps what was told as a note in the same words', async ({ page }) => {
   await ensureSignedIn(page)
-  await page.getByRole('textbox', { name: 'Write or ask anything' }).fill(CAPTURE)
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page.getByRole('textbox', { name: 'Write or ask anything' })).toHaveValue('')
-  await expect(page.getByRole('link', { name: /Met Daniel today/ }).first()).toBeVisible()
+  await say(page, CAPTURE)
+  await page.reload()
+  await expect(page.getByText(CAPTURE)).toBeVisible()
+  await expect(page.getByText(REPLY)).toBeVisible()
+  await page.goto('/notes')
+  await expect(page.getByText(/Met Daniel today/).first()).toBeVisible({ timeout: 15_000 })
 
+  await page.goto('/')
   await page.getByRole('button', { name: 'Add a task' }).click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('What needs doing?').fill('Renew passport')
+  await dialog.getByLabel('What needs doing?').fill('Water the lemon tree')
   await dialog.getByRole('button', { name: 'Add task' }).click()
   await expect(page.getByText('Task added')).toBeVisible()
 })
 
-test('keeps an uploaded attachment with the saved original', async ({ page }) => {
+test('ticks off a task when the owner says it is done', async ({ page }) => {
+  await ensureSignedIn(page)
+  await say(page, 'Finished: the lemon tree is watered.')
+  await expect(page.getByText('Done', { exact: true })).toBeVisible({ timeout: 15_000 })
+  const tasks = (await (
+    await page.request.get('/api/tasks', { headers: await headers(page) })
+  ).json()) as { rows: Array<{ label: string; status: string }> }
+  expect(tasks.rows.find((row) => row.label === 'Water the lemon tree')?.status).toBe('done')
+})
+
+test('lets a question pass without making a note of it', async ({ page }) => {
+  await ensureSignedIn(page)
+  await say(page, 'What did I say about the harbour?')
+  const kept = async () => {
+    const response = await page.request.get('/api/conversation', { headers: await headers(page) })
+    const { messages } = (await response.json()) as {
+      messages: Array<{ text: string; note?: { keeping: string } }>
+    }
+    return messages.find((message) => message.text.includes('harbour'))?.note?.keeping
+  }
+  await expect.poll(kept, { timeout: 15_000 }).toBe('passing')
+  await page.goto('/notes')
+  await expect(page.getByText(/Met Daniel today/).first()).toBeVisible()
+  await expect(page.getByText(/about the harbour/)).toHaveCount(0)
+})
+
+test('removes a message with the note it became', async ({ page }) => {
+  await ensureSignedIn(page)
+  await say(page, 'I never want this one remembered.')
+  await page.getByRole('button', { name: 'More about this message' }).last().click()
+  await page.getByRole('menuitem', { name: /Remove/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(page.getByText('I never want this one remembered.')).toHaveCount(0)
+  await page.goto('/notes')
+  await expect(page.getByText(/Met Daniel today/).first()).toBeVisible()
+  await expect(page.getByText('I never want this one remembered.')).toHaveCount(0)
+})
+
+test('understands the owner in their own words, and forgets a line that is not right', async ({
+  page,
+}) => {
+  await ensureSignedIn(page)
+  await say(page, 'I love rowing before sunrise.')
+  await expect
+    .poll(
+      async () => {
+        const trail = await page.request.get('/api/trail?limit=3', { headers: await headers(page) })
+        return JSON.stringify(await trail.json()).includes('rowing')
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true)
+  const refreshed = await page.request.post('/api/portrait/refresh', {
+    headers: await headers(page),
+    data: {},
+  })
+  expect(refreshed.ok()).toBe(true)
+  await page.goto('/you')
+  const line = page.getByText('You love rowing before sunrise.')
+  await expect(line).toBeVisible({ timeout: 15_000 })
+  await page.getByRole('button', { name: 'Your words' }).first().click()
+  await expect(page.getByText(/I love rowing before sunrise/).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Not right' }).first().click()
+  await expect(line).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'You', exact: true })).toBeVisible()
+  await expect(line).toHaveCount(0)
+})
+
+test('keeps an attachment with what was said', async ({ page }) => {
   await ensureSignedIn(page)
   await page.goto('/')
   await page.locator('input[type="file"]').setInputFiles({
@@ -57,23 +138,20 @@ test('keeps an uploaded attachment with the saved original', async ({ page }) =>
     buffer: Buffer.from('%PDF-1.4 a small attachment for the E2E workflow.'),
   })
   await expect(page.getByText('receipt.pdf')).toBeVisible()
-  await page
-    .getByRole('textbox', { name: 'Write or ask anything' })
-    .fill('Capture with an attachment.')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await page
-    .getByRole('link', { name: /Capture with an attachment/ })
-    .first()
-    .click()
+  await talkBox(page).fill('A message with an attachment.')
+  await page.getByRole('button', { name: 'Send' }).click()
+  await expect(page.getByText('A message with an attachment.')).toBeVisible()
+  await page.goto('/notes')
+  await page.getByText('A message with an attachment.').first().click()
   const sheet = page.getByRole('dialog')
-  await expect(sheet.getByText('Capture with an attachment.').first()).toBeVisible()
+  await expect(sheet.getByText('A message with an attachment.').first()).toBeVisible()
   await expect(sheet.getByText('receipt.pdf')).toBeVisible()
 })
 
 test('finds a capture through unified exploration and opens its record', async ({ page }) => {
   await ensureSignedIn(page)
   await page.goto('/explore?q=Daniel%20embedded')
-  await expect(page.getByLabel('Search', { exact: true })).toHaveValue('Daniel embedded')
+  await expect(page.getByRole('textbox', { name: 'Search' })).toHaveValue('Daniel embedded')
   const result = page.getByRole('link', { name: /Met Daniel today/ }).first()
   await expect(result).toBeVisible()
   await result.click()
@@ -87,19 +165,15 @@ test('finds a capture through unified exploration and opens its record', async (
 
 test('asks one useful question without blocking the original', async ({ page }) => {
   await ensureSignedIn(page)
-  await page.goto('/')
-  await page
-    .getByRole('textbox', { name: 'Write or ask anything' })
-    .fill('Clarify Me: Met Mira at the print shop. She mentioned a new paper stock.')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await say(page, 'Clarify Me: Met Mira at the print shop. She mentioned a new paper stock.')
+  await page.getByRole('button', { name: '1 question' }).click({ timeout: 15_000 })
   const question = page.getByText('Is this the same Mira from the studio?', { exact: true })
-  await expect(question).toBeVisible({ timeout: 15_000 })
+  await expect(question).toBeVisible()
   await page.getByRole('button', { name: 'Something else' }).click()
   await page.getByLabel('Your answer').fill('Same Mira. She runs the paper orders.')
   await page.getByRole('button', { name: 'Save answer' }).click()
   await expect(page.getByText('Answer saved')).toBeVisible()
   await expect(question).toHaveCount(0)
-  await expect(page.getByText(/Same Mira\. She runs the paper orders/).first()).toBeVisible()
 
   const response = await page.request.get('/api/clarifications?status=open', {
     headers: await headers(page),
@@ -111,12 +185,8 @@ test('asks one useful question without blocking the original', async ({ page }) 
 
 test('integrates an unambiguous statement and shows what changed', async ({ page }) => {
   await ensureSignedIn(page)
-  await page.goto('/')
-  await page
-    .getByRole('textbox', { name: 'Write or ask anything' })
-    .fill('Approve Me: My sister Leila lives in Lisbon.')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page.getByText(/Added 1 fact/).first()).toBeVisible({ timeout: 15_000 })
+  await say(page, 'Approve Me: My sister Leila lives in Lisbon.')
+  await expect(page.getByRole('link', { name: 'Leila' }).first()).toBeVisible({ timeout: 15_000 })
 
   await expect
     .poll(
@@ -135,12 +205,8 @@ test('integrates an unambiguous statement and shows what changed', async ({ page
 
 test('keeps a reported claim for judgment instead of silently accepting it', async ({ page }) => {
   await ensureSignedIn(page)
-  await page.goto('/')
-  await page
-    .getByRole('textbox', { name: 'Write or ask anything' })
-    .fill('Needs review: David says the workshop costs €500.')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await page.getByRole('link', { name: 'Review what was found' }).first().click({
+  await write(page, 'Needs review: David says the workshop costs €500.')
+  await page.getByRole('link', { name: 'Something to check' }).first().click({
     timeout: 15_000,
   })
   const decision = page.getByRole('dialog')
@@ -152,17 +218,13 @@ test('keeps a reported claim for judgment instead of silently accepting it', asy
 
 test('survives an interpretation failure without losing the original', async ({ page }) => {
   await ensureSignedIn(page)
-  await page.goto('/')
-  await page
-    .getByRole('textbox', { name: 'Write or ask anything' })
-    .fill('FAIL_INTERPRETATION — the original must survive this model failure.')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page.getByText(/Saved, but couldn’t be read/)).toBeVisible({
+  await write(page, 'FAIL_INTERPRETATION — the original must survive this model failure.')
+  await expect(page.getByText(/Kept, but couldn’t be read/)).toBeVisible({
     timeout: 15_000,
   })
   await expect(page.getByText(/FAIL_INTERPRETATION/).first()).toBeVisible()
   await page.getByRole('button', { name: 'Try again' }).first().click()
-  await expect(page.getByText(/Saved, but couldn’t be read/)).toBeVisible({
+  await expect(page.getByText(/Kept, but couldn’t be read/)).toBeVisible({
     timeout: 15_000,
   })
 })
@@ -171,10 +233,11 @@ test('saves a long text whole and reads it in sections without a special step', 
   page,
 }) => {
   await ensureSignedIn(page)
-  await page.goto('/')
+  await page.goto('/notes')
+  await page.getByRole('button', { name: 'Write a note' }).click()
   const longText = `# A long capture\n${'The evening held one more ordinary detail worth keeping. '.repeat(620)}`
   expect(longText.length).toBeGreaterThan(30_000)
-  await page.getByRole('textbox', { name: 'Write or ask anything' }).fill(longText)
+  await page.getByRole('textbox', { name: 'Your note' }).fill(longText)
   await expect(page.getByText('Long text is saved whole, then read in sections.')).toBeVisible()
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   const details = page.getByRole('link', { name: 'Details', exact: true }).first()
@@ -186,11 +249,9 @@ test('saves a long text whole and reads it in sections without a special step', 
 
 test('reads a long narrative, asks one question and leaves it readable', async ({ page }) => {
   await ensureSignedIn(page)
-  await page.goto('/')
   const narrative = foundationNarrative()
   expect(narrative.length).toBeGreaterThan(30_000)
-  await page.getByRole('textbox', { name: 'Write or ask anything' }).fill(narrative)
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await write(page, narrative)
   await page
     .getByRole('listitem')
     .filter({ hasText: 'FAST_FOUNDATION_FAMILY' })
@@ -243,50 +304,59 @@ test('captures in the context of an existing object', async ({ page }) => {
   const entry = entries.entries.find((item) => item.source.excerpt.includes('learning to sail'))
   expect(entry?.source.contextObjectIds).toContain(person.id)
   expect(entry?.source.threadId).toBeTruthy()
-  await page.goto('/')
-  await expect(page.getByRole('link', { name: /learning to sail/ }).first()).toBeVisible()
+  await page.goto('/notes')
+  await expect(page.getByText(/learning to sail/).first()).toBeVisible()
 })
 
 test('captures from anywhere and from the finder', async ({ page }) => {
   await ensureSignedIn(page)
   await page.goto('/explore')
-  await page.getByLabel('Search', { exact: true }).blur()
+  await page.getByRole('textbox', { name: 'Search' }).blur()
   await page.keyboard.press('c')
   const dialog = page.getByRole('dialog', { name: 'New note' })
   await expect(dialog).toBeVisible()
   await dialog
-    .getByRole('textbox', { name: 'Write or ask anything' })
+    .getByRole('textbox', { name: 'Your note' })
     .fill('A quick thought from the keyboard.')
   await dialog.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByText('Saved', { exact: true }).first()).toBeVisible()
-  await page.goto('/')
+  await page.goto('/notes')
   await expect(page.getByText('A quick thought from the keyboard.').first()).toBeVisible()
 
   await page.keyboard.press('Control+k')
-  const finder = page.getByPlaceholder(/Search, ask a question/)
+  const finder = page.getByPlaceholder('Search, or say something…')
   await expect(finder).toBeVisible()
   await finder.fill('Palette thought')
   await page.getByText('Save as a note').click()
   await expect(
     page.getByRole('dialog', { name: 'New note' }).getByRole('textbox', {
-      name: 'Write or ask anything',
+      name: 'Your note',
     }),
   ).toHaveValue('Palette thought')
   await page.keyboard.press('Escape')
+
+  // A name is looked for; Enter opens it and never says it.
+  await page.keyboard.press('Control+k')
+  await finder.fill('Context Person')
+  await expect(
+    page.getByRole('option', { name: /Context Person.*Person/ }).first(),
+  ).toHaveAttribute('data-selected', 'true')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: 'Context Person' })).toBeVisible()
 })
 
-test('holds a read-only conversation without becoming knowledge', async ({ page }) => {
+test('says a sentence typed in the finder', async ({ page }) => {
   await ensureSignedIn(page)
-  await page.goto('/')
-  await page.getByRole('textbox', { name: 'Write or ask anything' }).fill('What is still open?')
-  await page.getByRole('button', { name: 'Ask', exact: true }).click()
-  await expect(page.getByText(/This is a read-only answer/)).toBeVisible({ timeout: 15_000 })
-  await page.getByRole('button', { name: 'Back to writing' }).first().click()
-  await expect(page.getByRole('textbox', { name: 'Write or ask anything' })).toBeVisible()
-  await expect(page.getByText('This is a read-only answer')).toHaveCount(0)
+  await page.goto('/explore')
+  await page.keyboard.press('Control+k')
+  await page.getByPlaceholder('Search, or say something…').fill('Is anything of mine still open?')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByText('Is anything of mine still open?')).toBeVisible()
+  await expect(page.getByText(REPLY).last()).toBeVisible({ timeout: 15_000 })
 })
 
-test('shows what is coming up on home', async ({ page }) => {
+test('shows what is coming up beside the conversation', async ({ page }) => {
   await ensureSignedIn(page)
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC' }).format(new Date())
   const created = await page.request.post('/api/commands', {
@@ -299,7 +369,7 @@ test('shows what is coming up on home', async ({ page }) => {
   expect(created.ok()).toBe(true)
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Coming up' })).toBeVisible()
-  await expect(page.getByText('Brief task').first()).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Brief task' })).toBeVisible()
 })
 
 test('opens a summary and explains a fact from its source', async ({ page }) => {
@@ -721,12 +791,21 @@ test('keeps a failed session check separate from sign-out and recovers', async (
   })
   await page.unroute('**/api/session')
   await page.getByRole('button', { name: 'Try again' }).click()
-  await expect(page.getByRole('heading', { name: /Jordan/ })).toBeVisible({ timeout: 15_000 })
+  await expect(talkBox(page)).toBeVisible({ timeout: 15_000 })
 })
 
 test('has no serious accessibility violations on the main surfaces', async ({ page }) => {
   await ensureSignedIn(page)
-  for (const path of ['/', '/explore', '/inbox', '/views', '/ontology', '/settings']) {
+  for (const path of [
+    '/',
+    '/notes',
+    '/you',
+    '/explore',
+    '/inbox',
+    '/views',
+    '/ontology',
+    '/settings',
+  ]) {
     await page.goto(path)
     await page.waitForLoadState('networkidle')
     const results = await new AxeBuilder({ page })

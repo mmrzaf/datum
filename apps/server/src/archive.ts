@@ -19,6 +19,9 @@ const CANONICAL_TABLES = [
   'capture_threads',
   'sources',
   'source_revisions',
+  'conversation_messages',
+  'portrait_lines',
+  'portrait_evidence',
   'artifacts',
   'ingestion_runs',
   'ingestion_run_entities',
@@ -45,7 +48,12 @@ const CANONICAL_TABLES = [
 ] as const
 
 /** Tables an archive written by an earlier release of format 1 does not contain. */
-const TABLES_ADDED_SINCE_FORMAT_1: ReadonlySet<string> = new Set(['identity_distinctions'])
+const TABLES_ADDED_SINCE_FORMAT_1: ReadonlySet<string> = new Set([
+  'identity_distinctions',
+  'conversation_messages',
+  'portrait_lines',
+  'portrait_evidence',
+])
 
 const INSERT_ORDER = [
   'objects',
@@ -56,6 +64,9 @@ const INSERT_ORDER = [
   'capture_threads',
   'sources',
   'source_revisions',
+  'conversation_messages',
+  'portrait_lines',
+  'portrait_evidence',
   'artifacts',
   'ingestion_runs',
   'identity_aliases',
@@ -106,9 +117,10 @@ export async function exportArchive(
   const manifestFiles: ExportManifest['files'] = []
   const counts: Record<string, number> = {}
   for (const table of CANONICAL_TABLES) {
-    const result = await sql<Record<string, unknown>>`SELECT * FROM ${sql.table(table)}`.execute(
-      database.db,
-    )
+    const result = await sql<Record<string, unknown>>`
+      SELECT * FROM ${sql.table(table)}
+      ${table === 'conversation_messages' ? sql`WHERE state <> 'writing' ORDER BY seq` : sql``}
+    `.execute(database.db)
     // last_opened_at is local reading state, not canonical knowledge. It must
     // not travel in a portable archive.
     const rows = result.rows.map((row) => {
@@ -198,7 +210,8 @@ export async function exportArchive(
     [
       'Datum portable export',
       '',
-      'This archive contains canonical information, ontology revisions, capture threads, sources,',
+      'This archive contains canonical information, ontology revisions, capture threads, sources, the',
+      'conversation, the portrait,',
       'changesets, evidence, proposals, clarifications, foundation reading checkpoints and referenced',
       'artifact bytes. Authentication',
       'secrets, sessions, API tokens, search documents, embeddings and possible connections are',
@@ -425,7 +438,8 @@ export async function applyImport(
     await database.db.transaction().execute(async (tx) => {
       await sql`TRUNCATE TABLE
       objects, entities, definitions, definition_revisions, identity_aliases,
-      identity_mappings, identity_distinctions, capture_threads, sources, source_revisions, artifacts, values, relations,
+      identity_mappings, identity_distinctions, capture_threads, sources, source_revisions, artifacts,
+      conversation_messages, portrait_lines, portrait_evidence, portrait_state, values, relations,
       relation_revisions, relation_participants, propositions, assertions,
       assertion_revisions, assertion_contexts, evidence, changesets, change_items,
       interpretation_attempts, proposals, clarifications, ingestion_runs, ingestion_segments,
@@ -473,6 +487,9 @@ export async function applyImport(
         await sql`SELECT setval('datum_changeset_seq', ${Number(seq) + 1}, false)`.execute(tx)
       }
       await sql`SELECT setval('change_items_id_seq', COALESCE((SELECT max(id) FROM change_items), 0) + 1, false)`.execute(
+        tx,
+      )
+      await sql`SELECT setval(pg_get_serial_sequence('conversation_messages', 'seq'), COALESCE((SELECT max(seq) FROM conversation_messages), 0) + 1, false)`.execute(
         tx,
       )
       await sql`UPDATE index_state SET generation = generation + 1 WHERE id = 1`.execute(tx)

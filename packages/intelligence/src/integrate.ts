@@ -1,13 +1,17 @@
 import {
   addAlias,
   ChangeRecorder,
+  changeOpenItem,
   createEntity,
   createRelation,
+  currentPropertyClaims,
   currentRelationParticipants,
   type Executor,
   findChangeset,
   finishChangeset,
   loadCatalog,
+  type OpenItem,
+  openItems,
   recordClassificationClaim,
   recordPropertyClaim,
   reviseAssertion,
@@ -26,10 +30,12 @@ import type {
   Validity,
   Value,
 } from '@datum/contracts'
-import { todayIsoDate } from '@datum/contracts'
+import { partialDateRange, todayIsoDate } from '@datum/contracts'
 import type { CatalogSnapshot } from '@datum/database'
 import { foldLabel, labelGroundedIn, locateQuote, nameCorrespondence } from '@datum/kernel'
 import { sql } from 'kysely'
+import { openItemChange } from './extraction-review'
+import { restatedConnection } from './restatement'
 
 export interface IntegrationResult {
   changesetId: string
@@ -135,56 +141,6 @@ async function existingEntity(context: ServiceContext, id: string): Promise<bool
   return !!row
 }
 
-/**
- * A repeated capture often states the same relation again. Return the existing relation when
- * every role is bound to the same object and neither side carries a temporal distinction.
- */
-/**
- * The same connection, held by the same person, with no period on either side. Someone else's
- * word on it is never a duplicate: it stays theirs, as its own connection.
- */
-async function findDuplicateRelation(
-  context: ServiceContext,
-  typeKey: string,
-  objectRoles: Record<string, string>,
-  validity: Validity | undefined,
-  assertedBy: string,
-): Promise<string | null> {
-  const roles = Object.entries(objectRoles)
-  if (!roles.length) return null
-  if (validity && validity.kind !== 'unknown') return null
-  const wanted = roles.map(([roleKey, objectId]) => sql`(${roleKey}::text, ${objectId}::uuid)`)
-  const row = await sql<{ id: string }>`
-    SELECT r.id
-      FROM relations r
-      JOIN definitions d ON d.id = r.definition_id
-      JOIN relation_revisions rr ON rr.relation_id = r.id AND rr.revision = r.current_revision
-      JOIN propositions p ON p.relation_revision_id = rr.id AND p.kind = 'relation'
-      JOIN assertions a ON a.current_proposition_id = p.id
-      JOIN assertion_revisions ar ON ar.assertion_id = a.id AND ar.revision = a.current_revision
-     WHERE d.key = ${typeKey}
-       AND ar.validity_kind = 'unknown'
-       AND ar.status <> 'retracted'
-       AND ar.polarity = 'positive'
-       AND COALESCE(ar.asserted_by_id, ${context.ownerEntityId}) = ${assertedBy}
-       AND (SELECT count(*) FROM relation_participants rp WHERE rp.relation_revision_id = rr.id) = ${roles.length}
-       AND NOT EXISTS (
-         SELECT 1
-           FROM (VALUES ${sql.join(wanted, sql`, `)}) AS wanted(role_key, object_id)
-          WHERE NOT EXISTS (
-            SELECT 1
-              FROM relation_participants rp
-             WHERE rp.relation_revision_id = rr.id
-               AND rp.role_key = wanted.role_key
-               AND rp.object_id = wanted.object_id
-          )
-       )
-     ORDER BY r.created_at
-     LIMIT 1
-  `.execute(context.db)
-  return row.rows[0]?.id ?? null
-}
-
 const BASIS_RANK: Record<string, number> = {
   observed: 6,
   stated: 5,
@@ -245,38 +201,72 @@ async function relationExistence(
     : null
 }
 
+const CHANGE_NOTES: Partial<Record<ExtractedUpdate['change'], string>> = {
+  ended: 'Ended, as a later note says',
+  corrected: 'Corrected by a later note',
+  started: 'Came true, as a later note says',
+}
+
 /**
  * The validity a connection has after a change read from a later note. An end the note gives no
  * date for ("Tomas left the ferry yard") is taken as the month the note was written, marked
- * approximate: the note says it has ended by then, not on which day.
+ * approximate: the note says it has ended by then, not on which day. A plan that has come true
+ * keeps the day it was planned for only when that day has been.
  */
 function changedValidity(
   update: ExtractedUpdate,
   current: { from: DateValue | null; to: DateValue | null },
-  writtenMonth: string,
+  written: string,
 ): Validity {
-  const from = update.change === 'corrected' ? (update.from ?? current.from) : current.from
+  const month = {
+    kind: 'date' as const,
+    value: written.slice(0, 7),
+    precision: 'month' as const,
+    approximate: true,
+  }
+  const planned =
+    update.change === 'started' &&
+    current.from !== null &&
+    partialDateRange(current.from.value).start > written
+  const from =
+    update.change === 'ended' ? current.from : (update.from ?? (planned ? month : current.from))
   // An end already on record stands unless the note dates it; the note only confirms it.
-  const to =
-    update.to ??
-    current.to ??
-    (update.change === 'ended'
-      ? {
-          kind: 'date' as const,
-          value: writtenMonth,
-          precision: 'month' as const,
-          approximate: true,
-        }
-      : null)
+  const to = update.to ?? current.to ?? (update.change === 'ended' ? month : null)
   return { kind: 'interval', ...(from ? { from } : {}), ...(to ? { to } : {}) }
 }
 
 /**
+ * What a correction puts right: the one value this person holds of a property that has only one.
+ * With several, or someone else's, it is not plain which is meant, and the new one stands beside.
+ */
+async function correctedClaim(
+  context: ServiceContext,
+  subjectId: string,
+  propertyKey: string,
+  assertedBy: string | null,
+): Promise<{ assertionId: string; revision: number } | null> {
+  const by = assertedBy ?? context.ownerEntityId
+  const held = (
+    await currentPropertyClaims(context.db, {
+      subjectIds: [subjectId],
+      propertyKeys: [propertyKey],
+      statuses: ['accepted', 'unverified'],
+      modalities: ['actual', 'intended'],
+    })
+  ).filter((item) => (item.assertedById ?? context.ownerEntityId) === by)
+  return held.length === 1 ? (held[0] ?? null) : null
+}
+
+/**
  * A label without a trailing qualifier: "Daniel (neighbour)" is named Daniel. The qualifier is a
- * way to tell namesakes apart, which belongs to what is known about him, not to his name.
+ * way to tell namesakes apart, which belongs to what is known about him, not to his name. "My mum"
+ * is the owner speaking; on her own page she is Mum.
  */
 function withoutQualifier(label: string): { name: string; qualified: boolean } {
-  const name = label.replace(/\s*\([^)]*\)\s*$/, '').trim()
+  const name = label
+    .replace(/\s*\([^)]*\)\s*$/, '')
+    .replace(/^(?:my|our)\s+(\p{L})/iu, (_, first: string) => first.toLocaleUpperCase())
+    .trim()
   return name && name !== label.trim()
     ? { name, qualified: true }
     : { name: label.trim(), qualified: false }
@@ -361,7 +351,7 @@ export async function integrateExtraction(
       `.execute(tx)
     ).rows[0]
     const sourceText = source?.content_text ?? ''
-    const writtenMonth = writtenDate(context, source?.metadata ?? {}).slice(0, 7)
+    const written = writtenDate(context, source?.metadata ?? {})
     const idempotencyKey = finalize
       ? `proposal:${options.proposalId}`
       : `proposal:${options.proposalId}:auto`
@@ -542,58 +532,66 @@ export async function integrateExtraction(
         objectRoles[roleKey] = target.entityId
       }
       if (allObjectRoles) {
-        const duplicate = await findDuplicateRelation(
-          txContext,
-          relation.type,
-          objectRoles,
-          relation.validity,
-          assertedBy ?? context.ownerEntityId,
-        )
-        if (duplicate) {
-          const existing = await relationExistence(txContext, duplicate)
-          if (existing) {
-            const nextStatus = statusFor(relation.basis, assertedBy, context.ownerEntityId)
-            const stronger =
-              strongerBasis(relation.basis, existing.basis) ||
-              (existing.status !== 'accepted' && nextStatus === 'accepted')
-            await reviseAssertion(tx, catalog, recorder, {
-              assertionId: existing.assertionId,
-              expectedRevision: existing.revision,
-              ...(stronger
-                ? {
-                    basis: relation.basis,
-                    status: nextStatus,
-                    modality: relation.modality,
-                    polarity: relation.polarity,
-                    ...(relation.validity ? { validity: relation.validity } : {}),
-                  }
-                : {}),
-              evidence: evidenceFor(relation, options.sourceRevisionId, sourceText),
-              appendEvidence: true,
-              changesetId: started.changesetId,
-              note: stronger
+        const properties = relation.properties.map((property) => ({
+          propertyKey: property.property,
+          value: resolveValue(property.value, temp, context.ownerEntityId),
+        }))
+        const held = await restatedConnection(txContext, catalog, {
+          typeKey: relation.type,
+          roles: objectRoles,
+          properties,
+          modality: relation.modality,
+          validity: relation.validity,
+          assertedBy: assertedBy ?? context.ownerEntityId,
+        })
+        if (held && relation.polarity === 'positive') {
+          const nextStatus = statusFor(relation.basis, assertedBy, context.ownerEntityId)
+          const stronger =
+            strongerBasis(relation.basis, held.basis) ||
+            (held.status !== 'accepted' && nextStatus === 'accepted')
+          // What is held as fact is dated only by another plain statement, never by a guess.
+          const plain = nextStatus === 'accepted' || held.status !== 'accepted'
+          await reviseAssertion(tx, catalog, recorder, {
+            assertionId: held.assertionId,
+            expectedRevision: held.revision,
+            ...(stronger ? { basis: relation.basis, status: nextStatus } : {}),
+            ...(plain ? { modality: relation.modality } : {}),
+            ...(plain && held.validity ? { validity: held.validity } : {}),
+            evidence: evidenceFor(relation, options.sourceRevisionId, sourceText),
+            appendEvidence: true,
+            changesetId: started.changesetId,
+            note: held.validity
+              ? 'Dated by a later note'
+              : stronger
                 ? 'Merged a stronger statement into the existing relation'
                 : 'Added evidence to the existing relation',
+          })
+          const described = await currentPropertyClaims(tx, {
+            subjectIds: [held.relationId],
+            propertyKeys: ['core.description'],
+            statuses: ['accepted', 'unverified'],
+            modalities: ['actual', 'intended'],
+          })
+          for (const property of properties) {
+            // Said again, a connection is not described again: "mother" and "my mum" are one gloss.
+            if (property.propertyKey === 'core.description' && described.length) continue
+            await recordPropertyClaim(tx, txContext, catalog, recorder, {
+              changesetId: started.changesetId,
+              subjectId: held.relationId,
+              propertyKey: property.propertyKey,
+              value: property.value,
+              dedupe: true,
+              qualifiers: {
+                basis: relation.basis,
+                status: nextStatus,
+                modality: relation.modality,
+                polarity: relation.polarity,
+                ...(assertedBy ? { assertedById: assertedBy } : {}),
+                ...(contextId ? { contextIds: [contextId] } : {}),
+                evidence: evidenceFor(relation, options.sourceRevisionId, sourceText),
+              },
+              defaultSourceRevisionId: options.sourceRevisionId,
             })
-            for (const property of relation.properties) {
-              await recordPropertyClaim(tx, txContext, catalog, recorder, {
-                changesetId: started.changesetId,
-                subjectId: duplicate,
-                propertyKey: property.property,
-                value: resolveValue(property.value, temp, context.ownerEntityId),
-                dedupe: true,
-                qualifiers: {
-                  basis: relation.basis,
-                  status: nextStatus,
-                  modality: relation.modality,
-                  polarity: relation.polarity,
-                  ...(assertedBy ? { assertedById: assertedBy } : {}),
-                  ...(contextId ? { contextIds: [contextId] } : {}),
-                  evidence: evidenceFor(relation, options.sourceRevisionId, sourceText),
-                },
-                defaultSourceRevisionId: options.sourceRevisionId,
-              })
-            }
           }
           recorder.warn(
             'DUPLICATE_RELATION',
@@ -632,11 +630,26 @@ export async function integrateExtraction(
       }
       const assertedBy = resolveRef(claim.assertedBy, temp, context.ownerEntityId)
       const contextId = resolveRef(claim.context, temp, context.ownerEntityId)
+      const value = resolveValue(claim.value, temp, context.ownerEntityId)
+      const wrong = claim.corrects
+        ? await correctedClaim(txContext, subjectId, claim.property, assertedBy)
+        : null
+      if (wrong) {
+        await reviseAssertion(tx, catalog, recorder, {
+          assertionId: wrong.assertionId,
+          expectedRevision: wrong.revision,
+          replacementValue: value,
+          evidence: evidenceFor(claim, options.sourceRevisionId, sourceText),
+          note: CHANGE_NOTES.corrected ?? '',
+          changesetId: started.changesetId,
+        })
+        continue
+      }
       await recordPropertyClaim(tx, txContext, catalog, recorder, {
         changesetId: started.changesetId,
         subjectId,
         propertyKey: claim.property,
-        value: resolveValue(claim.value, temp, context.ownerEntityId),
+        value,
         dedupe: true,
         qualifiers: {
           basis: claim.basis,
@@ -652,7 +665,34 @@ export async function integrateExtraction(
       })
     }
 
+    const items = options.extraction.updates.length
+      ? await openItems(txContext)
+      : new Map<string, OpenItem>()
     for (const update of options.extraction.updates) {
+      const item = items.get(update.relation)
+      const change = openItemChange(update, item)
+      if (change) {
+        if (!item) {
+          recorder.warn('ALREADY_SETTLED', `Skipped a change to something that is no longer open`)
+          continue
+        }
+        const assertedBy = resolveRef(update.assertedBy, temp, context.ownerEntityId)
+        await changeOpenItem(txContext, catalog, recorder, {
+          item,
+          change,
+          on: update.to?.precision === 'day' && change !== 'moved' ? update.to.value : written,
+          ...(change === 'moved' && update.to
+            ? { due: update.to.value, duePrecision: update.to.precision }
+            : {}),
+          ...(update.amount ? { amount: update.amount } : {}),
+          basis: update.basis,
+          status: statusFor(update.basis, assertedBy, context.ownerEntityId),
+          ...(assertedBy ? { assertedById: assertedBy } : {}),
+          evidence: evidenceFor(update, options.sourceRevisionId, sourceText),
+          changesetId: started.changesetId,
+        })
+        continue
+      }
       const current = await relationExistence(txContext, update.relation)
       if (!current || current.status === 'retracted') {
         recorder.warn(
@@ -684,7 +724,7 @@ export async function integrateExtraction(
             modality: 'actual',
             polarity: 'positive',
             // Only the dates this person gives: the first claim's other dates are not theirs.
-            validity: changedValidity(update, { from: null, to: null }, writtenMonth),
+            validity: changedValidity(update, { from: null, to: null }, written),
             ...(updater !== context.ownerEntityId ? { assertedById: updater } : {}),
             evidence: evidenceFor(update, options.sourceRevisionId, sourceText),
           },
@@ -696,11 +736,17 @@ export async function integrateExtraction(
       await reviseAssertion(tx, catalog, recorder, {
         assertionId: current.assertionId,
         expectedRevision: current.revision,
-        validity: changedValidity(update, current, writtenMonth),
+        validity: changedValidity(update, current, written),
+        ...(update.change === 'started'
+          ? {
+              modality: 'actual' as const,
+              basis: update.basis,
+              status: statusFor(update.basis, updater, context.ownerEntityId),
+            }
+          : {}),
         evidence: evidenceFor(update, options.sourceRevisionId, sourceText),
         appendEvidence: true,
-        note:
-          update.change === 'ended' ? 'Ended, as a later note says' : 'Corrected by a later note',
+        note: CHANGE_NOTES[update.change] ?? 'Changed by a later note',
         changesetId: started.changesetId,
       })
     }

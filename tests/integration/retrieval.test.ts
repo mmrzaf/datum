@@ -122,6 +122,24 @@ describe('retrieval, graph, timeline and views', () => {
     expect(sourceHit.hits.some((hit) => hit.id === ids['Hardware project'])).toBe(true)
   })
 
+  it('puts the thing whose name begins with what was typed first', async () => {
+    await runCommands(world.context, {
+      idempotencyKey: 'name-first-search',
+      commands: [
+        {
+          kind: 'createEntity',
+          label: 'Letter to Marla about marla marla',
+          typeKeys: ['core.task'],
+        },
+        { kind: 'createEntity', label: 'Marla Quint', typeKeys: ['core.person'] },
+      ],
+    })
+    await refreshSearchDocuments(handle.db)
+    const { hits } = await searchKnowledge(handle.db, { query: 'marla', mode: 'lexical' })
+    expect(hits[0]?.label).toBe('Marla Quint')
+    expect(hits).toHaveLength(2)
+  })
+
   it('traverses role-aware relations with a relation hub and bounds', async () => {
     const ids = await seedRetrievalWorld()
     const graph = await traverseGraph(graphContext(), {
@@ -291,6 +309,16 @@ describe('retrieval, graph, timeline and views', () => {
     expect(occurrence.items.some((item) => item.title === 'Weekly sync')).toBe(true)
     const recorded = await buildTimeline(queryContext(), { mode: 'recorded', limit: 50 })
     expect(recorded.items.length).toBeGreaterThan(0)
+    // Each thing once, when it was first saved, and never the types that describe it.
+    expect(new Set(recorded.items.map((item) => item.object.id)).size).toBe(recorded.items.length)
+    expect(recorded.items.every((item) => ['entity', 'source'].includes(item.object.kind))).toBe(
+      true,
+    )
+    // With no range, the whole past is there, and the latest when not all of it fits.
+    const all = await buildTimeline(queryContext(), { mode: 'occurrence' })
+    expect(all.items.map((item) => item.title)).toContain('Weekly sync')
+    const last = await buildTimeline(queryContext(), { mode: 'occurrence', limit: 1 })
+    expect(last.items[0]?.id).toBe(all.items.at(-1)?.id)
   })
 
   it('paginates deterministically with a cursor tied to the query snapshot', async () => {

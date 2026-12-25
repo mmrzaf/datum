@@ -8,6 +8,7 @@ import {
 import pg from 'pg'
 import { buildApp } from '../apps/server/src/app'
 import type { AppConfig } from '../apps/server/src/config'
+import { companionReply } from './scripted-model'
 
 const baseUrl =
   process.env.DATABASE_URL_E2E ?? 'postgres://datum:datum_dev_password@127.0.0.1:55432/datum_e2e'
@@ -43,6 +44,12 @@ const extraction = (value: Record<string, unknown>) => ({
   ...value,
 })
 
+/** The id a task is listed with under what is still open. */
+function openTask(messages: Array<{ content: string | null }> = [], label: string): string | null {
+  const line = messages[0]?.content?.split('\n').find((item) => item.includes(`| ${label} |`))
+  return line?.match(/[0-9a-f-]{36}/)?.[0] ?? null
+}
+
 const fake = http.createServer((request, response) => {
   const send = (status: number, body: unknown) => {
     response.writeHead(status, { 'content-type': 'application/json' })
@@ -66,17 +73,9 @@ const fake = http.createServer((request, response) => {
       messages?: Array<{ role: string; content: string | null }>
       tools?: unknown[]
     }
-    if (body.tools?.length) {
-      send(200, {
-        choices: [
-          {
-            message: {
-              content:
-                'This is a read-only answer from the same record. The original captures remain unchanged, and exact totals still come from deterministic queries.',
-            },
-          },
-        ],
-      })
+    const companion = companionReply(body, () => 'I hear you. That sounds like a full day.')
+    if (companion !== null) {
+      send(200, { choices: [{ message: { content: companion } }] })
       return
     }
     const prompt =
@@ -150,6 +149,23 @@ const fake = http.createServer((request, response) => {
             evidence: [{ quote: 'My sister Leila lives in Lisbon' }],
           },
         ],
+      })
+    } else if (current.includes('Finished:')) {
+      const task = openTask(body.messages, 'Water the lemon tree')
+      payload = extraction({
+        summary: 'The lemon tree is watered.',
+        updates: task
+          ? [
+              {
+                relation: task,
+                change: 'done',
+                basis: 'stated',
+                assertedBy: { kind: 'me' },
+                confidence: 0.95,
+                evidence: [{ quote: 'the lemon tree is watered' }],
+              },
+            ]
+          : [],
       })
     } else if (current.includes('Needs review')) {
       payload = extraction({
@@ -326,7 +342,7 @@ const config: AppConfig = {
     embeddingModel: '',
     timeoutMs: 30_000,
     extractionTemperature: 0.1,
-    askMaxSteps: 8,
+    conversationMaxSteps: 8,
   },
   maxRequestBytes: 8_388_608,
   queryTimeoutMs: 15_000,

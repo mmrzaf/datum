@@ -1,48 +1,29 @@
 import { expect, test } from '@playwright/test'
-import { ensureSignedIn, headers } from './support'
+import { ensureSignedIn, headers, REPLY, say, talkBox, write } from './support'
 
 // Runs in the phone project: a touch screen at phone size, after the desktop workflow set up the owner.
 test.describe.configure({ mode: 'serial' })
 
-test('captures comfortably from a phone-sized screen', async ({ page }) => {
+test('talks and decides comfortably on a phone-sized screen', async ({ page }) => {
   await ensureSignedIn(page)
-  await page.goto('/')
-  await expect(page.getByRole('button', { name: 'Search or ask' })).toBeVisible()
-  await page
-    .getByRole('textbox', { name: 'Write or ask anything' })
-    .fill('A note written on a phone.')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page.getByText('Saved', { exact: true }).first()).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByRole('textbox', { name: 'Write or ask anything' })).toHaveValue('')
+  await say(page, 'A thought from the train.')
+  await expect(talkBox(page)).toBeInViewport()
+  await expect(page.getByText(REPLY).last()).toBeInViewport()
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  )
+  expect(overflow).toBeLessThanOrEqual(0)
 
-  await page
-    .getByRole('textbox', { name: 'Write or ask anything' })
-    .fill('Needs review: David says the workshop costs €500.')
-  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await page.getByRole('link', { name: 'Review what was found' }).first().click({
-    timeout: 15_000,
-  })
+  await write(page, 'Needs review: David says the workshop costs €500.')
+  await page.getByRole('link', { name: 'Something to check' }).first().click({ timeout: 15_000 })
   const review = page.getByRole('dialog')
   await expect(review).toBeVisible()
   const box = await review.boundingBox()
   expect(box?.width ?? 0).toBeGreaterThan(380)
   expect(box?.height ?? 0).toBeGreaterThan(800)
-  const approve = review.getByRole('button', { name: /Add findings|Add as unverified/ })
-  await expect(approve).toBeInViewport()
-
-  await page.goto('/explore')
-  await page.getByRole('button', { name: 'Write' }).click()
-  await expect(page.getByRole('dialog', { name: 'New note' })).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog', { name: 'New note' })).toHaveCount(0)
-
-  // Quick capture asks as well as writes: the question opens the conversation on home.
-  await page.getByRole('button', { name: 'Write' }).click()
-  const quick = page.getByRole('dialog', { name: 'New note' })
-  await quick.getByRole('textbox').fill('What is still open?')
-  await quick.getByRole('button', { name: 'Ask', exact: true }).click()
-  await expect(page.getByText(/This is a read-only answer/)).toBeVisible({ timeout: 15_000 })
+  await expect(
+    review.getByRole('button', { name: /Add findings|Add as unverified/ }),
+  ).toBeInViewport()
 })
 
 test('shows what is chosen in the graph over the drawing on a phone', async ({ page }) => {
@@ -87,13 +68,13 @@ test('shows what is chosen in the graph over the drawing on a phone', async ({ p
 
 test('keeps focus inside the finder and restores it on close', async ({ page }) => {
   await ensureSignedIn(page)
-  await page.goto('/explore')
-  const trigger = page.getByRole('button', { name: 'Search or ask' })
+  await page.goto('/notes')
+  const trigger = page.getByRole('button', { name: 'Search', exact: true })
   await trigger.focus()
   await trigger.click()
-  const dialog = page.getByRole('dialog', { name: 'Search or ask' })
+  const dialog = page.getByRole('dialog', { name: 'Search', exact: true })
   await expect(dialog).toBeVisible()
-  await expect(page.getByPlaceholder(/Search, ask a question/)).toBeFocused()
+  await expect(page.getByPlaceholder('Search, or say something…')).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await expect(trigger).toBeFocused()

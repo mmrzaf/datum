@@ -248,7 +248,8 @@ export async function searchKnowledge(
              ))`
            : sql``
        }
-     ORDER BY rank DESC, similarity DESC, sd.title ASC
+     ORDER BY (sd.kind = 'entity' AND starts_with(lower(sd.title), lower(${query}))) DESC,
+              rank DESC, similarity DESC, sd.title ASC
      LIMIT ${limit * 2 + 1}
   `.execute(db)
 

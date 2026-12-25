@@ -16,6 +16,7 @@ import {
   idList,
   labelExpression,
   objectTermExpression,
+  periodExpression,
   propertyCollectExpression,
   propertyExists,
   queryError,
@@ -70,6 +71,11 @@ export function compileProjection(
       )
       return roleExpressionForRelation(relation, projection.role)
     }
+    case 'period':
+      requireVariableKind(projection.relation, entityAliases, relationAliases, 'relation')
+      return periodExpression(
+        objectTermExpression(projection.relation, entityAliases, relationAliases, ownerId),
+      )
   }
 }
 

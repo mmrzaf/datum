@@ -5,11 +5,31 @@ import { cn } from './utils'
 export interface CaptureRequest {
   text?: string
   context?: { id: string; label: string }
+  /** The thread of an earlier note this one adds to. */
+  threadId?: string
+}
+
+/** Something to talk about, brought to the conversation from elsewhere in the app. */
+export interface TalkRequest {
+  /** Said at once, as if typed there. */
+  say?: string
+  /** What the next thing said is about. */
+  about?: { id: string; label: string }
+  /** A finding waiting for a decision, to be settled by talking. */
+  finding?: { id: string; label: string }
 }
 
 export interface ShellActions {
   openCapture: (request?: CaptureRequest) => void
   openFinder: (text?: string) => void
+  /**
+   * Goes to the conversation with something to talk about. It never travels in the address: what
+   * is said is kept as the owner's own words, and a link must not be able to speak for them.
+   */
+  talk: (request: TalkRequest) => void
+  /** What was handed to the conversation and not taken up yet. */
+  talkRequest: TalkRequest | null
+  clearTalk: () => void
 }
 
 const ShellContext = React.createContext<ShellActions | null>(null)
@@ -47,6 +67,7 @@ export function ObjectLink({
   return (
     <Link
       to="."
+      resetScroll={false}
       search={(previous: Record<string, unknown>) => ({ ...previous, o: id })}
       {...(title ? { title } : {})}
       {...(row ? { 'data-row': '' } : {})}

@@ -43,6 +43,9 @@ export function createServerServices(config: AppConfig, applicationName: string)
       'embeddings.refresh': { concurrency: 1, maxAttempts: 3 },
       // One lane, so a Reflect and a run after a change never write the same conclusion at once.
       understand: { concurrency: 1, maxAttempts: 3 },
+      'conversation.keep': { concurrency: 2, maxAttempts: 3 },
+      'finding.revise': { concurrency: 1, maxAttempts: 3 },
+      portrait: { concurrency: 1, maxAttempts: 3 },
     },
     leaseMs: 45_000,
     stopGraceMs: 10_000,

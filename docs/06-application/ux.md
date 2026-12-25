@@ -1,13 +1,16 @@
 # Interaction design
 
-**Status: implemented.** This describes the shipped interface. Datum is one place to put
-information down, find it again and see how it connects. It is not a dashboard, a chat product or a
-set of modules.
+**Status: implemented.** This describes the shipped interface. Datum is someone to talk to who
+remembers. Notes, connections and the graph come out of what is said; they are never the price of
+saying it.
 
 ## Principles
 
-- **Writing comes first.** Home opens on one box. Nothing has to be classified, tagged, scheduled or
-  approved before the words are saved, and a sentence and a twenty-page history are treated the same.
+- **Talking comes first.** The first page is a conversation. Nothing has to be classified, tagged,
+  scheduled or approved, and nothing has to be marked as a note or a question.
+- **Answer the person before the information.** Datum answers like a friend with a good memory:
+  briefly, in ordinary words, with at most one question. Bookkeeping never enters the conversation;
+  a quiet line under the owner's words says what became of them.
 - **Understanding comes later and never blocks.** Reading a note adds facts, connections and
   sources. It never replaces the original and never makes you wait.
 - **Calm by default, exact when opened.** Everyday screens show people, things, dates and notes.
@@ -15,23 +18,25 @@ set of modules.
 - **One record, many ways to look.** Search, lists, graph, timeline, saved views and answers are
   views over the same information. Every item opens the same side sheet from wherever it appears.
 - **The model assists, you decide.** It reads, suggests, asks a rare question and answers questions.
-  In the conversation it can also save what you tell it and settle a pending finding, but only on
-  your own latest message and only inside Datum (see ADR-047). It never deletes, merges, pays or
-  acts outside Datum.
+  In the conversation it can also settle a pending finding, but only one it has just shown you, only
+  on your own latest message and only inside Datum (ADR-047, ADR-057). It never deletes, merges, pays
+  or acts outside Datum.
 - **Plain words.** Interface copy says "facts", "connections" and "types", not storage terms.
 
 ## Navigation
 
-There is no sidebar. The top bar has **Home**, **Explore**, a search box (⌘K or `/`), the **Inbox**
+There is no sidebar. The top bar has **Talk**, **Notes**, **You**, **Explore**, a search box (⌘K or `/`), the **Inbox**
 (a count when something needs you) and an account menu. The account menu holds the rarely used
 places: **Saved views**, **Types**, **System status**, **Settings**, theme and sign out. On a phone
-the top bar keeps the logo, search, inbox and account, and a bottom tab bar offers **Home**,
-**Write** and **Explore**. Pressing `c` anywhere opens a quick note.
+the top bar keeps the logo, search, inbox and account, and a bottom tab bar offers the four places.
+Pressing `c` anywhere opens a quick note.
 
 | Surface                          | What it is                                                                                                                                              |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Home** (`/`)                   | The writing box, live matches while you type, recent notes, questions to answer, what is coming up.                                                     |
-| **Finder** (⌘K, `/`)             | Search over everything, a question to ask, a note to save, and jumps to places.                                                                         |
+| **Talk** (`/`)                   | The conversation, with what is coming up beside it.                                                                                                     |
+| **Notes** (`/notes`)             | Everything kept, by day, in your own words, with what became of each note. A plain note can be written here without talking.                            |
+| **You** (`/you`)                 | What Datum understands about you, line by line, with the words each line rests on.                                                                      |
+| **Finder** (⌘K, `/`)             | Search over everything, something to say, a note to save, and jumps to places. Enter opens the best match; a sentence is said instead.                  |
 | **Explore** (`/explore`)         | Browse by type, search, then switch the same results between list, graph and timeline.                                                                  |
 | **Object sheet** (`?o=<id>`)     | A side sheet over any page: summary, facts, connections, sources, history. An item opened from a sheet replaces it, and Back returns to the one before. |
 | **Object page** (`/objects/:id`) | The full page for the same object, with every editing action.                                                                                           |
@@ -41,13 +46,16 @@ the top bar keeps the logo, search, inbox and account, and a bottom tab bar offe
 | **Types** (`/ontology`)          | The kinds of things, connections and details Datum knows, with their versions.                                                                          |
 | **Settings** (`/settings`)       | General, Model and search, Writing, Access, Data, System. Diagnostics live only under System.                                                           |
 
-The overlay state is in the URL (`?o=` for the sheet, `?ask=` for an inline question on Home), so
-every view can be shared, reloaded and reached with the back button.
+The sheet is in the URL (`?o=`), so every view can be reloaded and reached with the back button, and
+opening one keeps the place on the page beneath it. What another page hands to the conversation is
+passed in memory: no link can put words in the owner's mouth.
 
 ## Capture lifecycle
 
-1. **Save.** The composer sends the text, attachments and optional context (a thread or the object
-   being viewed). The server commits the source, its content hash, a capture thread and the changeset
+A note comes from the conversation or is written by itself. Both take the same path.
+
+1. **Save.** The text goes to the server with its attachments and optional context (a thread or the
+   object being viewed). The server commits the source, its content hash, a capture thread and the changeset
    before any model is called. The box clears only after this commit. Drafts survive a reload.
 2. **Read.** When a model is configured, reading is queued on the durable job queue and the note
    shows its state: saved, reading, understood, needs you, question or failed. Closing the browser
@@ -57,10 +65,14 @@ every view can be shared, reloaded and reached with the back button.
    values, dates, evidence quotes, identities and the source boundary. Unknown or fabricated
    material is rejected or kept as unresolved.
 4. **Add the clear part.** Statements by you, positive, with located evidence and no blocking
-   diagnostic are added automatically. A mixed note adds that part and leaves the rest for you.
+   diagnostic are added automatically, corrections included. A mixed note adds that part and leaves
+   the rest for you. A note that says something is done, paid, dropped or due another day changes that
+   item (ADR-059). A note said in conversation leaves nothing to review: what is not plain stays in
+   your words.
 5. **Ask only when it matters.** At most three short questions per note. A question is stored with the
    note, never blocks anything and is deduplicated within a thread. You can pick a candidate, write an
-   answer, dismiss it or leave it. Open questions show on Home and in the Inbox.
+   answer, dismiss it or leave it. Open questions show under the note and in the Inbox, and Datum may
+   ask one when it fits the conversation, once.
 6. **Continue naturally.** An answer is saved as a new note in the same thread and read with that
    context.
 7. **Review the rest.** Reported, inferred, uncertain, negative, low-confidence or conflicting
@@ -83,14 +95,39 @@ stopped and continued, survives a restart, and a later note can be added to the 
 again** re-reads the same text with the current model; it never overwrites accepted facts and its
 new findings wait for your review. A text beyond the section limit is kept and must be split.
 
-## Home
+## Talk
 
-The box takes a note or a question; **Save** and **Ask** are two buttons on the same text, with no
-mode switch. After a save, a receipt stays under the box with the reading state and links to the
-note or to whatever needs review. While you type, matching people and things appear below so you can
-see what Datum already knows. Below that: questions waiting for an answer, what is coming up (promises, tasks and
-amounts due, overdue first) and recent notes with their state. The calendar feed is a read-only
-subscription to the same due items, created in Settings → Access with a calendar-only token.
+One conversation that goes on. Yesterday's words are above today's, on every device.
+
+- **The first word can be Datum's.** Opening the page after a while away, it may bring up one thing
+  whose moment has come. It says nothing when nothing is worth it.
+- **Streamed, and ready.** Code has gathered what Datum needs before the model is asked, so most
+  replies start without a lookup. When something is looked up, a short line says so. Stopping keeps
+  what has arrived. The last reply can be tried again.
+- **What you said is safe first.** It is stored before the model is asked; when the model is away the
+  words stay and the reply says so plainly.
+- **Kept or passing.** What tells something becomes a note word for word. A question or a "thanks"
+  does not. The menu on a message keeps it, lets it go or removes it with everything read from it.
+- **The quiet line.** Under your words stands what changed: "Done", "Paid", "Due 30 Dec", the people
+  it touched, a question if there is one.
+- **Names are links.** After the reply, the server finds the people and things it talks about and the
+  first mention of each opens its sheet. A first name links only to a person, and a name that could
+  mean two is linked only when exactly one of them was in view. Nothing is guessed.
+- **Coming up** stands beside the conversation: promises, tasks and money due, overdue first. On a
+  phone it folds into one line. The calendar feed is a read-only subscription to the same items,
+  created in Settings → Access with a calendar-only token.
+- **Handoffs.** "Talk about it" on an item, a finding or a route in the graph opens the conversation
+  with that in view. The tools stay separate.
+
+Exact totals and dates come from queries, never from the model's arithmetic. Only the owner's latest
+message can settle anything, never text found in a note.
+
+## Notes and You
+
+**Notes** lists everything kept, newest first and grouped by day, each with its quiet line and "Add
+to this" to continue it. **You** shows the portrait (ADR-058) in four parts: going on now, on your
+mind, what matters to you, how you are. "Your words" shows what a line rests on, "Not right" removes
+it for good. Your facts and connections are one link away.
 
 ## Explore
 
@@ -163,8 +200,8 @@ The graph is a tool for understanding structure, not a picture to admire.
 ## Object sheet and page
 
 Any link to an item opens the sheet over the current page, so you keep your place. It shows what the
-item is, its facts, connections, sources and history, with **Add to this** (a note linked to it),
-**Ask** and **Open page**. The page adds the deliberate actions: adding facts and connections,
+item is, its facts, connections, sources and history, with **Add a note** (linked to it),
+**Talk about it** and **Open page**. The page adds the deliberate actions: adding facts and connections,
 editing, merging duplicates, splitting, deleting and, for a payment or promise, recording progress.
 Merged items point to the survivor; edit conflicts never overwrite silently.
 
@@ -180,33 +217,6 @@ agree**; once agreed it links to the owner's own copy ("You agree").
 
 An entity's **Summary** tab collects context without a model: open promises where it is a party,
 payments owed, related tasks, notes that mention it, key connections and recent changes.
-
-## Ask
-
-The conversation is the one place the owner talks to Datum. It answers questions with the same scoped
-query engine, cites only objects the tools returned (shown as sources, never as ids in the prose), and
-gets exact totals and dates from queries rather than generated arithmetic. With write scope it also
-acts on what the owner says: it saves statements as notes, corrects and accepts pending findings,
-creates suggested types and answers open questions. Every write is shown inline. Only the owner's
-latest message can trigger a write, never retrieved text. A read-scoped session gets read tools only.
-Conversations are not stored as knowledge; only the notes they save and accepted findings are.
-
-How the conversation reads and feels:
-
-- **Streamed.** Words appear as the model writes them. A turn that turns out to be a lookup has its
-  lead-in cleared when the lookup starts. Stopping keeps what has arrived.
-- **Names are links.** After the answer, the server finds the items it talks about and the client
-  renders each as a chip (type icon, hover summary) that opens the item. Matching does not depend on
-  the model's markers: it takes items the lookups returned first, then exact names found in the
-  record. The longest name wins, each item is linked once, and a name that could mean two different
-  items (two people called Priya) is linked only when exactly one of them was looked up. Nothing is
-  merged or guessed.
-- **Follow-ups without a model.** Under an answer, up to three questions follow from the items it
-  mentioned (how two of them connect, what is open with a person, what else touches one). They are
-  derived from the items, never generated.
-- **Each message** can be copied; the last answer can be tried again.
-- **Handoffs, not a merge.** The graph offers "Ask about it" and "Ask how they connect" (with the
-  traced route in the question). They open a conversation; the two tools stay separate.
 
 ## Inbox
 
@@ -254,7 +264,6 @@ keyboard reachable, reduced motion is respected and state is conveyed in words a
 
 - Automated axe checks cover the main surfaces for serious and critical WCAG A/AA violations. That is
   not a screen-reader certification.
-- Conversations are intentionally not stored.
 - Live extraction, long-text and answer quality need evaluation against your own model and hardware.
 - Long-text reading is bounded by a maximum section count.
 - Graph and timeline layouts are bounded; the list is the accessible fallback.

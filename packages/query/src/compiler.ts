@@ -14,6 +14,7 @@ import { sql } from 'kysely'
 import { compileAggregate, compileExpression, compileProjection } from './compile-expression'
 import { decodeCursor, encodeCursor, hashObject, type QueryCursor } from './cursor'
 import { evidenceForAssertions, flattenProvenance, loadObjectRefs } from './evidence'
+import { participantsOnly, requireLinked } from './patterns'
 import type { ResolvedScope } from './scope'
 import { resolveScope } from './scope'
 import { withReadSnapshot } from './snapshot'
@@ -343,7 +344,7 @@ function compileQuery(
   const whereParts: Fragment[] = []
   const warnings: QueryWarning[] = []
   const provenance: ProvenanceBinding[] = []
-  const aliasTables = new Map<string, 'entities' | 'relations' | 'relation_revisions'>()
+  const aliasTables = new Map<string, 'entities' | 'objects' | 'relations' | 'relation_revisions'>()
   let counter = 0
   let provenanceCounter = 0
 
@@ -353,6 +354,15 @@ function compileQuery(
       throw queryError(`search.bind ${bind} must name an entity pattern`)
     }
     if (!searchPrepared) throw queryError('This query requires prepared search candidates')
+  }
+
+  requireLinked(query.patterns, query.where)
+  for (const name of participantsOnly(query.patterns)) {
+    const participant = `o${counter++}`
+    boundNames.add(name)
+    entityAliases.set(name, participant)
+    aliasTables.set(participant, 'objects')
+    fromParts.push(sql`JOIN objects ${alias(participant)} ON TRUE`)
   }
 
   const patternRank = (kind: string) => (kind === 'entity' ? 0 : kind === 'relation' ? 1 : 2)
@@ -401,8 +411,12 @@ function compileQuery(
         relationAliases.set(pattern.bind, relName)
         relationRevisionAliases.set(pattern.bind, revName)
       }
-      const entry = catalog.requireKey(pattern.type)
-      if (entry.kind !== 'relation_type') throw queryError(`${pattern.type} is not a relation type`)
+      const typeIds = definitionIdsFor(
+        catalog,
+        pattern.type,
+        pattern.includeSubtypes,
+        'relation_type',
+      )
       aliasTables.set(relName, 'relations')
       aliasTables.set(revName, 'relation_revisions')
       fromParts.push(sql`JOIN relations ${alias(relName)} ON TRUE`)
@@ -412,9 +426,7 @@ function compileQuery(
       fromParts.push(
         sql`JOIN relation_revisions ${alias(revName)} ON ${alias(revName)}.id = ${alias(`v${relName}`)}.relation_revision_id`,
       )
-      whereParts.push(
-        sql`${alias(revName)}.definition_id IN (${idList(definitionIdsFor(catalog, pattern.type, pattern.includeSubtypes, 'relation_type'))})`,
-      )
+      whereParts.push(sql`${alias(revName)}.definition_id IN (${idList(typeIds)})`)
       provenance.push({
         alias: pattern.bind ? `pattern:${pattern.bind}` : `pattern:relation:${provenanceCounter++}`,
         expression: relationProvenance(sql`${alias(relName)}.id`, sql`${alias(revName)}.id`),
@@ -485,8 +497,9 @@ function compileQuery(
     if (revision) usedAliases.add(revision)
   }
   for (const projection of query.select) {
-    if (projection.kind === 'role') useTerm(projection.relation)
-    else if (projection.kind === 'property') useTerm(projection.subject)
+    if (projection.kind === 'role' || projection.kind === 'period') {
+      useTerm(projection.relation)
+    } else if (projection.kind === 'property') useTerm(projection.subject)
     else useTerm(projection.term)
   }
   for (const aggregate of query.aggregates ?? []) {
@@ -540,7 +553,7 @@ function compileQuery(
           ),
         })
       }
-    } else if (projection.kind === 'role') {
+    } else if (projection.kind === 'role' || projection.kind === 'period') {
       if (projection.relation.kind === 'var') {
         const relation = relationAliases.get(projection.relation.name)
         const revision = relationRevisionAliases.get(projection.relation.name)

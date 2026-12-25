@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { ProposalSummary } from './api-capture'
 import {
+  type ExtractedUpdate,
   type ExtractionResult,
   extractionResultSchema,
   type SuggestedDefinition,
@@ -38,10 +39,11 @@ export interface ProposalDetail extends ProposalSummary {
     claims: Array<{ subjectLabel: string; propertyLabel: string; valueLabel: string }>
     /** Changes to connections already on record, as the owner reads them. */
     updates: Array<{
-      change: 'ended' | 'corrected'
+      change: ExtractedUpdate['change']
       connectionLabel: string
       fromLabel?: string
       toLabel?: string
+      amountLabel?: string
       quote?: string
     }>
     suggestedDefinitions: SuggestedDefinition[]

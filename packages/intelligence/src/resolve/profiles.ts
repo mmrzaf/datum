@@ -7,6 +7,8 @@ export interface ProfileConnection {
   relationId: string
   type: string
   participants: Array<{ role: string; id: string | null; label: string }>
+  /** The role held in it, such as a job title. */
+  title: string | null
   from: string | null
   to: string | null
   basis: string
@@ -23,15 +25,35 @@ export interface EntityProfile {
   names: string[]
   typeKeys: string[]
   description: string | null
+  /** The day an event took place or is to take place, at the precision it is known. */
+  happened: string | null
   connections: ProfileConnection[]
 }
 
-/** Connections shown per identity: the open ones first, then the most recently recorded. */
-const CONNECTIONS_PER_PROFILE = 6
+/**
+ * Connections shown per identity: what holds between them and others before what merely took
+ * place, the open ones first, then the most recently recorded.
+ */
+const CONNECTIONS_PER_PROFILE = 8
+/** One dinner or payment more or less says little about someone; where they live and work does. */
+const OCCASIONS = [
+  'core.participation',
+  'core.payment',
+  'core.allocation',
+  'core.about',
+  'core.related_to',
+  'core.knows',
+]
 
 export async function loadProfiles(
   db: Executor,
   ids: readonly string[],
+  options: {
+    /** Connections shown per identity; the open ones come first. */
+    connections?: number
+    /** Only connections of these types. */
+    types?: readonly string[]
+  } = {},
 ): Promise<Map<string, EntityProfile>> {
   if (!ids.length) return new Map()
   const idList = sql.join(
@@ -45,6 +67,7 @@ export async function loadProfiles(
     names: string[]
     type_keys: string[] | null
     description: string | null
+    happened: string | null
   }>`
     SELECT e.id,
            preferred.label, preferred.kind AS label_kind,
@@ -71,7 +94,18 @@ export async function loadProfiles(
              WHERE p.kind = 'property' AND p.subject_id = e.id AND d.key = 'core.description'
                AND ar.status <> 'retracted'
              ORDER BY ar.created_at DESC, v.text_value
-             LIMIT 1) AS description
+             LIMIT 1) AS description,
+           (SELECT v.payload->>'value'
+              FROM propositions p
+              JOIN assertions ass ON ass.current_proposition_id = p.id
+              JOIN assertion_revisions ar
+                ON ar.assertion_id = ass.id AND ar.revision = ass.current_revision
+              JOIN definitions d ON d.id = p.definition_id
+              JOIN "values" v ON v.id = p.value_id
+             WHERE p.kind = 'property' AND p.subject_id = e.id AND d.key = 'core.occurred_at'
+               AND ar.status <> 'retracted' AND ar.polarity = 'positive'
+             ORDER BY ar.created_at DESC, v.id
+             LIMIT 1) AS happened
       FROM entities e
       LEFT JOIN LATERAL (
         SELECT a.label, a.kind FROM identity_aliases a
@@ -86,13 +120,14 @@ export async function loadProfiles(
     relation_id: string
     type: string
     participants: Array<{ role: string; id: string | null; label: string }>
+    title: string | null
     valid_from: { value?: string } | null
     valid_to: { value?: string } | null
     basis: string
     modality: string
     polarity: string
   }>`
-    SELECT entity_id, relation_id, type, participants, valid_from, valid_to,
+    SELECT entity_id, relation_id, type, participants, title, valid_from, valid_to,
            basis, modality, polarity
       FROM (
         SELECT mine.object_id AS entity_id, r.id AS relation_id, d.key AS type,
@@ -107,10 +142,21 @@ export async function loadProfiles(
                   WHERE rp.relation_revision_id = rr.id
                   ORDER BY rp.role_key, rp.ordinal
                ) AS participants,
+               (SELECT v.text_value
+                  FROM propositions tp
+                  JOIN assertions ta ON ta.current_proposition_id = tp.id
+                  JOIN assertion_revisions tr
+                    ON tr.assertion_id = ta.id AND tr.revision = ta.current_revision
+                  JOIN definitions td ON td.id = tp.definition_id
+                  JOIN "values" v ON v.id = tp.value_id
+                 WHERE tp.kind = 'property' AND tp.subject_id = r.id
+                   AND td.key = 'core.role_title' AND tr.status <> 'retracted'
+                 ORDER BY tr.created_at DESC, v.id
+                 LIMIT 1) AS title,
                ar.valid_from, ar.valid_to, ar.basis, ar.modality, ar.polarity,
                row_number() OVER (
                  PARTITION BY mine.object_id
-                 ORDER BY (ar.valid_to IS NULL) DESC, ar.created_at DESC, d.key,
+                 ORDER BY (d.key IN (${sql.join(OCCASIONS)})), (ar.valid_to IS NULL) DESC, ar.created_at DESC, d.key,
                           array_to_string(ARRAY(
                             SELECT rp.role_key || '=' || COALESCE(ol.label, v.text_value, '')
                               FROM relation_participants rp
@@ -131,8 +177,9 @@ export async function loadProfiles(
           JOIN assertion_revisions ar
             ON ar.assertion_id = ass.id AND ar.revision = ass.current_revision
          WHERE mine.object_id IN (${idList}) AND ar.status <> 'retracted'
+           ${options.types ? sql`AND d.key IN (${sql.join(options.types)})` : sql``}
       ) ranked
-     WHERE rank <= ${CONNECTIONS_PER_PROFILE}
+     WHERE rank <= ${options.connections ?? CONNECTIONS_PER_PROFILE}
      ORDER BY entity_id, rank
   `.execute(db)
   const byEntity = new Map<string, ProfileConnection[]>()
@@ -142,6 +189,7 @@ export async function loadProfiles(
       relationId: row.relation_id,
       type: row.type,
       participants: row.participants,
+      title: row.title,
       from: row.valid_from?.value ?? null,
       to: row.valid_to?.value ?? null,
       basis: row.basis,
@@ -159,6 +207,7 @@ export async function loadProfiles(
       names: row.names,
       typeKeys: row.type_keys ?? [],
       description: row.description,
+      happened: row.happened,
       connections: byEntity.get(row.id) ?? [],
     })
   }
@@ -180,7 +229,7 @@ function formatConnection(connection: ProfileConnection, self: string, ownerId: 
   ].filter(Boolean)
   const period =
     connection.from || connection.to ? ` ${connection.from ?? '?'}–${connection.to ?? 'open'}` : ''
-  return `    · relation ${connection.relationId} ${connection.type}(${roles})${period}${
+  return `    · relation ${connection.relationId} ${connection.type}(${roles})${connection.title ? ` as “${connection.title}”` : ''}${period}${
     qualifiers.length ? ` [${qualifiers.join(', ')}]` : ''
   }`
 }
@@ -189,9 +238,11 @@ function formatConnection(connection: ProfileConnection, self: string, ownerId: 
 export function formatProfile(profile: EntityProfile, ownerId: string): string {
   const others = profile.names.filter((name) => name !== profile.label)
   const lines = [
-    `- existing ${profile.id} | ${profile.label}${profile.described ? ' (a description, not a name)' : ''}${
+    `- existing ${profile.id} | ${profile.label}${
       others.length ? ` | also ${others.join(', ')}` : ''
-    } | types=${profile.typeKeys.join(',') || 'unclassified'}`,
+    } | types=${profile.typeKeys.join(',') || 'unclassified'}${
+      profile.happened ? ` | on ${profile.happened.slice(0, 10)}` : ''
+    }${profile.described ? ' | no name known yet' : ''}`,
   ]
   if (profile.description)
     lines.push(`    ${truncate(profile.description.replace(/\s+/g, ' '), 240)}`)

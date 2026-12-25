@@ -19,7 +19,7 @@ const envSchema = z.object({
   DATUM_EMBEDDING_MODEL: z.string().default(''),
   DATUM_AI_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(600_000).default(300_000),
   DATUM_EXTRACTION_TEMPERATURE: z.coerce.number().min(0).max(1).default(0.1),
-  DATUM_ASK_MAX_STEPS: z.coerce.number().int().min(1).max(20).default(8),
+  DATUM_CONVERSATION_MAX_STEPS: z.coerce.number().int().min(1).max(20).default(8),
   DATUM_MAX_REQUEST_BYTES: z.coerce.number().int().min(1_024).default(8_388_608),
   DATUM_QUERY_TIMEOUT_MS: z.coerce.number().int().min(1_000).default(15_000),
   DATUM_QUERY_MAX_ROWS: z.coerce.number().int().min(1).max(1_000).default(500),
@@ -28,7 +28,7 @@ const envSchema = z.object({
   COOKIE_SECURE: z.enum(['true', 'false']).optional(),
   TRUST_PROXY: z.string().optional(),
   AUTO_MIGRATE: z.enum(['true', 'false']).default('false'),
-  APP_VERSION: z.string().default('1.4.0'),
+  APP_VERSION: z.string().default('1.5.0'),
 })
 
 export interface AppConfig {
@@ -51,7 +51,7 @@ export interface AppConfig {
     embeddingModel: string
     timeoutMs: number
     extractionTemperature: number
-    askMaxSteps: number
+    conversationMaxSteps: number
   }
   maxRequestBytes: number
   queryTimeoutMs: number
@@ -156,7 +156,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       embeddingModel: value.DATUM_EMBEDDING_MODEL,
       timeoutMs: value.DATUM_AI_TIMEOUT_MS,
       extractionTemperature: value.DATUM_EXTRACTION_TEMPERATURE,
-      askMaxSteps: value.DATUM_ASK_MAX_STEPS,
+      conversationMaxSteps: value.DATUM_CONVERSATION_MAX_STEPS,
     },
     maxRequestBytes: value.DATUM_MAX_REQUEST_BYTES,
     queryTimeoutMs: value.DATUM_QUERY_TIMEOUT_MS,

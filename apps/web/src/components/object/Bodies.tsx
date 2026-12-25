@@ -4,8 +4,8 @@ import { Download, FileText } from 'lucide-react'
 import * as React from 'react'
 import { useClarifications } from '../../lib/hooks'
 import { formatBytes, formatDate, formatDateTime } from '../../lib/utils'
-import { ClarificationPrompt } from '../home/Clarification'
 import { SectionHeading, StatusBadge } from '../knowledge'
+import { ClarificationPrompt } from '../notes/Clarification'
 import { Badge, Button } from '../ui'
 
 export function DefinitionBody({

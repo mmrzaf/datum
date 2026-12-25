@@ -4,7 +4,6 @@ import {
   type TimelineItem,
   type TimelineRequest,
   type TimelineResponse,
-  todayIsoDate,
   type Value,
 } from '@datum/contracts'
 import { type Database, loadCatalog } from '@datum/database'
@@ -14,6 +13,9 @@ import { sql } from 'kysely'
 import { type ResolvedScope, resolveScope } from './scope'
 import { withReadSnapshot } from './snapshot'
 import { queryScopeCtes } from './visibility'
+
+const FIRST_DAY = '0001-01-01'
+const LAST_DAY = '9999-12-31'
 
 export interface TimelineContext {
   db: Kysely<Database>
@@ -109,9 +111,11 @@ async function buildTimelineInSnapshot(
   request: TimelineRequest,
   scope: ResolvedScope,
 ): Promise<TimelineResponse> {
-  const today = todayIsoDate(context.timezone)
-  const from = validDate(request.from ?? `${today.slice(0, 4)}-01-01`, 'from')
-  const to = validDate(request.to ?? `${Number(today.slice(0, 4)) + 1}-12-31`, 'to')
+  // A whole life unless a range is asked for: a year left out would look like a year without events.
+  const from = request.from ? validDate(request.from, 'from') : FIRST_DAY
+  const to = request.to ? validDate(request.to, 'to') : LAST_DAY
+  // With more than fits, the latest are shown, or the first ones after the day that was asked for.
+  const order = request.from ? sql`ASC` : sql`DESC`
   if (from > to) {
     const error = new Error('The timeline range starts after it ends')
     Object.assign(error, { code: 'QUERY_INVALID' })
@@ -202,7 +206,7 @@ async function buildTimelineInSnapshot(
          )
          ${keys}
          ${allowed}
-       ORDER BY COALESCE(v.date_value, (v.instant_value AT TIME ZONE ${context.timezone})::date) ASC,
+       ORDER BY COALESCE(v.date_value, (v.instant_value AT TIME ZONE ${context.timezone})::date) ${order},
                 vol.label ASC, p.subject_id ASC
        LIMIT ${limit + 1}
     `.execute(db)
@@ -294,28 +298,33 @@ async function buildTimelineInSnapshot(
       object_id: string
       kind: string
       label: string | null
-      change_kind: string
       committed_at: Date
-      seq: string
       created_at: Date
     }>`
-      SELECT ci.object_id, ci.kind AS change_kind, ci.label,
-             cs.committed_at, cs.committed_seq::text AS seq, o.created_at
-        FROM changesets cs
-        JOIN change_items ci ON ci.changeset_id = cs.id
-        JOIN objects o ON o.id = ci.object_id
-       WHERE cs.committed_at::date BETWEEN ${from}::date AND ${to}::date
-         AND cs.committed_seq <= ${scope.knownAtSeq}
-         AND ci.object_id IS NOT NULL
-         ${
-           request.objectIds
-             ? sql`AND ci.object_id IN (${sql.join(
-                 request.objectIds.map((id) => sql`${id}::uuid`),
-                 sql`, `,
-               )})`
-             : sql``
-         }
-       ORDER BY cs.committed_at ASC, cs.committed_seq ASC, ci.ordinal ASC
+      SELECT first.*, vol.label
+        FROM (
+          -- When something was saved is when it first was, and only of what one would call saved:
+          -- things and notes, not each fact about them or the types that describe them.
+          SELECT DISTINCT ON (o.id) o.id AS object_id, o.kind, o.created_at,
+                 cs.committed_at, cs.committed_seq
+            FROM changesets cs
+            JOIN change_items ci ON ci.changeset_id = cs.id
+            JOIN objects o ON o.id = ci.object_id
+           WHERE o.kind IN ('entity', 'source')
+             AND cs.committed_seq <= ${scope.knownAtSeq}
+             ${
+               request.objectIds
+                 ? sql`AND ci.object_id IN (${sql.join(
+                     request.objectIds.map((id) => sql`${id}::uuid`),
+                     sql`, `,
+                   )})`
+                 : sql``
+             }
+           ORDER BY o.id, cs.committed_seq
+        ) first
+        JOIN v_object_label vol ON vol.id = first.object_id
+       WHERE first.committed_at::date BETWEEN ${from}::date AND ${to}::date
+       ORDER BY first.committed_seq ${order}, first.object_id
        LIMIT ${limit + 1}
     `.execute(db)
     rows = result.rows.map((row) => ({

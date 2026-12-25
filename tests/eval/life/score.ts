@@ -60,6 +60,7 @@ export interface RelationScore {
   byStanding: Record<string, { gold: number; matched: number }>
   /** Matched relations whose epistemic standing is right (fact in the default view, etc.). */
   standingCorrect: number
+  standingErrors: string[]
   /** Matched relations with dates in gold whose dates agree at gold precision. */
   temporal: { checked: number; correct: number; errors: string[] }
   forbiddenHits: Array<{ id: string; relation: string; why: string }>
@@ -468,6 +469,7 @@ function scoreRelations(
   const byStanding: RelationScore['byStanding'] = {}
   const temporal: RelationScore['temporal'] = { checked: 0, correct: 0, errors: [] }
   const misses: string[] = []
+  const standingErrors: string[] = []
   let matched = 0
   let correctStanding = 0
   // Dated gold first, so two stints each claim the system relation with their own period.
@@ -497,6 +499,7 @@ function scoreRelations(
     matched += 1
     bucket.matched += 1
     if (standingCorrect(best, gold, alignment)) correctStanding += 1
+    else standingErrors.push(`${gold.id}: expected ${gold.standing}, got ${describe(best)}`)
     if (gold.from || gold.to) {
       temporal.checked += 1
       if (datesAgree(best, gold)) temporal.correct += 1
@@ -525,6 +528,7 @@ function scoreRelations(
     recall: round(matched / (scope.relations.length || 1)),
     byStanding,
     standingCorrect: correctStanding,
+    standingErrors,
     temporal,
     forbiddenHits,
     misses,

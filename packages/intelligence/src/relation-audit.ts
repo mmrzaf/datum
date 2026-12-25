@@ -2,7 +2,7 @@ import type { ServiceContext } from '@datum/application'
 import type { ExtractionRef, ExtractionResult } from '@datum/contracts'
 import { loadCatalog } from '@datum/database'
 import type { ExtractionContext } from './context'
-import { extractionValueGuide, parseExtraction } from './extraction-prompt'
+import { BASIS_GUIDE, extractionValueGuide, parseExtraction } from './extraction-prompt'
 import { type AiProvider, REPLY_TOKEN_LIMIT } from './provider'
 
 /**
@@ -100,6 +100,7 @@ VALUES
 ${extractionValueGuide()}
 
 RULES
+${BASIS_GUIDE}
 - Use only entities already present in the candidate extraction. Refer to them by their exact
   tempId, existing UUID, or {"kind":"me"}. Never invent a new entity.
 - Every relation must have at least one exact quote from the source. A connection without a quote
@@ -108,8 +109,9 @@ RULES
   authoritative. If no type fits a clearly stated connection, use a namespaced key such as
   "core.classmate" and include its complete definition in suggestedDefinitions (kind
   "relation_type", roles, and accepts). Do not create bare keys.
-- Do not use core.related_to unless the source truly does not say how the entities are connected.
-  If you use it, say why in warnings.
+- Use core.related_to only when the source states a connection without saying what it is; say why
+  in warnings. Use core.knows only when the source says that two people met or know each other and
+  nothing more exact fits, never because the owner mentions or sees someone.
 - Do not infer a relationship from co-occurrence alone. "X and Y were in the same room" is
   participation, not friendship, classmate, employment or ownership.
 - Include historical and past connections with validity and modality. A past friendship is not

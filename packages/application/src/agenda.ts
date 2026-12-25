@@ -1,4 +1,5 @@
-import { todayIsoDate } from '@datum/contracts'
+import { dueBy, todayIsoDate } from '@datum/contracts'
+import { formatMoneyExact } from '@datum/kernel'
 import { commitmentsSummary, tasksSummary } from './commitments'
 import type { ServiceContext } from './context'
 import { financialSummary } from './finance'
@@ -45,7 +46,7 @@ export async function agendaItems(
       label: task.action ?? task.label,
       detail: 'Task',
       dueDate: task.dueDate,
-      overdue: task.dueDate < today,
+      overdue: task.overdue,
     })
   }
 
@@ -55,9 +56,12 @@ export async function agendaItems(
       kind: 'commitment',
       id: commitment.commitmentId,
       label: commitment.action ?? commitment.label,
-      detail: `Promise to ${commitment.beneficiary.label}`,
+      detail:
+        commitment.beneficiary.id === context.ownerEntityId
+          ? `${commitment.committer.label} promised you`
+          : `Promise to ${commitment.beneficiary.label}`,
       dueDate: commitment.dueDate,
-      overdue: commitment.dueDate < today,
+      overdue: commitment.overdue,
     })
   }
 
@@ -66,24 +70,29 @@ export async function agendaItems(
     if (!['open', 'incomplete', 'conflict'].includes(row.status)) continue
     const amount =
       row.balance !== null
-        ? `${row.balance} ${row.currency} remaining`
+        ? `${formatMoneyExact(row.balance, row.currency)} left`
         : row.principal !== null
-          ? `${row.principal} ${row.currency}`
+          ? formatMoneyExact(row.principal, row.currency)
           : row.currency
     items.push({
       kind: 'obligation',
       id: row.obligationId,
-      label: `${row.debtor.label} owes ${row.creditor.label}`,
+      label:
+        row.debtor.id === context.ownerEntityId
+          ? `You owe ${row.creditor.label}`
+          : row.creditor.id === context.ownerEntityId
+            ? `${row.debtor.label} owes you`
+            : `${row.debtor.label} owes ${row.creditor.label}`,
       detail: amount,
       dueDate: row.dueDate,
-      overdue: row.dueDate < today,
+      overdue: dueBy(row.dueDate) < today,
     })
   }
 
   const horizon = options.until ?? addDays(today, 365 * 20)
   return items
     .filter((item) => item.dueDate <= horizon)
-    .sort((left, right) => left.dueDate.localeCompare(right.dueDate))
+    .sort((left, right) => dueBy(left.dueDate).localeCompare(dueBy(right.dueDate)))
 }
 
 export function briefingRange(

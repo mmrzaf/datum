@@ -6,7 +6,7 @@ the lockfile changes.
 | Area               | Implementation                                                         | Boundary / reason                                                                          |
 | ------------------ | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | Runtime            | Node.js 24, TypeScript 7, ESM                                          | One language across server, packages, CLI and browser.                                     |
-| API                | Fastify 5, Zod 4                                                       | Explicit authenticated HTTP boundary, typed validation and streaming for Ask.              |
+| API                | Fastify 5, Zod 4                                                       | Explicit authenticated HTTP boundary, typed validation and streaming of the conversation.  |
 | Web                | React 19, Vite 8, TanStack Router, TanStack Query                      | Static SPA served by Fastify; no SSR or server-function layer to secure.                   |
 | UI                 | Tailwind CSS 4, Radix primitives, Lucide                               | Small owned component layer in `apps/web/src/components/ui`.                               |
 | SQL                | PostgreSQL 18, Kysely 0.29, `pg` 8                                     | Typed SQL while retaining CTEs, recursive traversal, range checks and explicit plans.      |
@@ -34,7 +34,7 @@ datum/
     database/               # Kysely types, migrations, catalog, settings
     query/                  # compiler, search, graph, timeline, summaries
     application/            # capture, commands, identity, deletion, finance, detail views
-    intelligence/           # provider, extraction/review/integration, embeddings, Ask
+    intelligence/           # provider, extraction/review/integration, embeddings, conversation, portrait
     sdk/                    # typed HTTP client
   tests/
     unit/ integration/ e2e/ helpers/

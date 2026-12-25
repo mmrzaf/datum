@@ -4,9 +4,9 @@
 
 ```mermaid
 flowchart TD
-  UI[Web: capture, explore, edit, ask] --> App[Application contracts]
+  UI[Web: talk, notes, explore, edit] --> App[Application contracts]
   CLI[CLI / SDK] --> App
-  AI[Optional model endpoint / bounded Ask] --> App
+  AI[Optional model endpoint / bounded conversation] --> App
   App --> C[Command engine]
   App --> Q[Query engine]
   C --> K[Semantic kernel]

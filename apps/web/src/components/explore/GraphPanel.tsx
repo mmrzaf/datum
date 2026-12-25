@@ -1,9 +1,8 @@
 import type { ConnectionHolding } from '@datum/contracts'
-import { Link } from '@tanstack/react-router'
 import { Search, X } from 'lucide-react'
 import * as React from 'react'
 import { useObject } from '../../lib/hooks'
-import { ObjectLink } from '../../lib/shell'
+import { ObjectLink, useShell } from '../../lib/shell'
 import { ProvenanceDialog } from '../ProvenanceDialog'
 import { Button } from '../ui'
 import { PossibleConnectionCard } from '../understanding/PossibleConnectionCard'
@@ -159,7 +158,7 @@ function Overview({
                 node={node}
                 onSelect={onSelect}
                 hover={hover}
-                note={node.caption ?? notes(node.mentions)}
+                note={node.caption ?? (node.mentions ? notes(node.mentions) : undefined)}
               />
             ))}
           </ul>
@@ -227,6 +226,7 @@ function PathPanel({
   path: Path | null
   onPick: (id: string | null) => void
 }): React.ReactElement {
+  const shell = useShell()
   const name = (id: string) => nameOf(model, id)
   return (
     <div className="mt-4 border-t border-line pt-4">
@@ -255,17 +255,15 @@ function PathPanel({
             </button>
           </div>
           {path ? (
-            <Link
-              to="/"
-              search={{
-                ask: `How is ${from.node.label} connected to ${name(to)}? In the graph the route goes: ${path.steps
-                  .map((step) => `${name(step.from)} (${step.via}) ${name(step.to)}`)
-                  .join('; ')}. Explain what actually links them.`,
-              }}
+            <button
+              type="button"
+              onClick={() =>
+                shell.talk({ say: `How are ${from.node.label} and ${name(to)} connected?` })
+              }
               className="mt-2 inline-block text-sm font-medium text-accent hover:underline"
             >
-              Ask how they connect
-            </Link>
+              Talk about how they connect
+            </button>
           ) : null}
           {path?.throughYou ? (
             <p className="mt-2 text-xs text-faint">
@@ -475,6 +473,7 @@ export function GraphSelection({
   onUnpin,
   onPathTo,
 }: SelectionProps): React.ReactElement | null {
+  const shell = useShell()
   const selectedNode = selectedId ? model.byId.get(selectedId) : undefined
   const selectedRelation = selectedId ? model.relations.get(selectedId) : undefined
   const selectedPossible = model.possible.find((line) => line.id === selectedId)
@@ -515,13 +514,15 @@ export function GraphSelection({
           </div>
         ) : null}
         {selectedNode && !selectedNode.hub ? (
-          <Link
-            to="/"
-            search={{ ask: `Tell me about ${selectedNode.node.label}.` }}
+          <button
+            type="button"
+            onClick={() =>
+              shell.talk({ about: { id: selectedNode.id, label: selectedNode.node.label } })
+            }
             className="text-sm font-medium text-accent hover:underline"
           >
-            Ask about it
-          </Link>
+            Talk about it
+          </button>
         ) : null}
         {selectedNode && pinned.has(selectedNode.id) ? (
           <button
@@ -631,7 +632,7 @@ export function GraphPanel({
         onPick={onSelect}
         placeholder="Find in this graph…"
         label="Find in this graph"
-        className="mb-4 hidden lg:block"
+        className="mb-4"
       />
       {selected ? (
         <div className="hidden lg:block">

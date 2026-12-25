@@ -179,6 +179,12 @@ export const projectionSchema: z.ZodType<Projection> = z.lazy(() =>
       role: z.string().regex(/^[a-z][a-zA-Z0-9_]*$/),
       as: varNameSchema,
     }),
+    /** When a connection held: `from` and `to` at the precision they are known, or neither. */
+    z.object({
+      kind: z.literal('period'),
+      relation: termSchema,
+      as: varNameSchema,
+    }),
   ]),
 )
 
@@ -194,6 +200,7 @@ export type Projection =
       aggregate: 'collect' | 'first' | 'min' | 'max'
     }
   | { kind: 'role'; relation: Term; role: string; as: string }
+  | { kind: 'period'; relation: Term; as: string }
 
 export const aggregateSchema = z
   .object({
@@ -218,7 +225,7 @@ export type SearchMode = z.infer<typeof searchModeSchema>
 
 export const semanticQuerySchema = z
   .object({
-    version: z.literal(1),
+    version: z.literal(1).default(1),
     patterns: z.array(patternSchema).max(30).default([]),
     where: expressionSchema.optional(),
     select: z.array(projectionSchema).min(1).max(40),

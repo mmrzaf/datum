@@ -121,13 +121,15 @@ export function formatAmount(amount: string, fractionDigits = 2): string {
   return `${negative && !isZero ? '−' : ''}${body}`
 }
 
+/** A whole amount is written without cents, as people write it; anything else keeps every digit. */
 export function formatMoneyExact(
   amount: string,
   currency: string,
   fractionDigits?: number,
 ): string {
   const symbol = CURRENCY_SYMBOLS[currency] ?? `${currency} `
-  const digits = fractionDigits ?? Math.max(2, parseDecimal(amount).scale)
+  const { scale } = parseDecimal(amount)
+  const digits = fractionDigits ?? (scale ? Math.max(2, scale) : 0)
   const formatted = formatAmount(amount, digits)
   return formatted.startsWith('−') ? `−${symbol}${formatted.slice(1)}` : `${symbol}${formatted}`
 }

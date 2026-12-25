@@ -49,6 +49,8 @@ export interface RelationAppearanceView {
   modality: string
   evidenceCount: number
   isSubject: boolean
+  /** What it is about in the owner's words: what was promised, the job, the amount and the day. */
+  about: string | null
   /** Who says so, when the owner holds no claim of it. */
   assertedBy?: string
 }

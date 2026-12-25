@@ -71,6 +71,42 @@ describe('durable jobs', () => {
     expect(calls).toBe(3)
   })
 
+  it('waits for a model that is out, however often, and goes on in order when it is back', async () => {
+    const queue = makeQueue('test.model')
+    let out = true
+    let calls = 0
+    const read: string[] = []
+    queue.register('test.model', async ({ job }) => {
+      calls += 1
+      if (out) throw Object.assign(new Error('used up'), { code: 'AI_LIMIT' })
+      read.push(job.dedupe_key)
+    })
+    const ids: string[] = []
+    for (const dedupeKey of ['note-1', 'note-2', 'note-3']) {
+      ids.push((await queue.enqueue({ kind: 'test.model', dedupeKey, maxAttempts: 1 })).id)
+    }
+    const waiting = async () =>
+      (
+        await world.handle.db
+          .selectFrom('jobs')
+          .select('id')
+          .where('kind', '=', 'test.model')
+          .where('status', '=', 'queued')
+          .where('error_code', '=', 'AI_LIMIT')
+          .execute()
+      ).length === ids.length
+    await queue.start()
+    await waitFor(waiting)
+    // One call finds it out, and the notes behind it do not each ask again.
+    expect(calls).toBe(1)
+    await queue.resume()
+    await waitFor(async () => calls === 2 && (await waiting()))
+    out = false
+    await queue.resume()
+    await waitFor(async () => (await statusOf(ids[2] ?? '')) === 'succeeded')
+    expect(read).toEqual(['note-1', 'note-2', 'note-3'])
+  })
+
   it('keeps one row per dedupe key and requeues a completed request', async () => {
     const queue = makeQueue('test.dedupe')
     queue.register('test.dedupe', async () => 'ok')

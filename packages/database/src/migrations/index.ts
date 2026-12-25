@@ -3,6 +3,7 @@ import { type Migration, type MigrationProvider, Migrator } from 'kysely/migrati
 import type { Database } from '../schema'
 import { MIGRATION_001_STATEMENTS } from './001-initial'
 import { MIGRATION_002_STATEMENTS } from './002-understanding'
+import { MIGRATION_003_STATEMENTS } from './003-conversation'
 
 async function runStatements(db: Kysely<unknown>, statements: readonly string[]): Promise<void> {
   for (const statement of statements) {
@@ -16,6 +17,9 @@ const migrations: Record<string, Migration> = {
   },
   '002_understanding': {
     up: async (db) => runStatements(db, MIGRATION_002_STATEMENTS),
+  },
+  '003_conversation': {
+    up: async (db) => runStatements(db, MIGRATION_003_STATEMENTS),
   },
 }
 

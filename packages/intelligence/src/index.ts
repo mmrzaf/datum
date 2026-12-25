@@ -1,9 +1,14 @@
-export * from './ask'
-export * from './ask-actions'
-export { compactJson } from './ask-compact'
-export * from './ask-graph'
-export { QUERY_TOOL_SCHEMA } from './ask-tools'
 export * from './context'
+export type { ActionHooks } from './conversation/actions'
+export { buildBriefing, closestPassage, distance } from './conversation/briefing'
+export { compactJson } from './conversation/compact'
+export * from './conversation/converse'
+export * from './conversation/graph'
+export * from './conversation/keep'
+export { tidyMarkers } from './conversation/markers'
+export * from './conversation/mentions'
+export * from './conversation/opening'
+export { QUERY_TOOL_SCHEMA } from './conversation/tools'
 export * from './embeddings'
 export * from './extraction'
 export {
@@ -18,6 +23,7 @@ export {
   previewFromExtraction,
   type ReferenceGrounding,
   reviewExtraction,
+  specificsOf,
 } from './extraction-review'
 export * from './foundation'
 export { refreshFoundationRunStats } from './foundation-consolidate'
@@ -51,7 +57,12 @@ export {
   type IntegrityReport,
   repairIntegrity,
 } from './integrity'
-export * from './mentions'
+export * from './portrait/refresh'
+export {
+  portraitLines,
+  portraitProgress,
+  rejectPortraitLine,
+} from './portrait/store'
 export * from './proposals'
 export * from './provider'
 export { auditRelations, mergeAuditedRelations, relationAuditPrompt } from './relation-audit'

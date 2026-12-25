@@ -70,13 +70,46 @@ export interface AiProvider {
 export class AiProviderError extends Error {
   readonly code: string
   readonly status: number | undefined
-  constructor(code: string, message: string, options?: { status?: number; cause?: unknown }) {
+  /** When the endpoint said to come back. */
+  readonly retryAt: Date | undefined
+  constructor(
+    code: string,
+    message: string,
+    options?: { status?: number; cause?: unknown; retryAt?: Date | undefined },
+  ) {
     super(message)
     this.name = 'AiProviderError'
     this.code = code
     this.status = options?.status
+    this.retryAt = options?.retryAt
     if (options?.cause) this.cause = options.cause
   }
+}
+
+/**
+ * The model is out, not the request wrong: it cannot be reached, or its allowance is used up. The
+ * same request will do once it is back, so whatever asked can wait instead of failing.
+ */
+export function isModelOut(code: string | undefined): boolean {
+  return code === 'AI_UNAVAILABLE' || code === 'AI_LIMIT'
+}
+
+function refusalCode(status: number): string {
+  if (status === 429 || status === 402) return 'AI_LIMIT'
+  // The endpoint is there and does not accept this request; asking again changes nothing.
+  if (status === 400 || status === 413 || status === 422) return 'AI_REFUSED'
+  // The key, the address or the model's name is wrong. Waiting does not put that right; the owner does.
+  if (status === 401 || status === 403 || status === 404) return 'AI_SETUP'
+  // It broke on this request. Another may well do, so nothing else has to wait for this one.
+  return status === 500 ? 'AI_FAILED' : 'AI_UNAVAILABLE'
+}
+
+/** `Retry-After` is a number of seconds or a date. */
+function retryAt(response: Response): Date | undefined {
+  const header = response.headers.get('retry-after')?.trim()
+  if (!header) return undefined
+  const at = /^\d+$/.test(header) ? Date.now() + Number(header) * 1_000 : Date.parse(header)
+  return Number.isFinite(at) ? new Date(at) : undefined
 }
 
 interface OpenAiConfig extends AiConfig {}
@@ -118,9 +151,9 @@ export class OpenAiCompatibleProvider implements AiProvider {
       if (!response.ok) {
         const text = await response.text().catch(() => '')
         throw new AiProviderError(
-          'AI_UNAVAILABLE',
+          refusalCode(response.status),
           `The model endpoint returned ${response.status}: ${text.slice(0, 500)}`,
-          { status: response.status },
+          { status: response.status, retryAt: retryAt(response) },
         )
       }
       return response

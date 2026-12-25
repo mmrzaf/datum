@@ -17,6 +17,9 @@ import { type EntityProfile, loadProfiles } from './profiles'
  *   Daniel known only by his first name) and nothing else supports the link. The name could be
  *   theirs or someone else's, so the owner is asked: a wrong guess costs a duplicate, offered for
  *   merging later, and never two people silently made one.
+ * - `introduced`: the note says who someone is to the owner ("my neighbour Daniel") and the Daniel
+ *   who is known is nothing to the owner as far as anyone has said. A shared first name is not
+ *   evidence, so the owner is asked.
  *
  * The reader's choice proposes the link and the note's words decide it, so a link is never
  * applied on the strength of the model's say-so alone.
@@ -26,6 +29,7 @@ export type LinkDecision =
   | { kind: 'ambiguous'; rivals: string[] }
   | { kind: 'unconfirmed' }
   | { kind: 'renamed'; names: string[] }
+  | { kind: 'introduced'; as: string }
 
 export interface LinkAssessment {
   /** Decisions for extracted entities that name an existing identity, by temp id. */
@@ -70,12 +74,23 @@ function unknownNames(label: string, sourceText: string, known: ReadonlySet<stri
     .flatMap((token) => written.get(token) ?? [])
 }
 
-function nameTokens(profile: EntityProfile): Set<string> {
+export function nameTokens(profile: EntityProfile): Set<string> {
   return new Set(
     profile.names.flatMap((name) =>
       labelTokens(name).filter((token) => !LABEL_STOPWORDS.has(token)),
     ),
   )
+}
+
+/** For an event, the names of those who took part, by which it is spoken of. */
+export function partakers(profile: EntityProfile): string[] {
+  if (!profile.typeKeys.includes('core.event')) return []
+  return profile.connections
+    .filter((connection) => connection.type === 'core.participation')
+    .flatMap((connection) => connection.participants)
+    .filter((participant) => participant.id !== profile.id)
+    .flatMap((participant) => labelTokens(participant.label))
+    .filter((token) => !LABEL_STOPWORDS.has(token))
 }
 
 /** What is known about an identity in words: its names, description and connections. */
@@ -91,6 +106,48 @@ function vocabulary(profile: EntityProfile): Set<string> {
       ),
     ].join('\n'),
   )
+}
+
+/**
+ * How the note introduces someone by first name ("my neighbour Daniel"), when nothing known about
+ * the person bears it out: not a word of it, and no connection to the owner at all.
+ */
+function introducedAs(
+  sourceText: string,
+  profile: EntityProfile,
+  names: readonly string[],
+  ownerId: string,
+): string | null {
+  const [name] = names
+  if (names.length !== 1 || !name || !profile.typeKeys.includes('core.person')) return null
+  const ties = profile.connections.flatMap((connection) =>
+    connection.participants.map((participant) => participant.id),
+  )
+  if (ties.includes(ownerId)) return null
+  const known = vocabulary(profile)
+  for (const match of sourceText.matchAll(
+    /(?<!\p{L})(?:[Mm]y|[Oo]ur)\s+((?:\p{Ll}[\p{L}'’-]*\s+){1,3})(\p{Lu}[\p{L}'’-]*)/gu,
+  )) {
+    const [, as = '', called = ''] = match
+    if (!labelTokens(called).includes(name)) continue
+    if (!intersect(contentWords(as), known).length) return as.trim()
+  }
+  return null
+}
+
+/**
+ * Asked about someone by the name they are known by, the owner begins with their fuller name:
+ * "What's Oda's surname?" "Lind." Further on in the answer a new name may well be someone else.
+ */
+function answersWho(
+  options: { asked?: string; sourceText: string },
+  profile: EntityProfile,
+  names: readonly string[],
+): boolean {
+  const asked = wordsOf(options.asked ?? '')
+  if (![...nameTokens(profile)].some((token) => asked.has(token))) return false
+  const opening = wordsOf(options.sourceText.split(/\s+/).slice(0, 5).join(' '))
+  return names.every((name) => labelTokens(name).every((token) => opening.has(token)))
 }
 
 export function intersect<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): T[] {
@@ -127,6 +184,10 @@ export async function assessLinks(
     sourceText: string
     /** Earlier captures in the thread: a name used there may be continued here. */
     threadText?: string
+    /** What Datum had said right before the note, which tells who "she" is. */
+    answering?: string
+    /** What was asked right before the note, when it answers a question. */
+    asked?: string
     /** Objects the owner had open while writing; a note may refer to them without naming. */
     contextObjectIds?: readonly string[]
     extraction: ExtractionResult
@@ -137,7 +198,9 @@ export async function assessLinks(
   )
   const result: LinkAssessment = { byTempId: new Map(), confirmed: new Set(), profiles: new Map() }
   if (!linked.length) return result
-  const noteWords = wordsOf(`${options.sourceText}\n${options.threadText ?? ''}`)
+  const noteWords = wordsOf(
+    [options.sourceText, options.threadText ?? '', options.answering ?? ''].join('\n'),
+  )
   const linkedIds = [...new Set(linked.map((entity) => entity.existingId as string))]
   const first = await loadProfiles(db, linkedIds)
   const mentionedTokens = [...first.values()].flatMap((profile) =>
@@ -152,7 +215,12 @@ export async function assessLinks(
 
   const signals = (profile: EntityProfile, quoteWords: ReadonlySet<string>) => ({
     names: [...nameTokens(profile)].filter((token) => noteWords.has(token)),
-    descriptors: intersect(quoteWords, vocabulary(profile)),
+    descriptors: [
+      ...new Set([
+        ...intersect(quoteWords, vocabulary(profile)),
+        ...partakers(profile).filter((token) => noteWords.has(token)),
+      ]),
+    ],
   })
 
   for (const entity of linked) {
@@ -172,8 +240,18 @@ export async function assessLinks(
     // Support beyond the name the note uses: anything else known about them, said in the note.
     const mention = new Set([...labelTokens(entity.label), ...contentWords(entity.label)])
     const supported = [...own.names, ...own.descriptors].some((word) => !mention.has(word))
-    if (newNames.length && !supported && !contextObjects.has(profile.id)) {
+    if (
+      newNames.length &&
+      !supported &&
+      !contextObjects.has(profile.id) &&
+      !answersWho(options, profile, newNames)
+    ) {
       result.byTempId.set(entity.tempId, { kind: 'renamed', names: newNames })
+      continue
+    }
+    const as = introducedAs(options.sourceText, profile, own.names, options.ownerId)
+    if (as && !contextObjects.has(profile.id)) {
+      result.byTempId.set(entity.tempId, { kind: 'introduced', as })
       continue
     }
     // Another identity fits whenever everything that points here points there as well.

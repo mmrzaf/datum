@@ -32,6 +32,9 @@ function asDate(value: string, label: string): string {
   return value
 }
 
+const BEGINNING = '0001-01-01'
+const END = '9999-12-31'
+
 function normalizeModalities(raw: QueryScope['modality']): Modality[] | 'any' {
   if (raw === 'any') return 'any'
   if (raw === undefined) return ['actual']
@@ -66,6 +69,9 @@ export async function resolveScope(
   } else {
     if (scope.validFrom) validFrom = asDate(scope.validFrom, 'validFrom')
     if (scope.validTo) validTo = asDate(scope.validTo, 'validTo')
+    // One bound alone reaches from it to today, or, on the far side of today, as far as it goes.
+    if (!scope.validFrom && validTo < today) validFrom = BEGINNING
+    if (!scope.validTo && validFrom > today) validTo = END
   }
   if (validFrom > validTo) throw queryError('The validity range starts after it ends')
 

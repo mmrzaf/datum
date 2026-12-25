@@ -3,7 +3,7 @@ import { epistemicBasisSchema, modalitySchema, polaritySchema } from './epistemi
 import { definitionKeySchema, varNameSchema } from './ids'
 import { definitionKindSchema } from './ontology'
 import { validitySchema } from './temporal'
-import { dateValueSchema, valueSchema } from './value'
+import { dateValueSchema, moneyValueSchema, valueSchema } from './value'
 
 /**
  * The extraction contract is deliberately friendlier than the canonical command
@@ -81,6 +81,8 @@ export const extractedClaimSchema = z.object({
   subject: extractionRefSchema,
   property: definitionKeySchema,
   value: extractionValueSchema,
+  /** The value on record was wrong and this is the right one, not a second one beside it. */
+  corrects: z.boolean().optional(),
   ...qualifiers,
 })
 export type ExtractedClaim = z.infer<typeof extractedClaimSchema>
@@ -88,16 +90,26 @@ export type ExtractedClaim = z.infer<typeof extractedClaimSchema>
 /**
  * A change to a connection Datum already holds, read from a later note. `ended`: the world moved
  * on and the connection stopped holding (Tomas left the ferry yard). `corrected`: the record was
- * wrong (the last day was 2 May, not the end of April). Only dates change; `relation` is one of
- * the connections shown to the reader, and the note's words are the evidence.
+ * wrong (the last day was 2 May, not the end of April). `started`: what was only planned has come
+ * true (Tomas works at the shipyard now). `relation` is one of the connections shown to the reader,
+ * and the note's words are the evidence.
+ *
+ * What is still to be done or paid changes in its own ways: `done`, `paid`, `dropped` (no longer
+ * to be done) and `moved` (due on another day). `relation` is then the promise or the money owed,
+ * or the task itself.
  */
 export const extractedUpdateSchema = z.object({
   relation: z.uuid(),
-  change: z.enum(['ended', 'corrected']),
-  /** For `corrected`: the right start, when the start was wrong. */
+  change: z.enum(['ended', 'corrected', 'started', 'done', 'paid', 'dropped', 'moved']),
+  /** For `corrected`: the right start, when the start was wrong. For `started`: when it began. */
   from: dateValueSchema.optional(),
-  /** When it ended, or for `corrected` the right end, at the precision the note gives. */
+  /**
+   * When it ended, was done, paid or dropped; for `corrected` the right end, and for `moved` the
+   * new due date. At the precision the note gives.
+   */
   to: dateValueSchema.optional(),
+  /** For `paid`: how much, only when the note says so. */
+  amount: moneyValueSchema.optional(),
   basis: epistemicBasisSchema.default('reported'),
   assertedBy: extractionRefSchema.optional(),
   confidence: z.number().min(0).max(1).optional(),
@@ -155,6 +167,8 @@ export const extractionResultSchema = z.object({
   unresolved: z.array(unresolvedMentionSchema).max(100).default([]),
   suggestedDefinitions: z.array(suggestedDefinitionSchema).max(30).default([]),
   clarifications: z.array(clarificationSuggestionSchema).max(3).default([]),
+  /** Questions still open from just before that the owner answers with this. */
+  answers: z.array(z.uuid()).max(5).optional(),
   warnings: z.array(z.string().max(1_000)).max(60).default([]),
 })
 export type ExtractionResult = z.infer<typeof extractionResultSchema>

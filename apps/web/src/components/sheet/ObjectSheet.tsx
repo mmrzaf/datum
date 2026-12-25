@@ -1,11 +1,10 @@
 import type {
-  CommitmentRow,
   ObjectDetail,
   ObjectRef,
   PropertyClaimView,
   RelationAppearanceView,
-  TaskRow,
 } from '@datum/contracts'
+import { formatMoneyExact } from '@datum/kernel'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import {
@@ -14,15 +13,16 @@ import {
   CalendarClock,
   FileText,
   ListTodo,
+  MessageCircle,
   MessageSquarePlus,
   Network,
-  Sparkles,
   X,
 } from 'lucide-react'
 import * as React from 'react'
-import { useDossier, useObject, usePossibleConnections } from '../../lib/hooks'
+import { connectionWords } from '../../lib/connection-words'
+import { useDossier, useObject, useOwnerLabel, usePossibleConnections } from '../../lib/hooks'
 import { ObjectLink, useShell } from '../../lib/shell'
-import { cn, formatBytes, formatDate, formatMoney, relativeTime } from '../../lib/utils'
+import { cn, formatBytes, formatDate, relativeTime } from '../../lib/utils'
 import { ObjectChip, ObjectIcon, ValueView } from '../knowledge'
 import { Badge, Button, Spinner } from '../ui'
 import { PossibleConnectionCard } from '../understanding/PossibleConnectionCard'
@@ -52,13 +52,34 @@ function dueLabel(date: string | null, overdue: boolean): React.ReactElement | n
   )
 }
 
+/** What is still to be done or paid between someone and others, and the ids of all of it. */
+function useOpenItems(id: string) {
+  const { data } = useDossier(id)
+  const commitments = (data?.commitments ?? []).filter((row) => row.status === 'open')
+  const tasks = (data?.tasks ?? []).filter((row) => row.status === 'open')
+  const money = (data?.obligations ?? []).filter((row) => row.status === 'open')
+  return {
+    commitments,
+    tasks,
+    money,
+    open: new Set([
+      ...commitments.map((row) => row.commitmentId),
+      ...money.map((row) => row.obligationId),
+    ]),
+  }
+}
+
+/** Who does it, unless this is their page: "You promised", "Lena owes you". */
+function who(name: string, own: boolean, you: string, they: string): string {
+  if (name === 'You') return `You ${you}`
+  return own ? they.charAt(0).toUpperCase() + they.slice(1) : `${name} ${they}`
+}
+
 function OpenItems({ id }: { id: string }): React.ReactElement | null {
-  const dossier = useDossier(id)
-  const data = dossier.data
-  if (!data) return null
-  const commitments: CommitmentRow[] = data.commitments.filter((row) => row.status === 'open')
-  const tasks: TaskRow[] = data.tasks.filter((row) => row.status === 'open')
-  const money = data.obligations.filter((row) => row.status === 'open')
+  const { commitments, tasks, money } = useOpenItems(id)
+  const nameOf = useOwnerLabel()
+  const named = (side: { id?: string; label: string }) =>
+    nameOf({ id: side.id ?? '', label: side.label })
   if (!commitments.length && !tasks.length && !money.length) return null
   return (
     <SheetSection title="Open">
@@ -66,7 +87,12 @@ function OpenItems({ id }: { id: string }): React.ReactElement | null {
         {commitments.map((row) => (
           <li key={row.commitmentId} className="flex items-baseline gap-2.5 text-sm">
             <CalendarClock className="h-3.5 w-3.5 shrink-0 translate-y-0.5 text-faint" />
-            <span className="min-w-0 flex-1 text-ink-soft">{row.action ?? row.label}</span>
+            <span className="min-w-0 flex-1 text-ink-soft">
+              <span className="text-muted">
+                {who(named(row.committer), row.committer.id === id, 'promised', 'promised')}:
+              </span>{' '}
+              {row.action ?? row.label}
+            </span>
             {dueLabel(row.dueDate, row.overdue)}
           </li>
         ))}
@@ -81,8 +107,10 @@ function OpenItems({ id }: { id: string }): React.ReactElement | null {
           <li key={row.obligationId} className="flex items-baseline gap-2.5 text-sm">
             <Banknote className="h-3.5 w-3.5 shrink-0 translate-y-0.5 text-faint" />
             <span className="min-w-0 flex-1 text-ink-soft">
-              {row.obligationLabel}
-              {row.balance ? ` · ${formatMoney(row.balance, row.currency)}` : ''}
+              <span className="text-muted">
+                {who(named(row.debtor), row.debtor.id === id, 'owe', 'owes')}
+              </span>{' '}
+              {row.balance ? formatMoneyExact(row.balance, row.currency) : 'an unknown amount'}
             </span>
             {dueLabel(row.dueDate, false)}
           </li>
@@ -156,18 +184,25 @@ function Connections({
   selfId: string
   relations: RelationAppearanceView[]
 }): React.ReactElement | null {
-  const rows = relations.filter((relation) => relation.status === 'accepted')
+  const nameOf = useOwnerLabel()
+  const { open } = useOpenItems(selfId)
+  // What is still open has its place above, with the day it is due.
+  const rows = relations.filter(
+    (relation) => relation.status === 'accepted' && !open.has(relation.relationId),
+  )
   const groups = new Map<string, Map<string, ObjectRef>>()
+  // What was promised or owed says more than who takes part in it.
+  const told = new Map<string, RelationAppearanceView[]>()
   for (const relation of rows) {
     // Someone else's say-so is grouped apart and named, so it never reads as the owner's.
-    const label = relation.assertedBy
-      ? `${relation.typeLabel} · ${relation.assertedBy} says`
-      : relation.typeLabel
+    const { title, others } = connectionWords(relation, selfId, nameOf)
+    const label = relation.assertedBy ? `${title} · ${relation.assertedBy} says` : title
     const members = groups.get(label) ?? new Map<string, ObjectRef>()
-    for (const role of relation.roles) {
+    if (relation.about) told.set(label, [...(told.get(label) ?? []), relation])
+    for (const role of others) {
       if (role.object && role.object.id !== selfId) members.set(role.object.id, role.object)
     }
-    if (members.size) groups.set(label, members)
+    groups.set(label, members)
   }
   if (!groups.size) return null
   return (
@@ -175,8 +210,8 @@ function Connections({
       <ul className="space-y-3">
         {[...groups.entries()].map(([label, members]) => (
           <li key={label}>
-            <div className="mb-1.5 text-xs text-muted">{label}</div>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="text-xs text-muted">{label}</div>
+            <div className={cn('flex flex-wrap gap-1.5', members.size > 0 && 'mt-1.5')}>
               {[...members.values()].slice(0, 12).map((object) => (
                 <ObjectChip key={object.id} object={object} />
               ))}
@@ -184,6 +219,15 @@ function Connections({
                 <span className="self-center text-xs text-muted">+{members.size - 12} more</span>
               ) : null}
             </div>
+            {told.get(label)?.map((relation) => (
+              <ObjectLink
+                key={relation.relationId}
+                id={relation.relationId}
+                className="mt-1.5 block text-sm text-ink-soft hover:text-accent"
+              >
+                {relation.about}
+              </ObjectLink>
+            ))}
           </li>
         ))}
       </ul>
@@ -313,7 +357,6 @@ function Body({ detail }: { detail: ObjectDetail }): React.ReactElement {
 function SheetContent({ id, onClose }: { id: string; onClose: () => void }): React.ReactElement {
   const detail = useObject(id)
   const shell = useShell()
-  const navigate = useNavigate()
   const data = detail.data
   const fullPage =
     data?.object.kind === 'definition'
@@ -390,14 +433,11 @@ function SheetContent({ id, onClose }: { id: string; onClose: () => void }): Rea
             variant="ghost"
             onClick={() => {
               onClose()
-              void navigate({
-                to: '/',
-                search: { ask: `What do I know about ${data.object.label}?` },
-              })
+              shell.talk({ about: { id: data.object.id, label: data.object.label } })
             }}
           >
-            <Sparkles className="h-3.5 w-3.5" />
-            Ask
+            <MessageCircle className="h-3.5 w-3.5" />
+            Talk about it
           </Button>
           <Link
             to="/explore"
@@ -430,6 +470,7 @@ export function ObjectSheet(): React.ReactElement {
   const close = React.useCallback(() => {
     void navigate({
       to: '.',
+      resetScroll: false,
       search: (previous: Record<string, unknown>) => ({ ...previous, o: undefined }),
     })
   }, [navigate])

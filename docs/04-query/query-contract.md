@@ -12,7 +12,9 @@ Every semantic query runs inside one `REPEATABLE READ, READ ONLY` PostgreSQL tra
 loading, scope resolution, row selection, object labels and evidence therefore see one MVCC snapshot.
 A query knows:
 
-- **valid time** (`validAt`, or `validFrom`/`validTo`, resolved to one inclusive day range);
+- **valid time** (`validAt`, or `validFrom`/`validTo`, resolved to one inclusive day range). One
+  bound alone reaches from it to today; beyond today it is open, so `validTo` in the past means
+  "anything up to then";
 - **knowledge cutoff** (`knownAt`: `current`, a changeset sequence, or a timestamp);
 - **assertion visibility** (`accepted`, `unverified`, or `all`, plus `includeRetracted`);
 - **modality** (`actual`, one named modality, an array, or `any`);
@@ -33,7 +35,7 @@ revision series); results carry a `CURRENT_LABELS` warning when this matters.
 
 ```ts
 interface SemanticQuery {
-  version: 1
+  version?: 1 // the default
   patterns: Pattern[] // max 30
   where?: Expression
   select: Projection[] // 1..40
@@ -89,7 +91,10 @@ type Pattern =
 - Relation patterns bind the latest relation revision supported by a visible assertion per relation.
   Historical queries therefore read the participants that existed in that revision, not present-day
   participants. `roles` matches named participant roles; a role term may be an object, `me`, a
-  variable or a literal value.
+  variable or a literal value. A variable that only roles name is bound by taking part: add an entity
+  pattern for it when its type matters.
+- Patterns must be linked to each other, through shared variables, a shared object or a comparison
+  between them. Unlinked patterns would pair everything with everything, so the query is refused.
 - Property patterns require a visible positive property assertion. `value` may filter a literal,
   object reference or `me`.
 
@@ -138,6 +143,7 @@ type Projection =
       aggregate: 'collect' | 'first' | 'min' | 'max'
     }
   | { kind: 'role'; relation: Term; role: string; as: string }
+  | { kind: 'period'; relation: Term; as: string }
 ```
 
 - `object` returns an `ObjectRef` in `data` and in the `objects` map.
@@ -148,6 +154,8 @@ type Projection =
 - `role` returns a JSON array of `{ objectId, value }` bindings for the relation revision bound by the
   pattern (or the latest visible revision for a fixed relation object). Role values are references,
   not invented pairwise edges.
+- `period` returns `{ from, to }` for a connection at the precision they are known, without the ends
+  that are not known. What has ended is outside the default scope of today; set `validFrom` to reach it.
 - Aggregates are `count`, `countDistinct`, `sum`, `avg`, `min`, `max`. `sum`/`avg`/`min`/`max` require
   an integer or decimal property. Money, rates and quantities are rejected because summing across
   currencies or units is ambiguous; use the financial summary or group explicitly. `countDistinct`

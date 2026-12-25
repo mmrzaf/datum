@@ -3,7 +3,7 @@ import type { SemanticCandidateProvider, ServiceContext } from '@datum/applicati
 import type { SearchHit, SearchResponse, Value } from '@datum/contracts'
 import { searchKnowledge } from '@datum/query'
 import { sql } from 'kysely'
-import type { AiProvider } from './provider'
+import { type AiProvider, isModelOut } from './provider'
 
 function sha256(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex')
@@ -125,6 +125,26 @@ export interface SemanticHit extends SearchHit {
   semanticScore: number
 }
 
+/**
+ * What a query means, or null when the embedding model is out: words still find most things, and
+ * neither an answer nor a reading should fail for want of this.
+ */
+async function embedQuery(provider: AiProvider, query: string): Promise<number[] | null> {
+  try {
+    const [vector] = await provider.embed([query])
+    return vector?.length ? vector : null
+  } catch (error) {
+    const { code } = error as { code?: string }
+    if (
+      isModelOut(code) ||
+      ['AI_TIMEOUT', 'AI_REFUSED', 'AI_FAILED', 'AI_SETUP'].includes(code ?? '')
+    ) {
+      return null
+    }
+    throw error
+  }
+}
+
 export async function semanticSearch(
   context: ServiceContext,
   provider: AiProvider | null,
@@ -139,7 +159,7 @@ export async function semanticSearch(
   if (!provider?.embeddingModel) {
     return { hits: [], model: null, warning: 'No embedding model is configured' }
   }
-  const queryVector = options.queryVector ?? (await provider.embed([query]))[0]
+  const queryVector = options.queryVector ?? (await embedQuery(provider, query))
   if (!queryVector || queryVector.length === 0)
     return { hits: [], model: provider.embeddingModel, warning: 'The query could not be embedded' }
   const normalizedQuery = normalizeVector(queryVector)
@@ -312,12 +332,14 @@ export async function hybridSearch(
   provider: AiProvider | null,
   options: {
     query: string
+    /** Words any of which will do, for something said rather than searched for. */
+    anyOf?: readonly string[]
     limit?: number
     kinds?: readonly ('entity' | 'source' | 'definition')[]
   },
 ): Promise<SearchResponse> {
   const lexical = await searchKnowledge(context.db, {
-    query: options.query,
+    query: options.anyOf?.length ? options.anyOf.join(' OR ') : options.query,
     mode: 'lexical',
     ...(options.kinds ? { kinds: options.kinds } : {}),
     ...(options.limit ? { limit: options.limit } : {}),
@@ -332,18 +354,27 @@ export async function hybridSearch(
       ],
     }
   }
+  // Someone looking for a name means whoever is called that, before all that mentions them.
+  const looked = options.query.trim().toLowerCase()
+  const named = (hit: SearchHit) =>
+    hit.kind === 'entity' && hit.label.toLowerCase().startsWith(looked)
+  // Once someone or something goes by that name, what only comes near it in meaning is noise.
+  const found = new Set(lexical.hits.map((hit) => hit.id))
+  const near = lexical.hits.some(named)
+    ? semantic.hits.filter((hit) => found.has(hit.id))
+    : semantic.hits
   const rank = new Map<string, number>()
   lexical.hits.forEach((hit, index) => {
     rank.set(hit.id, (rank.get(hit.id) ?? 0) + 1 / (60 + index + 1))
   })
-  semantic.hits.forEach((hit, index) => {
+  near.forEach((hit, index) => {
     rank.set(hit.id, (rank.get(hit.id) ?? 0) + 1 / (60 + index + 1))
   })
   const all = new Map<string, SearchHit>()
-  for (const hit of [...lexical.hits, ...semantic.hits]) all.set(hit.id, hit)
+  for (const hit of [...lexical.hits, ...near]) all.set(hit.id, hit)
   const merged = [...all.entries()]
     .map(([id, hit]) => ({ id, hit, score: rank.get(id) ?? 0 }))
-    .sort((a, b) => b.score - a.score)
+    .sort((a, b) => Number(named(b.hit)) - Number(named(a.hit)) || b.score - a.score)
     .slice(0, options.limit ?? 30)
     .map((entry) => entry.hit)
   return {
@@ -352,7 +383,7 @@ export async function hybridSearch(
       ...lexical.metadata,
       semanticUsed: true,
       mode: 'hybrid',
-      candidates: lexical.metadata.candidates + semantic.hits.length,
+      candidates: lexical.metadata.candidates + near.length,
     },
     warnings: lexical.warnings,
   }
@@ -401,8 +432,7 @@ export function semanticCandidateProvider(
   return {
     prepare: async (query) => {
       if (!provider?.embeddingModel) return null
-      const vector = (await provider.embed([query]))[0]
-      return vector?.length ? vector : null
+      return embedQuery(provider, query)
     },
     candidates: (snapshotContext, query, vector, limit) =>
       semanticEntityCandidatesWithVector(snapshotContext, provider, query, vector, limit),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { tidyMarkers } from '../../packages/intelligence/src/ask'
+import { tidyMarkers } from '../../packages/intelligence/src/conversation/markers'
 
 const id = '0b6f2c4e-8a1d-4c3b-9e7f-5d2a1b0c9e8f'
 

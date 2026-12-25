@@ -6,7 +6,7 @@ describe('AI tool results', () => {
   it('derives the query tool schema from the semantic query contract', () => {
     expect(QUERY_TOOL_SCHEMA).toMatchObject({
       type: 'object',
-      required: expect.arrayContaining(['version', 'select']),
+      required: ['select'],
     })
     const properties = (QUERY_TOOL_SCHEMA as Record<string, unknown>).properties as Record<
       string,

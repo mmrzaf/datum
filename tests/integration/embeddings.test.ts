@@ -1,6 +1,12 @@
 import { runCommands } from '@datum/application'
 import type { DatabaseHandle } from '@datum/database'
-import { type AiProvider, refreshEmbeddings, semanticSearch } from '@datum/intelligence'
+import {
+  type AiProvider,
+  AiProviderError,
+  hybridSearch,
+  refreshEmbeddings,
+  semanticSearch,
+} from '@datum/intelligence'
 import { refreshSearchDocuments } from '@datum/query'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { resetWorld, resetWorldInPlace, type TestWorld } from '../helpers/testdb'
@@ -80,6 +86,46 @@ describe('semantic embedding index', () => {
     expect(result.model).toBe('fake-embedding')
     expect(result.hits[0]?.label).toBe('Daniel')
     expect(result.hits[0]?.semanticScore).toBeGreaterThan(0.5)
+  })
+
+  it('shows whoever goes by a name, without what is merely near it in meaning', async () => {
+    await runCommands(world.context, {
+      idempotencyKey: 'embedding-names',
+      commands: [
+        { kind: 'createEntity', label: 'Daniel', typeKeys: ['core.person'] },
+        {
+          kind: 'createEntity',
+          label: 'Tilda',
+          typeKeys: ['core.person'],
+          description: 'A person who mends clocks.',
+        },
+      ],
+    })
+    await refreshSearchDocuments(handle.db)
+    await refreshEmbeddings(world.context, provider)
+    const labels = async (query: string) =>
+      (await hybridSearch(world.context, provider, { query, kinds: ['entity'] })).hits.map(
+        (hit) => hit.label,
+      )
+    expect(await labels('daniel')).toEqual(['Daniel'])
+    expect(await labels('that person')).toContain('Tilda')
+  })
+
+  it('still finds by words when the embedding model is out', async () => {
+    await runCommands(world.context, {
+      idempotencyKey: 'embedding-out',
+      commands: [{ kind: 'createEntity', label: 'Tilda Marsh', typeKeys: ['core.person'] }],
+    })
+    await refreshSearchDocuments(handle.db)
+    const out: AiProvider = {
+      ...provider,
+      async embed() {
+        throw new AiProviderError('AI_LIMIT', 'used up')
+      },
+    }
+    const found = await hybridSearch(world.context, out, { query: 'tilda' })
+    expect(found.hits.map((hit) => hit.label)).toContain('Tilda Marsh')
+    expect(found.warnings.map((warning) => warning.code)).toContain('SEMANTIC_UNAVAILABLE')
   })
 
   it('returns a clear warning when no embedding model is configured', async () => {

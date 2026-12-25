@@ -29,3 +29,32 @@ export interface SessionInfo {
     ownerEntityId: string
   }
 }
+
+export const apiTokenCreateSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  scopes: z
+    .array(z.enum(['read', 'propose']))
+    .min(1)
+    .max(2)
+    .default(['read']),
+  expiresInDays: z.number().int().min(1).max(3650).optional(),
+})
+
+export type ApiTokenCreate = z.infer<typeof apiTokenCreateSchema>
+
+export interface ApiTokenView {
+  id: string
+  name: string
+  scopes: string[]
+  createdAt: string
+  lastUsedAt: string | null
+  expiresAt: string | null
+  revokedAt: string | null
+}
+
+export const passwordChangeSchema = z.object({
+  currentPassword: z.string().min(1).max(200),
+  newPassword: z.string().min(10).max(200),
+})
+
+export type PasswordChange = z.infer<typeof passwordChangeSchema>

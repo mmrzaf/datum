@@ -64,6 +64,43 @@ export function relativeTime(value: string | Date | null | undefined): string {
   return formatter.format(Math.round(diff / 31_536_000_000), 'year')
 }
 
+/** The day a moment falls on, the way people name it. */
+export function dayLabel(value: string, now = new Date()): string {
+  const date = new Date(value)
+  const midnight = (moment: Date) => new Date(moment).setHours(0, 0, 0, 0)
+  const days = Math.round((midnight(now) - midnight(date)) / 86_400_000)
+  if (days === 0) return 'Today'
+  if (days === 1) return 'Yesterday'
+  return new Intl.DateTimeFormat('en-GB', {
+    ...(days < 7 ? { weekday: 'long' } : { weekday: 'short', day: 'numeric', month: 'long' }),
+    ...(date.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}),
+  }).format(date)
+}
+
+/** When something is due: near days by name, the rest as a date. Takes a plain calendar date. */
+export function dueLabel(date: string, now = new Date()): string {
+  // Only the month or the year is known, so no day is named.
+  if (date.length < 10) return `in ${formatDate(date).replace(` ${now.getFullYear()}`, '')}`
+  const [year = 0, month = 1, day = 1] = date.slice(0, 10).split('-').map(Number)
+  const due = new Date(year, month - 1, day)
+  const days = Math.round((due.getTime() - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000)
+  if (days === 0) return 'today'
+  if (days === 1) return 'tomorrow'
+  if (days === -1) return 'yesterday'
+  if (days > 1 && days < 7) {
+    return new Intl.DateTimeFormat('en-GB', { weekday: 'long' }).format(due)
+  }
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    ...(due.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}),
+  }).format(due)
+}
+
+export function timeOfDay(value: string): string {
+  return new Intl.DateTimeFormat('en-GB', { timeStyle: 'short' }).format(new Date(value))
+}
+
 export function initials(label: string): string {
   return label
     .split(/\s+/)
@@ -188,18 +225,9 @@ export function basisLabel(basis: string): string {
   }
 }
 
-export function formatMoney(amount: string, currency: string): string {
-  const numeric = Number(amount)
-  if (!Number.isFinite(numeric)) return `${amount} ${currency}`
-  return new Intl.NumberFormat('en', {
-    style: 'currency',
-    currency,
-    currencyDisplay: 'narrowSymbol',
-  }).format(numeric)
-}
-
+/** The day it is where the owner is, as YYYY-MM-DD. */
 export function today(): string {
-  return new Date().toISOString().slice(0, 10)
+  return new Intl.DateTimeFormat('en-CA').format(new Date())
 }
 
 export function newIdempotencyKey(): string {
@@ -255,4 +283,24 @@ export function timeZones(): string[] {
 
 export function plural(count: number, one: string, many: string): string {
   return count > 0 ? `${count} ${count === 1 ? one : many}` : ''
+}
+
+/** Index text starts with the item's own name; drop that so the line adds something. */
+export function withoutLabel(snippet: string, label: string): string {
+  let rest = snippet
+  let matched = 0
+  const target = label.trim().toLowerCase()
+  while (rest.length && matched < target.length) {
+    if (rest.startsWith('<')) {
+      const end = rest.indexOf('>')
+      if (end === -1) break
+      rest = rest.slice(end + 1)
+    } else if (rest[0]?.toLowerCase() === target[matched]) {
+      rest = rest.slice(1)
+      matched += 1
+    } else {
+      return snippet
+    }
+  }
+  return matched === target.length ? rest.replace(/^(<\/?mark>|[\s:\-—.,])+/i, '') : snippet
 }

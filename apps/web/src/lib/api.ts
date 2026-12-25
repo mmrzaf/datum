@@ -42,6 +42,8 @@ export function invalidateKnowledge(client: QueryClient = queryClient): void {
     'merges',
     'sources',
     'trail',
+    'conversation',
+    'portrait',
     'clarifications',
     'foundations',
     'foundation',

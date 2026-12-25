@@ -3,8 +3,6 @@ import type {
   ApiTokenCreate,
   ApiTokenView,
   AppStatus,
-  AskEvent,
-  AskRequest,
   BriefResponse,
   BriefWindow,
   BrowseResponse,
@@ -14,6 +12,10 @@ import type {
   ClarificationView,
   CommandOutcome,
   CommitmentsResponse,
+  ConversationEvent,
+  ConversationMessage,
+  ConversationPage,
+  ConversationSayRequest,
   DefinitionSummaryView,
   DeletionPreview,
   FinancialSummary,
@@ -32,6 +34,7 @@ import type {
   ObjectDossier,
   ObjectSummary,
   OwnerDossier,
+  Portrait,
   PossibleConnection,
   ProposalDetail,
   ProposalSummary,
@@ -82,6 +85,12 @@ export interface DatumClientOptions {
   baseUrl?: string
   token?: string
   fetch?: typeof fetch
+}
+
+export interface ConversationHandlers {
+  onEvent: (event: ConversationEvent) => void
+  /** Stops following the reply; Datum finishes writing it all the same. */
+  signal?: AbortSignal
 }
 
 export class DatumClient {
@@ -320,8 +329,10 @@ export class DatumClient {
     return this.get<ObjectSummary[]>(`/api/sources?limit=${limit}`)
   }
 
-  trail(limit = 24): Promise<TrailResponse> {
-    return this.get<TrailResponse>(`/api/trail?limit=${limit}`)
+  trail(options: { limit?: number; before?: string } = {}): Promise<TrailResponse> {
+    const query = new URLSearchParams({ limit: String(options.limit ?? 24) })
+    if (options.before) query.set('before', options.before)
+    return this.get<TrailResponse>(`/api/trail?${query}`)
   }
 
   clarifications(status: 'open' | 'all' = 'open'): Promise<ClarificationView[]> {
@@ -637,14 +648,61 @@ export class DatumClient {
     return await response.json()
   }
 
-  async ask(
-    body: AskRequest,
-    handlers: {
-      onEvent: (event: AskEvent) => void
-      signal?: AbortSignal
-    },
+  /** The conversation, latest page first; pass a page's `before` for what came earlier. */
+  conversation(options: { before?: string; limit?: number } = {}): Promise<ConversationPage> {
+    const query = new URLSearchParams()
+    if (options.before) query.set('before', options.before)
+    if (options.limit) query.set('limit', String(options.limit))
+    return this.get<ConversationPage>(`/api/conversation${query.size ? `?${query}` : ''}`)
+  }
+
+  /** Says something and follows the reply as it is written. */
+  say(body: ConversationSayRequest, handlers: ConversationHandlers): Promise<void> {
+    return this.streamConversation('/api/conversation/messages', body, handlers)
+  }
+
+  /** Has the last thing said answered once more. */
+  answerAgain(messageId: string, handlers: ConversationHandlers): Promise<void> {
+    return this.streamConversation(`/api/conversation/messages/${messageId}/again`, {}, handlers)
+  }
+
+  stopReply(messageId: string): Promise<{ stopped: boolean }> {
+    return this.post('/api/conversation/stop', { messageId })
+  }
+
+  /** Lets Datum speak first after a while away; null when it has nothing to bring up. */
+  openConversation(): Promise<{ message: ConversationMessage | null }> {
+    return this.post('/api/conversation/open')
+  }
+
+  /** Keeps what was said as a note, or lets it pass as talk. */
+  keepMessage(messageId: string, keep: boolean): Promise<ConversationMessage> {
+    return this.post(`/api/conversation/messages/${messageId}/keep`, { keep })
+  }
+
+  /** Removes a message and its reply, with the note it became. */
+  removeMessage(messageId: string): Promise<{ ok: true }> {
+    return this.request(`/api/conversation/messages/${messageId}`, { method: 'DELETE' })
+  }
+
+  portrait(): Promise<Portrait> {
+    return this.get<Portrait>('/api/portrait')
+  }
+
+  refreshPortrait(): Promise<{ ok: true }> {
+    return this.post('/api/portrait/refresh')
+  }
+
+  rejectPortraitLine(id: string): Promise<{ ok: true }> {
+    return this.post(`/api/portrait/lines/${id}/reject`)
+  }
+
+  private async streamConversation(
+    path: string,
+    body: unknown,
+    handlers: ConversationHandlers,
   ): Promise<void> {
-    const response = await this.fetchImpl(`${this.baseUrl}/api/ask`, {
+    const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -659,7 +717,7 @@ export class DatumClient {
       const parsed = (await response.json().catch(() => null)) as ApiErrorBody | null
       throw new DatumApiError(
         parsed?.error.code ?? 'AI_UNAVAILABLE',
-        parsed?.error.message ?? 'The assistant could not be reached',
+        parsed?.error.message ?? 'Datum could not be reached',
         { status: response.status },
       )
     }
@@ -680,7 +738,7 @@ export class DatumClient {
           .join('\n')
         if (!data) continue
         try {
-          handlers.onEvent(JSON.parse(data) as AskEvent)
+          handlers.onEvent(JSON.parse(data) as ConversationEvent)
         } catch {
           // Ignore malformed keep-alive frames.
         }

@@ -1,7 +1,8 @@
 import type {
   ApiTokenCreate,
-  AskRequest,
   CaptureRequest,
+  ConversationMessage,
+  ConversationPage,
   FoundationRequest,
   GraphRequest,
   KnowledgeCommand,
@@ -12,9 +13,16 @@ import type {
   SettingsUpdate,
   SetupRequest,
   TimelineRequest,
+  TrailEntry,
   WritingRequest,
 } from '@datum/contracts'
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
+import {
+  type InfiniteData,
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+} from '@tanstack/react-query'
 import { api, invalidateKnowledge, queryClient } from './api'
 import { clearBrowserDrafts } from './drafts'
 
@@ -22,6 +30,8 @@ export const queryKeys = {
   session: ['session'] as const,
   sources: ['sources'] as const,
   trail: ['trail'] as const,
+  conversation: ['conversation'] as const,
+  portrait: ['portrait'] as const,
   clarifications: ['clarifications'] as const,
   foundations: ['foundations'] as const,
   foundation: (id: string) => ['foundation', id] as const,
@@ -64,20 +74,33 @@ export function useSources() {
   })
 }
 
+const settlingNote = (entry: TrailEntry): boolean =>
+  entry.state === 'reading' || entry.state === 'review' || entry.state === 'clarify'
+
 export function useTrail(limit = 24) {
   return useQuery({
     queryKey: [...queryKeys.trail, limit],
-    queryFn: () => api.trail(limit),
-    refetchInterval: (query) => {
-      const data = query.state.data
-      if (!data) return false
-      return data.entries.some(
-        (entry) =>
-          entry.state === 'reading' || entry.state === 'review' || entry.state === 'clarify',
+    queryFn: () => api.trail({ limit }),
+    refetchInterval: ({ state: { data } }) =>
+      data?.more || data?.entries.some(settlingNote) ? 2_500 : 30_000,
+  })
+}
+
+/** Every note, latest first, a page at a time. */
+export function useNotes() {
+  return useInfiniteQuery({
+    queryKey: [...queryKeys.trail, 'all'],
+    queryFn: ({ pageParam }) =>
+      api.trail({ limit: 30, ...(pageParam ? { before: pageParam } : {}) }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) =>
+      page.entries.length === 30 ? (page.entries.at(-1)?.source.id ?? null) : null,
+    refetchInterval: (query) =>
+      query.state.data?.pages.some(
+        (page) => page.more || page.entries.some((entry) => entry.state === 'reading'),
       )
         ? 2_500
-        : 30_000
-    },
+        : 60_000,
   })
 }
 
@@ -282,7 +305,8 @@ export function useInboxCount(options: { enabled?: boolean } = {}) {
   // "Who is this?" asks both what an unknown is and whether two identities are one.
   const unresolved = (counts?.unresolved ?? 0) + (counts?.duplicates ?? 0)
   const suggestions = new Set(
-    (review.data?.suggestedDefinitions ?? [])
+    // Which suggestions are new is known only with the types at hand.
+    ((definitions.data && review.data?.suggestedDefinitions) || [])
       .filter((suggestion) => !known.has(suggestion.key))
       .map((suggestion) => suggestion.key),
   ).size
@@ -290,6 +314,8 @@ export function useInboxCount(options: { enabled?: boolean } = {}) {
   // Worth a look, never waiting on a decision, so not counted as open.
   const connections = counts?.connections ?? 0
   return {
+    /** Everything has been counted, so nothing waiting really means nothing. */
+    ready: Boolean(review.data && clarifications.data && definitions.data),
     connections,
     proposals,
     conflicts,
@@ -589,12 +615,96 @@ export function useRevokeToken() {
   })
 }
 
-export async function askStream(
-  body: AskRequest,
-  onEvent: Parameters<typeof api.ask>[1]['onEvent'],
-  signal?: AbortSignal,
-): Promise<void> {
-  return api.ask(body, { onEvent, ...(signal ? { signal } : {}) })
+/** The whole conversation, newest page first in the cache and read backwards from there. */
+export function useConversation() {
+  return useInfiniteQuery({
+    queryKey: queryKeys.conversation,
+    queryFn: ({ pageParam }) => api.conversation(pageParam ? { before: pageParam } : {}),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.before,
+    refetchInterval: (query) => {
+      const messages = query.state.data?.pages.flatMap((page) => page.messages) ?? []
+      return messages.some(
+        (message) =>
+          message.state === 'writing' ||
+          message.note?.keeping === 'deciding' ||
+          message.note?.entry?.state === 'reading',
+      )
+        ? 2_500
+        : 60_000
+    },
+  })
+}
+
+type ConversationCache = InfiniteData<ConversationPage, string | null>
+
+/** Puts a message into the cached conversation: in place if it is there, at the end if new. */
+export function placeMessage(message: ConversationMessage): void {
+  queryClient.setQueryData<ConversationCache>(queryKeys.conversation, (current) => {
+    const [latest, ...older] = current?.pages ?? [{ messages: [], before: null }]
+    if (!latest) return current
+    const known = current?.pages.some((page) =>
+      page.messages.some((item) => item.id === message.id),
+    )
+    const pages = known
+      ? [latest, ...older].map((page) => ({
+          ...page,
+          messages: page.messages.map((item) => (item.id === message.id ? message : item)),
+        }))
+      : [
+          {
+            ...latest,
+            messages: [
+              // A second answer takes the place of the first.
+              ...latest.messages.filter(
+                (item) => !message.replyTo || item.replyTo !== message.replyTo,
+              ),
+              message,
+            ],
+          },
+          ...older,
+        ]
+    return { pages, pageParams: current?.pageParams ?? [null] }
+  })
+}
+
+export function useKeepMessage() {
+  return useMutation({
+    mutationFn: ({ id, keep }: { id: string; keep: boolean }) => api.keepMessage(id, keep),
+    onSuccess: (message) => {
+      placeMessage(message)
+      invalidateKnowledge()
+    },
+  })
+}
+
+export function useRemoveMessage() {
+  return useMutation({
+    mutationFn: (id: string) => api.removeMessage(id),
+    onSuccess: () => invalidateKnowledge(),
+  })
+}
+
+export function usePortrait() {
+  return useQuery({
+    queryKey: queryKeys.portrait,
+    queryFn: () => api.portrait(),
+    refetchInterval: (query) => (query.state.data?.refreshing ? 2_500 : false),
+  })
+}
+
+export function useRefreshPortrait() {
+  return useMutation({
+    mutationFn: () => api.refreshPortrait(),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.portrait }),
+  })
+}
+
+export function useRejectPortraitLine() {
+  return useMutation({
+    mutationFn: (id: string) => api.rejectPortraitLine(id),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.portrait }),
+  })
 }
 
 /**

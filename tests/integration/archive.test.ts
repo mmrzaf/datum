@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { captureSource } from '@datum/application'
 import type { DatabaseHandle } from '@datum/database'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -38,7 +39,7 @@ beforeAll(async () => {
       embeddingModel: '',
       timeoutMs: 10_000,
       extractionTemperature: 0.1,
-      askMaxSteps: 8,
+      conversationMaxSteps: 8,
     },
     maxRequestBytes: 8_388_608,
     queryTimeoutMs: 15_000,
@@ -127,6 +128,71 @@ describe('portable export and import', () => {
       }),
     )
     expect(afterImport.status).toBe('committed')
+  })
+
+  it('carries the conversation and the portrait', async () => {
+    const { db } = handle
+    const note = await captureSource(world.context, {
+      text: 'The allotment keeps me calm.',
+      sourceKind: 'capture',
+      interpret: false,
+      idempotencyKey: 'archive-conversation',
+    })
+    const asked = await db
+      .insertInto('conversation_messages')
+      .values({
+        role: 'owner',
+        content: 'The allotment keeps me calm.',
+        keeping: 'kept',
+        source_id: note.sourceId,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    await db
+      .insertInto('conversation_messages')
+      .values({ role: 'datum', content: 'It sounds like it.', reply_to: asked.id })
+      .execute()
+    const line = await db
+      .insertInto('portrait_lines')
+      .values({ theme: 'matters', content: 'The allotment keeps you calm.' })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    await db
+      .insertInto('portrait_evidence')
+      .values({
+        line_id: line.id,
+        source_revision_id: note.sourceRevisionId,
+        quote: 'keeps me calm',
+      })
+      .execute()
+    const archive = await exportArchive(handle, config)
+
+    await resetWorldInPlace(handle)
+    await applyImport(handle, config, world.ownerId, archive.buffer)
+    const messages = await db
+      .selectFrom('conversation_messages')
+      .select(['role', 'content', 'reply_to', 'source_id'])
+      .orderBy('seq')
+      .execute()
+    expect(messages).toEqual([
+      {
+        role: 'owner',
+        content: 'The allotment keeps me calm.',
+        reply_to: null,
+        source_id: note.sourceId,
+      },
+      { role: 'datum', content: 'It sounds like it.', reply_to: asked.id, source_id: null },
+    ])
+    expect(await db.selectFrom('portrait_evidence').select(['line_id', 'quote']).execute()).toEqual(
+      [{ line_id: line.id, quote: 'keeps me calm' }],
+    )
+    // The conversation goes on after what was brought in.
+    const next = await db
+      .insertInto('conversation_messages')
+      .values({ role: 'owner', content: 'Hello again.', keeping: 'passing' })
+      .returning('seq')
+      .executeTakeFirstOrThrow()
+    expect(Number(next.seq)).toBeGreaterThan(messages.length)
   })
 
   it('never exports an artifact path outside the artifact root', async () => {

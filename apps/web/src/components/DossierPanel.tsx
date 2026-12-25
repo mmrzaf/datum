@@ -1,4 +1,5 @@
 import type { HistoryEntryView, RelationAppearanceView } from '@datum/contracts'
+import { formatMoneyExact } from '@datum/kernel'
 import { Link } from '@tanstack/react-router'
 import { ArrowUpRight, Banknote, CalendarClock, FileText, ListTodo, Sparkles } from 'lucide-react'
 import type * as React from 'react'
@@ -123,9 +124,9 @@ export function DossierPanel({
                     </span>
                     <span className="mt-0.5 block text-xs text-faint">
                       {obligation.balance !== null
-                        ? `${obligation.balance} ${obligation.currency} remaining`
+                        ? `${formatMoneyExact(obligation.balance, obligation.currency)} left`
                         : obligation.principal !== null
-                          ? `${obligation.principal} ${obligation.currency}`
+                          ? formatMoneyExact(obligation.principal, obligation.currency)
                           : 'amount unknown'}
                       {obligation.dueDate ? ` · due ${formatDate(obligation.dueDate)}` : ''}
                     </span>
