@@ -1,4 +1,5 @@
 import type { ServiceContext } from '@datum/application'
+import { loadCatalog } from '@datum/database'
 import { normalizeLabel } from '@datum/kernel'
 import { sql } from 'kysely'
 
@@ -104,27 +105,46 @@ export async function mentionsFor(
     SELECT 1 FROM identity_mappings m
      WHERE m.from_entity_id = a.entity_id AND m.reverted_at IS NULL)`
   if (retrieved.length) {
-    const rows = await sql<{ entity_id: string; label: string }>`
-      SELECT a.entity_id, a.label FROM identity_aliases a
-       WHERE a.entity_id IN (${sql.join(
-         retrieved.map((id) => sql`${id}::uuid`),
-         sql`, `,
-       )})
-         AND ${merged}
+    const rows = await sql<{ entity_id: string; label: string; type_keys: string[] }>`
+      SELECT a.entity_id, a.label,
+             ARRAY(SELECT DISTINCT d.key
+                     FROM propositions p
+                     JOIN assertions ass ON ass.current_proposition_id = p.id
+                     JOIN assertion_revisions ar
+                       ON ar.assertion_id = ass.id AND ar.revision = ass.current_revision
+                     JOIN definitions d ON d.id = p.definition_id
+                    WHERE p.kind = 'classification' AND p.subject_id = a.entity_id
+                      AND ar.status <> 'retracted' AND ar.polarity = 'positive') AS type_keys
+        FROM identity_aliases a
+       WHERE a.entity_id = ANY(${sql`${retrieved}::uuid[]`}) AND ${merged}
     `.execute(context.db)
+    const catalog = await loadCatalog(context.db)
+    const firstNames: Array<{ id: string; label: string; normalized: string }> = []
     for (const row of rows.rows) {
       candidates.push({ id: row.entity_id, label: row.label, retrieved: true })
-      const parts = row.label.trim().split(/\s+/)
-      const first = parts[0]
-      if (parts.length < 2 || !first || first.length < MIN_LENGTH) continue
-      // A first name stands for the person only when nobody else in the record shares it.
-      const sharing = await sql<{ n: number }>`
-        SELECT count(DISTINCT a.entity_id)::int AS n FROM identity_aliases a
-         WHERE (a.normalized = ${normalizeLabel(first)} OR a.normalized LIKE ${`${normalizeLabel(first)} %`})
-           AND ${merged}
-      `.execute(context.db)
-      if ((sharing.rows[0]?.n ?? 0) === 1) {
-        candidates.push({ id: row.entity_id, label: first, retrieved: true })
+      const [first, ...rest] = row.label.trim().split(/\s+/)
+      const person = row.type_keys.some(
+        (key) => catalog.byKey.has(key) && catalog.typeKeysIncluding(key).includes('core.person'),
+      )
+      if (person && first && rest.length && first.length >= MIN_LENGTH) {
+        firstNames.push({ id: row.entity_id, label: first, normalized: normalizeLabel(first) })
+      }
+    }
+    // A first name stands for the person only when nobody else in the record shares it.
+    const shared = firstNames.length
+      ? await sql<{ first: string; n: number }>`
+          SELECT split_part(a.normalized, ' ', 1) AS first, count(DISTINCT a.entity_id)::int AS n
+            FROM identity_aliases a
+           WHERE split_part(a.normalized, ' ', 1)
+                 = ANY(${sql`${firstNames.map((name) => name.normalized)}::text[]`})
+             AND ${merged}
+           GROUP BY 1
+        `.execute(context.db)
+      : { rows: [] }
+    const holders = new Map(shared.rows.map((row) => [row.first, row.n]))
+    for (const name of firstNames) {
+      if (holders.get(name.normalized) === 1) {
+        candidates.push({ id: name.id, label: name.label, retrieved: true })
       }
     }
   }

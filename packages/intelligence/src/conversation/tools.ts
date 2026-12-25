@@ -5,21 +5,27 @@ import {
   runSemanticQuery,
   type ServiceContext,
 } from '@datum/application'
-import { type QueryResult, semanticQueryJsonSchema, semanticQuerySchema } from '@datum/contracts'
+import {
+  type QueryResult,
+  semanticQueryJsonSchema,
+  semanticQuerySchema,
+  todayIsoDate,
+} from '@datum/contracts'
 import { loadCatalog } from '@datum/database'
 import { foldLabel } from '@datum/kernel'
 import { z } from 'zod'
-import { compactJson, summaryFor } from './ask-compact'
-import { type GraphToolResult, pathTool, traverseTool } from './ask-graph'
-import { hybridSearch, semanticCandidateProvider } from './embeddings'
-import type { AiProvider, ToolDefinition } from './provider'
+import { hybridSearch, semanticCandidateProvider } from '../embeddings'
+import type { AiProvider, ToolDefinition } from '../provider'
+import { dueLines } from './briefing'
+import { compactJson, summaryFor } from './compact'
+import { type GraphToolResult, pathTool, traverseTool } from './graph'
 
 export const QUERY_TOOL_SCHEMA = (() => {
   const schema = semanticQueryJsonSchema()
   return {
     ...schema,
     description:
-      'A versioned semantic query. Patterns bind entities and relations; roles match named participants; where filters properties; select projects objects, labels, types, roles and property values; aggregates compute exact counts and numeric summaries; scope selects valid time, knowledge cutoff, assertion status, modality and polarity.',
+      'A versioned semantic query. Patterns bind entities and relations; a role matches the owner ({"kind":"me"}), an object or a variable, and a variable named only in a role is whoever takes part; every pattern must be linked to the others; where filters properties; select projects objects, labels, types, roles, property values and the period a connection held; aggregates compute exact counts and numeric summaries; scope selects valid time, knowledge cutoff, assertion status, modality and polarity.',
     examples: [
       {
         version: 1,
@@ -48,24 +54,35 @@ export const QUERY_TOOL_SCHEMA = (() => {
       {
         version: 1,
         patterns: [
-          { kind: 'entity', bind: 'item', types: ['core.obligation'], includeSubtypes: true },
-        ],
-        where: {
-          kind: 'compare',
-          op: 'eq',
-          left: {
-            kind: 'property',
-            subject: { kind: 'var', name: 'item' },
-            property: 'core.settled',
+          {
+            kind: 'relation',
+            bind: 'job',
+            type: 'core.employment',
+            roles: { employee: { kind: 'me' }, employer: { kind: 'var', name: 'employer' } },
           },
-          right: { kind: 'value', value: { kind: 'boolean', value: false } },
-        },
+        ],
         select: [
-          { kind: 'object', term: { kind: 'var', name: 'item' }, as: 'obligation' },
-          { kind: 'label', term: { kind: 'var', name: 'item' }, as: 'name' },
+          { kind: 'label', term: { kind: 'var', name: 'employer' }, as: 'employer' },
+          { kind: 'period', relation: { kind: 'var', name: 'job' }, as: 'period' },
+        ],
+        scope: { validFrom: '1900-01-01' },
+      },
+      {
+        version: 1,
+        patterns: [
+          {
+            kind: 'relation',
+            bind: 'debt',
+            type: 'core.obligation',
+            roles: { debtor: { kind: 'me' }, creditor: { kind: 'var', name: 'creditor' } },
+          },
+        ],
+        select: [
+          { kind: 'object', term: { kind: 'var', name: 'debt' }, as: 'debt' },
+          { kind: 'label', term: { kind: 'var', name: 'creditor' }, as: 'owed_to' },
           {
             kind: 'property',
-            subject: { kind: 'var', name: 'item' },
+            subject: { kind: 'var', name: 'debt' },
             property: 'core.amount',
             aggregate: 'collect',
             as: 'amounts',
@@ -77,7 +94,25 @@ export const QUERY_TOOL_SCHEMA = (() => {
   }
 })()
 
-export const TOOLS: ToolDefinition[] = [
+/** Reading only: what a reply can look up. */
+export const LOOKUP_TOOLS: ToolDefinition[] = [
+  {
+    type: 'function',
+    function: {
+      name: 'agenda',
+      description:
+        'Every open task, promise and amount of money due between two dates, said the way it stands: who promised, who pays whom, how much. Use it for anything about dates outside the briefing, or before adding anything up.',
+      parameters: {
+        type: 'object',
+        properties: {
+          from: { type: 'string', description: 'YYYY-MM-DD; leave out for everything overdue too' },
+          until: { type: 'string', description: 'YYYY-MM-DD' },
+        },
+        required: ['until'],
+        additionalProperties: false,
+      },
+    },
+  },
   {
     type: 'function',
     function: {
@@ -154,7 +189,7 @@ export const TOOLS: ToolDefinition[] = [
     function: {
       name: 'knowledge_query',
       description:
-        'Execute a versioned semantic query AST. Use for exact filters, joins, typed comparisons, temporal scope, counts and aggregates. A search requirement is resolved into real candidates and the result states its completeness. By default it reads what the owner holds and what is valid today: set scope.perspective to "everyone" for what other people told the owner, and a validity range for the past.',
+        'Execute a versioned semantic query AST. Use for exact filters, joins, typed comparisons, temporal scope, counts and aggregates. A search requirement is resolved into real candidates and the result states its completeness. By default it reads what the owner holds and what is valid today: set scope.perspective to "everyone" for what other people told the owner, and scope.validFrom to a date long ago (without validTo) for everything that ever held, ended or not.',
       parameters: {
         type: 'object',
         properties: {
@@ -278,6 +313,15 @@ export function compactQueryResult(result: QueryResult): string {
   })
 }
 
+/** What went wrong in words the model can act on. */
+function queryAdvice(error: unknown): string {
+  if (error instanceof z.ZodError) return `The query is not valid:\n${z.prettifyError(error)}`
+  const message = error instanceof Error ? error.message : String(error)
+  return (error as { code?: string }).code === 'DEFINITION_NOT_FOUND'
+    ? `${message}. Find the right key with ontology_search; when a connection began or ended is its "period", not a property.`
+    : message
+}
+
 /** The owner can hold a hundred connections; most items far fewer. */
 const INSPECT_RELATIONS = 80
 
@@ -286,6 +330,7 @@ export async function executeTool(
   provider: AiProvider,
   name: string,
   rawArguments: string,
+  now: Date = new Date(),
 ): Promise<ToolOutcome> {
   let args: Record<string, unknown>
   try {
@@ -304,6 +349,24 @@ export async function executeTool(
   }
   const catalog = await loadCatalog(context.db)
   switch (name) {
+    case 'agenda': {
+      const day = /^\d{4}-\d{2}-\d{2}$/
+      const until = String(args.until ?? '')
+      const from = String(args.from ?? '')
+      if (!day.test(until)) {
+        const message = 'until must be a date like 2026-01-31'
+        return { content: JSON.stringify({ error: message }), objectIds: [], summary: message }
+      }
+      const due = await dueLines(context, todayIsoDate(context.timezone, now), {
+        until,
+        ...(day.test(from) ? { from } : {}),
+      })
+      return {
+        content: JSON.stringify({ due: due.dated, open_with_no_date: due.undated }),
+        objectIds: due.objectIds,
+        summary: `${due.dated.length} due`,
+      }
+    }
     case 'ontology_search': {
       const query = String(args.query ?? '').trim()
       if (!query) {
@@ -461,7 +524,7 @@ export async function executeTool(
           summary: `${result.metadata.returned} row(s), ${result.metadata.completeness} completeness`,
         }
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
+        const message = queryAdvice(error)
         return {
           content: JSON.stringify({ error: message }),
           objectIds: [],

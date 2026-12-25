@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findMentions } from '../../packages/intelligence/src/mentions'
+import { findMentions } from '../../packages/intelligence/src/conversation/mentions'
 
 const person = (id: string, label: string, retrieved = true) => ({ id, label, retrieved })
 
