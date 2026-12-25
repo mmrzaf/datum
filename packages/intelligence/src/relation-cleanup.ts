@@ -133,6 +133,11 @@ function identityProperties(relation: RelationRow): Map<string, string> {
 function compatibleProperties(left: RelationRow, right: RelationRow): boolean {
   const a = identityProperties(left)
   const b = identityProperties(right)
+  // Paying twenty euros twice is two payments; only the same day makes it the same one.
+  if (left.typeKey === 'core.payment') {
+    const day = a.get('core.occurred_at')
+    if (!day || day !== b.get('core.occurred_at')) return false
+  }
   for (const [key, value] of a) {
     if (b.has(key) && b.get(key) !== value) return false
   }

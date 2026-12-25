@@ -415,4 +415,58 @@ describe('integrity audit and repair', () => {
     expect(item?.details).toEqual({ assertionId: held.assertion_id, ownerToo: true })
     expect(item?.summary).toContain('a later note of yours says it too')
   })
+
+  it('points out a promise that took in another one', async () => {
+    const other = await entity('Joined Person', 'core.person')
+    const note = (text: string) =>
+      captureSource(world.context, {
+        text,
+        sourceKind: 'capture',
+        interpret: false,
+        idempotencyKey: `integrity-joined-${text}`,
+      })
+    const first = await note('Send the drawings.')
+    const second = await note('Return the drill.')
+    const own = {
+      basis: 'stated',
+      status: 'accepted',
+      modality: 'intended',
+      polarity: 'positive',
+    } as const
+    const action = (value: string) => ({
+      propertyKey: 'core.action',
+      value: { kind: 'text', value } as const,
+    })
+    const made = await runCommands(world.context, {
+      idempotencyKey: 'integrity-joined-promise',
+      commands: [
+        {
+          kind: 'recordRelation',
+          typeKey: 'core.commitment',
+          roles: { committer: { entityId: world.ownerId }, beneficiary: { entityId: other } },
+          properties: [action('Send the drawings')],
+          ...own,
+          evidence: [{ sourceRevisionId: first.sourceRevisionId, excerpt: 'Send the drawings.' }],
+        },
+      ],
+    })
+    const joined = async () =>
+      (await auditIntegrity(world.context)).items.filter((item) => item.kind === 'joined')
+    expect(await joined()).toEqual([])
+    await runCommands(world.context, {
+      idempotencyKey: 'integrity-joined-second',
+      commands: [
+        {
+          kind: 'recordProperty',
+          subjectId: made.affectedObjects.find((item) => item.kind === 'relation')?.id ?? '',
+          ...action('Return the drill'),
+          ...own,
+          evidence: [{ sourceRevisionId: second.sourceRevisionId, excerpt: 'Return the drill.' }],
+        },
+      ],
+    })
+    const [item] = await joined()
+    expect(item?.repairable).toBe(false)
+    expect(item?.summary).toContain('Return the drill.')
+  })
 })

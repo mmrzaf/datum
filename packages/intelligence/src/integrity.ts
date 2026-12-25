@@ -24,6 +24,9 @@ import { findPossibleDuplicates } from './resolve/duplicates'
  *   holds, so it now reads as theirs until the owner agrees with it. Before 1.4 a later note of
  *   the owner's saying the same was folded into the other person's claim; such a claim is marked,
  *   because the owner said it too. Reported only.
+ * - `joined:*` A promise, debt or payment that took in another one between the same people, because
+ *   until 1.5 a repeated connection was recognised only by who takes part. Its action or amount
+ *   was given more than once. Reported only.
  * - `voices:*` One person's claim that a duplicate cleanup retracted into the same connection
  *   held by someone else, so only the other's word remained. Reported only.
  */
@@ -35,6 +38,7 @@ export type IntegrityKind =
   | 'merge'
   | 'names'
   | 'attributed'
+  | 'joined'
 
 export interface IntegrityItem {
   id: string
@@ -58,6 +62,7 @@ export async function auditIntegrity(context: ServiceContext): Promise<Integrity
     ...(await historicMerges(context)),
     ...(await possibleDuplicates(context)),
     ...(await attributedClaims(context)),
+    ...(await joinedOccurrences(context)),
   ]
   const counts: Record<IntegrityKind, number> = {
     stints: 0,
@@ -67,6 +72,7 @@ export async function auditIntegrity(context: ServiceContext): Promise<Integrity
     merge: 0,
     names: 0,
     attributed: 0,
+    joined: 0,
   }
   for (const item of items) counts[item.kind] += 1
   return { items, counts }
@@ -719,5 +725,51 @@ async function attributedClaims(context: ServiceContext): Promise<IntegrityItem[
       row.excerpt ? `“${row.excerpt.slice(0, 160)}”` : 'no quote'
     }${row.owner_too ? '; a later note of yours says it too, so agree with it to keep it in your view' : ''}`,
     details: { assertionId: row.assertion_id, ...(row.owner_too ? { ownerToo: true } : {}) },
+  }))
+}
+
+/** Promises, debts and payments that carry two different actions or amounts from different notes. */
+async function joinedOccurrences(context: ServiceContext): Promise<IntegrityItem[]> {
+  const rows = await sql<{
+    relation_id: string
+    type: string
+    label: string | null
+    quotes: string[]
+  }>`
+    SELECT r.id AS relation_id, d.key AS type, vol.label,
+           array_agg(DISTINCT ev.excerpt) FILTER (WHERE ev.excerpt IS NOT NULL) AS quotes
+      FROM relations r
+      JOIN definitions d ON d.id = r.definition_id
+      JOIN propositions p ON p.subject_id = r.id AND p.kind = 'property'
+      JOIN definitions pd ON pd.id = p.definition_id
+      JOIN assertion_revisions ar ON ar.proposition_id = p.id
+      JOIN assertions a ON a.id = ar.assertion_id AND a.current_revision = ar.revision
+      JOIN evidence ev ON ev.assertion_revision_id = ar.id
+      LEFT JOIN v_object_label vol ON vol.id = r.id
+     WHERE ar.status <> 'retracted'
+       AND (d.key, pd.key) IN (
+         ('core.commitment', 'core.action'),
+         ('core.obligation', 'core.amount'),
+         ('core.payment', 'core.amount')
+       )
+     GROUP BY r.id, d.key, vol.label
+    HAVING count(DISTINCT p.value_id) > 1 AND count(DISTINCT ev.source_revision_id) > 1
+     ORDER BY min(ar.created_at)
+  `.execute(context.db)
+  const what: Record<string, string> = {
+    'core.commitment': 'promises',
+    'core.obligation': 'debts',
+    'core.payment': 'payments',
+  }
+  return rows.rows.map((row) => ({
+    id: `joined:${row.relation_id}`,
+    kind: 'joined' as const,
+    repairable: false,
+    summary: `${row.label ?? 'A connection'} may hold several ${what[row.type] ?? 'things'} as one: ${(
+      row.quotes ?? []
+    )
+      .map((quote) => `“${quote.slice(0, 120)}”`)
+      .join(', ')}`,
+    details: { relationId: row.relation_id },
   }))
 }

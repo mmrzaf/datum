@@ -22,6 +22,7 @@ const HEADINGS: Record<IntegrityKind, string> = {
   merge: 'Merges whose earlier history now reads as the survivor (information)',
   names: 'Possibly the same person (information)',
   attributed: 'Claims someone else made, now shown as theirs until you agree (information)',
+  joined: 'Promises, debts or payments that may hold several as one (check by hand)',
 }
 
 loadEnvFile()
